@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "check": "bun run typecheck && bun run test",
-    "build": "bun build --compile --target=bun-linux-x64 src/cli.ts --outfile dist/device-oat",
+    "build": "bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/device-oat",
     "start": "bun src/cli.ts"
   },
   "devDependencies": {
