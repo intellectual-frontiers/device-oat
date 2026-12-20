@@ -195,7 +195,7 @@ wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/o
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
 if [ $efi = 1 ]; then FIN="The computer will restart by itself in a few seconds. If it shows the installer again, or a menu, pull out the USB stick now and press the power button."; else FIN="The computer is about to switch itself OFF. When it is off: 1) pull out the USB stick, 2) press the power button."; fi
-timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, PULL OUT THE USB STICK" "WHAT HAPPENED: the install on $SUMMARY finished and passed its own checks.
+timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, PULL OUT THE USB STICK" "WHAT HAPPENED: the install on $SUMMARY finished and passed its own checks. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)").
 WHAT TO DO NOW: $FIN
 WHAT HAPPENS NEXT: the computer starts from its own disk, checks that it has a network and emails READY TO TRIAGE with the next steps. Expect it within about 5 minutes. After that it switches itself off, and the next time you press the power button the tests start." || true
 [ $efi = 1 ] && ok "INSTALLED. Rebooting once into the new system to check it starts and has a network; it then emails READY TO TRIAGE and switches itself off. REMOVE THE STICK when it does."
