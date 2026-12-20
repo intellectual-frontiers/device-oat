@@ -89,7 +89,7 @@ const mainPanels = (s: Snapshot, pw: number, g: Glyphs, p: Pal): { readonly cpu:
   const t = s.cpu.tempC;
   const tc = t === null ? "none" : t >= 90 ? "bad" : t >= 80 ? "warn" : "ok";
   const cpu = [
-    s.heat !== null ? `${s.heat.state === "easing" ? p("warn", `LOAD ${s.heat.level}%`) : `load ${s.heat.level}%`} (cap ${s.heat.cap}%${s.heat.boostOff ? ", turbo off" : ""})  ${p(tc, t === null ? "no sensor" : `${t.toFixed(0)}C`)}${s.heat.noSensor ? "" : ` / ease at ${s.heat.soft.toFixed(0)}C`}` : `load ${s.cpu.load1.toFixed(1)}/${s.cpu.threads} ${s.otel.up ? p("dim", "(OTel)") : ""} temp ${p(tc, t === null ? "no sensor" : `${t.toFixed(0)}C`)}${s.cpu.throttle !== null && s.cpu.throttle > 0 ? p("warn", `  throttled ${s.cpu.throttle}x`) : ""}`,
+    s.heat !== null ? `${s.heat.state === "easing" ? p("warn", `LOAD ${s.heat.level}%`) : `load ${s.heat.level}%`} (cap ${s.heat.cap}%${s.heat.boostOff ? ", turbo off" : ""})  ${p(tc, t === null ? "no sensor" : `${t.toFixed(0)}C`)}${s.heat.noSensor ? "" : ` / ease at ${s.heat.soft.toFixed(0)}C`}` : `load ${s.cpu.load1.toFixed(1)}/${s.cpu.threads} ${s.otel.up ? p("dim", "(OTel)") : ""} temp ${p(tc, t === null ? "no sensor" : `${t.toFixed(0)}C`)}${s.cpu.throttle !== null && s.cpu.throttle > 0 ? p("warn", `  throttling now (${s.cpu.throttle} events in the last minute)`) : ""}`,
     p(tc, bar(Math.min(1, s.cpu.load1 / Math.max(1, s.cpu.threads)), sw, g)),
     p("dim", spark(s.cpu.tempHist, sw, g, 30, 100)) + (s.otel.up ? "" : ""),
   ];
@@ -98,7 +98,7 @@ const mainPanels = (s: Snapshot, pw: number, g: Glyphs, p: Pal): { readonly cpu:
   const disks = s.disks.length === 0 ? [p("warn", "no disks seen")] : s.disks.slice(0, 3).map((d) => `${d.name.slice(0, 8).padEnd(9)}${d.size.padEnd(6)}${d.tempC === null ? "" : `${d.tempC.toFixed(0)}C `}${d.role} ${d.model}`);
   const net = [...s.nics.slice(0, 2).map((n) => `${n.name} ${n.up ? p("ok", "UP") : p("bad", "DOWN")} ${n.speed} ${n.addr}`), `mail: ${p("ok", `sent ${s.mail.sent}`)}  waiting ${s.mail.waiting > 0 ? p("warn", String(s.mail.waiting)) : "0"}  ${s.mail.rejected > 0 ? p("bad", `failed ${s.mail.rejected}`) : "failed 0"}`];
   const yn = (b: boolean): string => b ? p("ok", "yes") : p("bad", "NO");
-  const login = s.remote.loginSeen === null ? p("dim", "unknown") : s.remote.loginSeen ? p("ok", "PROVEN") : p("warn", "NOT YET");
+  const login = s.remote.loginSeen === null ? p("dim", "unknown") : s.remote.loginSeen ? p("ok", "PROVEN") : p("dim", "not tried yet (log in once to prove it)");
   const remote = [`ssh ${yn(s.remote.ssh)}  collector ${yn(s.remote.collector)}  metrics ${yn(s.remote.metrics)}`, `AI account ${s.remote.watchAccount ? p("ok", "present") : p("warn", "none")}`, `remote login ${login}`];
   const o = s.otel; const fresh = o.lastWriteAgeS;
   const live = o.up && fresh !== null && fresh < 120;

@@ -174,7 +174,7 @@ ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl enable nftables ssh 
 ch dpkg --purge --force-depends live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >>"$LOG" 2>&1
 ch update-initramfs -u -k all >>"$LOG" 2>&1 || fail "initramfs build failed"
 extra=""; for w in $(cat /proc/cmdline); do case $w in processor.max_cstate=*|idle=*|nvme_core.*|nomodeset|usbcore.*|i8042.*|rootdelay=*) extra="$extra $w";; esac; done
-mkdir -p $T/etc/default/grub.d; echo "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet$extra\"" > $T/etc/default/grub.d/10-oat.cfg
+mkdir -p $T/etc/default/grub.d; echo "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet loglevel=0 systemd.show_status=false vt.global_cursor_default=0$extra\"" > $T/etc/default/grub.d/10-oat.cfg
 if [ $efi = 1 ]; then
   ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable >>"$LOG" 2>&1 || fail "grub-install (EFI) failed"
   ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=device-oat >>"$LOG" 2>&1 || log "NVRAM entry not written (the removable path still boots)"

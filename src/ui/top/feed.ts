@@ -17,6 +17,13 @@ const listening = (port: number): boolean => sh(["ss", "-H", "-ltn", `sport = :$
 const runStart = (id: string): number | null => { const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/.exec(id); return m === null ? null : Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +m[4]!, +m[5]!, +m[6]!); };
 
 /** Slow facts are refreshed rarely by the caller and passed back in. */
+/** Kernel thermal-throttle events are a running total since boot; only events in the last minute mean "throttling now". */
+const thrSeen: { t: number; n: number }[] = [];
+const recentThrottle = (now: number): number | null => {
+  const n = throttleCount(); if (n === null) return null;
+  thrSeen.push({ t: now, n }); while (thrSeen.length > 1 && now - (thrSeen[1]?.t ?? now) > 60_000) thrSeen.shift();
+  return Math.max(0, n - (thrSeen[0]?.n ?? n));
+};
 export interface Slow { readonly disks: readonly DiskRow[]; readonly loginSeen: boolean | null; readonly at: number }
 export const gatherSlow = (): Slow => {
   const j = (() => { try { return JSON.parse(sh(["lsblk", "-J", "-d", "-o", "NAME,SIZE,MODEL,RM,LABEL,TYPE"])) as { blockdevices?: { name: string; size: string; model: string | null; rm: boolean | string | number; label: string | null; type: string }[] }; } catch { return {}; } })();
@@ -85,7 +92,7 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
     elapsedS: start === null || phase === "idle" || phase === "ready" ? null : Math.max(0, Math.round((now - start) / 1000)), boundS: phase === "testing" ? boundS : null,
     attempt: Number(read(join(paths.var, "attempts")) || "0"), verdict: finished ? read(join(paths.var, "acceptance.done")) : null,
     heartbeatAgeS: st !== null && st.tag === "running" ? Math.max(0, (now - Date.parse(st.heartbeat)) / 1000) : null,
-    cpu: { tempC: tempNow, load1, threads, tempHist: [...hist.temp], loadHist: [...hist.load], throttle: throttleCount() },
+    cpu: { tempC: tempNow, load1, threads, tempHist: [...hist.temp], loadHist: [...hist.load], throttle: recentThrottle(now) },
     mem: { totalMiB: Math.round(totalmem() / 1048576), freeMiB: mi("MemAvailable"), freeHist: [...hist.free] },
     heat: (() => { try { const j = JSON.parse(read(join(paths.var, "thermal.json"))) as HeatInfo; return j.running && phase === "testing" ? j : null; } catch { return null; } })(),
     disks: slow.disks, nics, otel, mail: mailStats(paths, start),
