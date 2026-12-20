@@ -9,6 +9,9 @@ import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
 import { wipeTest } from "./commands/wipe-test.ts";
 import { firstboot } from "./commands/firstboot.ts";
+import { deliver } from "./mail/outbox.ts";
+import { collectDisks } from "./collect/inventory.ts";
+import { partitionArgs, planInstall } from "./install/plan.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
@@ -17,6 +20,8 @@ export type Command =
   | { readonly tag: "status" }
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
+  | { readonly tag: "plan-install" }
+  | { readonly tag: "notify"; readonly subject: string; readonly body: string }
   | { readonly tag: "report"; readonly runId: string | null }
   | { readonly tag: "paths" }
   | { readonly tag: "version" }
@@ -33,6 +38,8 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "thorough" ? d : "standard" }; }
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status" };
+    case "plan-install": return { tag: "plan-install" };
+    case "notify": return { tag: "notify", subject: rest[0] ?? "(no subject)", body: rest[1] ?? "" };
     case "logs": return { tag: "logs", follow: rest.includes("-f") };
     case "firstboot": return { tag: "firstboot" };
     case "report": return { tag: "report", runId: rest[0] ?? null };
@@ -85,6 +92,18 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "test": { const r = await runTests(paths, { depth: cmd.depth, telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true }); return r.verdict === "retire" ? 1 : 0; }
     case "wipe-test": return wipeTest(paths, cmd.disk, cmd.confirmSerial, "standard");
     case "firstboot": return firstboot(paths, "http://127.0.0.1:4318");
+    case "notify": {
+      const mail = await Bun.file(paths.mailConf).text().then((t) => { const c = parseMailConf(t); return c.tag === "ok" ? c.value : null; }).catch(() => null);
+      const sent = await deliver(paths.var, mail, cmd.subject, cmd.body, (m) => console.log(m), mail !== null);
+      return sent ? 0 : 1;
+    }
+    case "plan-install": {
+      const disks = await collectDisks();
+      const hasOs = (d: { path: string }): boolean => Bun.spawnSync(["sh", "-c", `lsblk -nr -o FSTYPE,LABEL ${d.path} | grep -qE '^(ext4|btrfs|xfs) '`]).exitCode === 0;
+      const plan = planInstall(disks, hasOs);
+      console.log(JSON.stringify(plan.tag === "install" ? { ...plan, sgdisk: partitionArgs(plan.disk.path, plan) } : plan));
+      return 0;
+    }
     case "logs": {
       const p = Bun.spawn(["journalctl", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "--no-pager", ...(cmd.follow ? ["-f", "-n", "50"] : ["-n", "200"])], { stdout: "inherit", stderr: "inherit" });
       return p.exited;

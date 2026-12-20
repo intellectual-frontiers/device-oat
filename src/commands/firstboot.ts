@@ -8,7 +8,8 @@ import { type Paths } from "../core/paths.ts";
 import { loadConfig } from "../core/config.ts";
 import { run } from "../core/exec.ts";
 import { collectInventory } from "../collect/inventory.ts";
-import { parseMailConf, send, type MailConfig } from "../mail/mail.ts";
+import { parseMailConf, type MailConfig } from "../mail/mail.ts";
+import { deliver, flush } from "../mail/outbox.ts";
 import { loadState, recover } from "../run/state.ts";
 import { sayAsk, sayBad, sayOk } from "../ui/screen.ts";
 import { runTests } from "./test.ts";
@@ -32,7 +33,8 @@ export const connectText = (host: string, addrs: readonly string[], user = "snsh
 export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promise<number> => {
   const cfg = loadConfig(paths.config);
   const mail: MailConfig | null = await Bun.file(paths.mailConf).text().then((t) => { const c = parseMailConf(t); return c.tag === "ok" ? c.value : null; }).catch(() => null);
-  const note = async (subject: string, body: string): Promise<void> => { if (mail !== null) { const r = await send(mail, subject, body); if (r.tag === "err") sayAsk(`email not sent: ${r.error.why}`); } };
+  const note = async (subject: string, body: string, final = false): Promise<void> => { await deliver(paths.var, mail, subject, body, sayAsk, final); };
+  if (mail !== null) await flush(paths.var, mail, sayAsk);   // anything a previous boot could not send
   const inv = await collectInventory();
   const tag = String(inv.machineId);
 
@@ -58,7 +60,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
 
   // 3. tests
   const res = await runTests(paths, { depth: cfg.depth, telemetryEndpoint, tjmax: cfg.tjmax, email: false });
-  await note(`${tag}: FINAL: ${res.verdict}`, res.text);
+  await note(`${tag}: FINAL: ${res.verdict}`, res.text, true);   // blocks until the service accepted it: never power off first
 
   // 4. finish: the mail key must not stay on a machine that is going into service
   if (cfg.removeMailKeyAtEnd) { try { rmSync(paths.mailConf); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } }

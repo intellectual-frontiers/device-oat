@@ -1,0 +1,20 @@
+[Unit]
+Description=device-oat: first-boot email, acceptance tests, verdict
+After=network-online.target device-oat-otelcol.service
+Wants=network-online.target
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=/etc/device-oat/installed
+
+[Service]
+Type=simple
+ExecStart=/opt/device-oat/bin/device-oat firstboot
+StandardInput=tty-force
+StandardOutput=journal+console
+StandardError=journal+console
+TTYPath=/dev/tty1
+Restart=on-failure
+RestartSec=30
+WatchdogSec=0
+
+[Install]
+WantedBy=multi-user.target

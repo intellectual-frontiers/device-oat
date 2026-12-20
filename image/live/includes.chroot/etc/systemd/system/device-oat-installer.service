@@ -1,0 +1,20 @@
+[Unit]
+Description=device-oat: install Debian 13 and device-oat on the first internal disk (live stick only)
+After=local-fs.target live-config.service systemd-networkd.service
+ConditionKernelCommandLine=boot=live
+ConditionKernelCommandLine=!oat.mode=interrogate
+Conflicts=getty@tty1.service
+After=getty@tty1.service
+
+[Service]
+Type=idle
+ExecStart=/usr/local/sbin/device-oat-installer
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+systemctl enable device-oat-installer.service device-oat-interrogate-live.service device-oat-firstboot.service device-oat-otelcol.service systemd-networkd.service systemd-resolved.service systemd-timesyncd.service ssh.service
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target apt-daily.timer apt-daily-upgrade.timer || true
+ln -sf /opt/device-oat/bin/device-oat /usr/local/bin/device-oat
+mkdir -p /var/log/journal /var/device-oat/runs /var/device-oat/otel /var/device-oat/reports

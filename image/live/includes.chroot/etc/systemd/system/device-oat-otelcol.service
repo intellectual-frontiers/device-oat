@@ -1,0 +1,12 @@
+[Unit]
+Description=device-oat: OpenTelemetry collector (local, durable)
+After=network.target
+
+[Service]
+ExecStart=/opt/device-oat/otelcol/otelcol-contrib --config=/etc/device-oat/otelcol.yaml
+Restart=always
+RestartSec=5
+MemoryMax=300M
+
+[Install]
+WantedBy=multi-user.target

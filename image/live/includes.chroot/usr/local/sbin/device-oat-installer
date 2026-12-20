@@ -1,0 +1,130 @@
+#!/bin/bash
+# device-oat-installer: runs from the stick. Installs Debian 13 (a copy of this stick's own system) and device-oat on the
+# first internal disk, then reboots into it. No network is needed for the install itself. Thinks nothing of "bad hardware":
+# a missing disk is reported as what it is (cable / BIOS / dead drive), with the next step.
+set -u
+T=/mnt/target; STICK=/run/live/medium; LOG=/var/log/device-oat-installer.log; OAT=/opt/device-oat/bin/device-oat
+exec > >(tee -a "$LOG") 2>&1
+c() { printf '\033[%sm%s\033[0m\n' "$1" "$2"; }
+ok() { c "1;32" "$*"; }; warn() { c "1;33" "$*"; }; bad() { c "1;37;41" " $* "; }
+log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+countdown() { # countdown SECONDS "message": any key cancels (returns 1)
+  local n=$1; while [ "$n" -gt 0 ]; do printf '\r\033[K%s  %ss  (press any key to CANCEL)' "$2" "$n"; if read -rsn1 -t1 _; then echo; return 1; fi; n=$((n-1)); done; echo; return 0; }
+notify() { "$OAT" notify "$1" "$2" || true; }          # queues and retries until the mail service accepts it
+poweroff_after() { log "$1"; sleep "${2:-30}"; systemctl poweroff; exit 0; }
+
+clear; ok "device-oat installer"; echo "Installs Debian 13 + the device-oat test software on this machine's first internal disk."
+# the mail key lives on the stick; it is copied to the disk and removed again at the end of the tests
+install -d -m 0750 /etc/device-oat
+[ -r $STICK/device-oat/mail.conf ] && { cp $STICK/device-oat/mail.conf /etc/device-oat/mail.conf; chmod 600 /etc/device-oat/mail.conf; } || warn "no device-oat/mail.conf on the stick: this run cannot send email."
+# some machines boot with a clock years in the past, which breaks TLS to the mail service
+b=$(cat /etc/device-oat/build-epoch 2>/dev/null || echo 0); [ "$(date +%s)" -lt "$b" ] && date -s "@$b" >/dev/null
+timedatectl set-ntp true 2>/dev/null || true
+
+mid=$(tr -cd "A-Za-z0-9" </sys/class/dmi/id/product_serial 2>/dev/null | head -c 12); [ -n "$mid" ] || mid=$(tr -d ":" </sys/class/net/$(ls /sys/class/net | grep -E "^(en|eth)" | head -1)/address 2>/dev/null)
+HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"
+
+plan=$("$OAT" plan-install 2>>"$LOG") || plan=''
+tag=$(echo "$plan" | jq -r .tag 2>/dev/null)
+if [ "$tag" != "install" ]; then
+  reason=$(echo "$plan" | jq -r '.reason // "plan-failed"'); detail=$(echo "$plan" | jq -r '.detail // "The disk inventory failed."')
+  bad "CANNOT INSTALL: $reason"; echo "$detail"; echo; lsblk -o NAME,SIZE,TYPE,TRAN,MODEL 2>&1 | head -20
+  echo; echo "This is NOT yet a hardware verdict. Fix the cause above and boot the stick again; if it persists, the drive or its controller is dead: RETIRE."
+  notify "$HOST: INSTALL NOT POSSIBLE ($reason)" "$detail
+
+Disks seen:
+$(lsblk -o NAME,SIZE,TYPE,TRAN,MODEL 2>&1)
+
+Not a verdict. Check the cable / BIOS storage mode, then boot the stick again. If it still fails, the drive or controller is dead (RETIRE)."
+  poweroff_after "powering off in 30 s (message was emailed)." 30
+fi
+disk=$(echo "$plan" | jq -r .disk.path); model=$(echo "$plan" | jq -r '.disk.model'); size=$(echo "$plan" | jq -r '.disk.sizeBytes'); re=$(echo "$plan" | jq -r .reinstall)
+case $disk in *nvme*|*mmcblk*) P=${disk}p;; *) P=$disk;; esac
+
+# a disk that already carries our install, finished minutes ago: the stick is still plugged in; do not reinstall in a loop
+if [ "$re" = true ]; then
+  mkdir -p /mnt/probe; part=$(lsblk -lnpo NAME,LABEL "$disk" | awk '$2=="oat-root"{print $1}')
+  if [ -n "$part" ] && mount -o ro "$part" /mnt/probe 2>/dev/null; then
+    m=/mnt/probe/etc/device-oat/installed; age=999999; [ -e $m ] && age=$(( $(date +%s) - $(stat -c %Y $m) )); umount /mnt/probe
+    if [ "$age" -lt 21600 ]; then
+      ok "This machine was installed by this stick $((age/60)) minutes ago."; echo "Remove the stick and power the machine on again: it starts from its own disk."
+      poweroff_after "powering off in 60 s so you can remove the stick." 60
+    fi
+  fi
+  warn "$disk ($model) already holds an installation. It will be ERASED and reinstalled."
+  countdown 60 "ERASING $disk" || { warn "cancelled: running a read-only interrogation instead (nothing is erased)."; "$OAT" interrogate; poweroff_after "done; powering off." 120; }
+else
+  ok "Target: $disk ($model, $((size/1024/1024/1024)) GiB). It is empty of any known system."; countdown 15 "Installing onto $disk" || { warn "cancelled."; poweroff_after "powering off." 5; }
+fi
+notify "$HOST: INSTALL STARTED" "Installing Debian 13 + device-oat on $disk ($model). Next email: first boot from the installed disk." &
+
+fail() { bad "INSTALL FAILED: $*"; notify "$HOST: INSTALL FAILED" "$*
+
+Last lines of the installer log:
+$(tail -25 "$LOG")" ; umount -R "$T" 2>/dev/null; poweroff_after "powering off in 60 s." 60; }
+log "partitioning $disk"
+for p in $(lsblk -lnpo NAME "$disk" | tail -n +2 | tac); do umount -f "$p" 2>/dev/null; done
+sgdisk --zap-all "$disk" >/dev/null 2>&1; wipefs -a -f "$disk" >/dev/null 2>&1
+mapfile -t sg < <(echo "$plan" | jq -r '.sgdisk[]')
+sgdisk "${sg[@]}" >/dev/null || fail "sgdisk failed on $disk (the drive may be failing or write-protected)"
+partprobe "$disk"; udevadm settle; sleep 1
+mkfs.vfat -F32 -n EFI "${P}2" >/dev/null || fail "mkfs.vfat failed"
+mkfs.ext4 -F -q -L oat-root "${P}3" || fail "mkfs.ext4 failed: the drive rejects writes"
+mkdir -p $T; mount "${P}3" $T || fail "mount of the new root failed"
+mkdir -p $T/boot/efi; mount "${P}2" $T/boot/efi || fail "mount of the EFI partition failed"
+sq=$STICK/live/filesystem.squashfs; [ -r $sq ] || sq=$(ls /run/live/medium/live/*.squashfs 2>/dev/null | head -1); [ -r "$sq" ] || fail "cannot find the system image on the stick"
+log "copying the system from the stick (a few minutes)"
+unsquashfs -f -n -d $T "$sq" >/dev/null 2>>"$LOG" || fail "copying the system failed (disk full, read error, or a bad stick)"
+for m in dev proc sys run; do mount --rbind /$m $T/$m && mount --make-rslave $T/$m; done
+ch() { chroot $T /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C "$@"; }
+efi=0; [ -d /sys/firmware/efi ] && efi=1
+uuid_root=$(blkid -s UUID -o value "${P}3"); uuid_esp=$(blkid -s UUID -o value "${P}2")
+printf 'UUID=%s / ext4 errors=remount-ro 0 1\nUUID=%s /boot/efi vfat umask=0077,nofail 0 2\n' "$uuid_root" "$uuid_esp" > $T/etc/fstab
+echo "$HOST" > $T/etc/hostname; printf '127.0.0.1 localhost\n127.0.1.1 %s\n' "$HOST" > $T/etc/hosts
+: > $T/etc/machine-id; rm -f $T/var/lib/dbus/machine-id
+rm -f $T/etc/ssh/ssh_host_*; ch ssh-keygen -A >>"$LOG" 2>&1 || fail "could not generate SSH host keys"
+ch useradd -m -s /bin/bash -G sudo snshah >>"$LOG" 2>&1 || fail "useradd failed"
+echo 'snshah:changeme' | ch chpasswd && ch chage -d 0 snshah    # published default; expired: changed at first login
+ch passwd -l root >/dev/null 2>&1
+mkdir -p $T/etc/ssh/sshd_config.d; printf 'PermitRootLogin no\nPasswordAuthentication yes\nKbdInteractiveAuthentication yes\nPubkeyAuthentication yes\n' > $T/etc/ssh/sshd_config.d/10-device-oat.conf
+cat > $T/etc/nftables.conf <<'NFT'
+#!/usr/sbin/nft -f
+flush ruleset
+table inet oat {
+  chain input {
+    type filter hook input priority 0; policy drop;
+    iif lo accept
+    ct state established,related accept
+    ip protocol icmp accept
+    meta l4proto ipv6-icmp accept
+    ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } tcp dport { 22, 9464 } accept
+    ip6 saddr { fe80::/10, fc00::/7 } tcp dport { 22, 9464 } accept
+    udp sport { 67, 547 } accept
+  }
+}
+NFT
+ch systemctl enable nftables ssh >>"$LOG" 2>&1
+ch dpkg --purge --force-depends live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >>"$LOG" 2>&1
+ch update-initramfs -u -k all >>"$LOG" 2>&1 || fail "initramfs build failed"
+extra=""; grep -q oat.amdfix /proc/cmdline && extra=" processor.max_cstate=1 idle=nomwait nvme_core.default_ps_max_latency_us=0"; grep -q nomodeset /proc/cmdline && extra="$extra nomodeset"
+mkdir -p $T/etc/default/grub.d; echo "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet$extra\"" > $T/etc/default/grub.d/10-oat.cfg
+if [ $efi = 1 ]; then
+  ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable >>"$LOG" 2>&1 || fail "grub-install (EFI) failed"
+  ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=device-oat >>"$LOG" 2>&1 || log "NVRAM entry not written (the removable path still boots)"
+else
+  ch grub-install --target=i386-pc "$disk" >>"$LOG" 2>&1 || fail "grub-install (BIOS) failed"
+fi
+ch update-grub >>"$LOG" 2>&1 || fail "update-grub failed"
+install -d -m 0750 $T/etc/device-oat; [ -r /etc/device-oat/mail.conf ] && install -m 0600 /etc/device-oat/mail.conf $T/etc/device-oat/mail.conf
+date -u +%FT%TZ > $T/etc/device-oat/installed
+# self-check of what was just built
+okk=1; ls $T/boot/vmlinuz-* >/dev/null 2>&1 || okk=0; ch getent passwd snshah >/dev/null || okk=0; ch sshd -t 2>>"$LOG" || okk=0
+[ $efi = 1 ] && { [ -e $T/boot/efi/EFI/BOOT/BOOTX64.EFI ] || okk=0; }
+[ -x $T/opt/device-oat/bin/device-oat ] || okk=0
+[ $okk = 1 ] || fail "installed, but a self-check failed (kernel, user, sshd or boot loader): see the log"
+cp "$LOG" $T/var/device-oat/installer.log 2>/dev/null
+sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
+if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
+ok "INSTALLED. Rebooting into the new system in 10 s."
+[ $efi = 1 ] || warn "Legacy BIOS: if the stick is still first in the boot order, it will tell you to remove it."
+sleep 10; systemctl reboot
