@@ -22,7 +22,7 @@ export const toneOf = (subject: string): Tone => {
   const s = subject.toUpperCase();
   if (/RETIRE|CRASH|FAIL|STOPPED|PAUSED|NOT RECEIVING|REJECTED|NOT POSSIBLE|UNSTABLE|ERROR/.test(s)) return "bad";
   if (/CAUTION|WARN|EASING|HEAT|REDUCED|NOT PROVEN|COOLING|NEW DISK/.test(s)) return "warn";
-  if (/READY|STARTED|FIRST BOOT|PROGRESS|START:|INSTALL STARTED|SIMULATED/.test(s)) return "info";
+  if (/READY|STARTED|FIRST BOOT|PROGRESS|START:|INSTALL STARTED|INSTALL FINISHED|SIMULATED/.test(s)) return "info";
   if (/REUSE|ACCEPT|PASSED|\bOK\b/.test(s)) return "ok";
   return "info";
 };

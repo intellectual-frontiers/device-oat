@@ -72,7 +72,10 @@ esac
 plan2=$("$OAT" plan-install 2>>"$LOG") || plan2=''
 [ "$(echo "$plan2" | jq -r '.disk.path + .disk.serial + (.disk.sizeBytes|tostring)')" = "$(echo "$plan" | jq -r '.disk.path + .disk.serial + (.disk.sizeBytes|tostring)')" ] || { bad "The disks changed while waiting. Nothing was erased."; poweroff_after "powering off." 30; }
 [ "$(echo "$plan2" | jq -r .tag)" = install ] || { bad "The target is no longer eligible. Nothing was erased."; poweroff_after "powering off." 30; }
-notify "$HOST: INSTALL STARTED" "Installing Debian 13 + device-oat on: $SUMMARY. Existing content: $existing. Other internal disks: $others. Next email: first boot from the installed disk." &
+notify "$HOST: INSTALL STARTED" "WHAT IS HAPPENING: this computer is being set up. It is installing Debian 13 and the device-oat test software on: $SUMMARY. Existing content: $existing. Other internal disks: $others.
+WHAT TO DO: nothing yet, and please do NOT switch it off. The install takes about 10 to 20 minutes.
+WHAT HAPPENS NEXT: when the install is finished the computer either restarts or switches itself off, and a second email called INSTALL FINISHED tells you exactly what to do (pull out the USB stick, then press the power button). Then a third email, READY TO TRIAGE, arrives within a few minutes.
+IF NO FINISHED EMAIL ARRIVES WITHIN 30 MINUTES: look at the screen. It says what went wrong, and a failure email is also sent." &
 NOTIFY_PID=$!
 
 fail() { bad "INSTALL FAILED: $*"; notify "$HOST: INSTALL FAILED" "$*
@@ -177,6 +180,10 @@ cp "$LOG" $T/var/device-oat/installer.log 2>/dev/null
 wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chown -R root:adm $T/var/device-oat 2>/dev/null; ch chown -R root:adm /var/device-oat; chmod 2750 $T/var/device-oat; chmod -R g+rX,o-rwx $T/var/device-oat   # adm (snshah) may read state and verdicts; the mail key stays root-only 0600
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
+if [ $efi = 1 ]; then FIN="The computer will restart by itself in a few seconds. If it shows the installer again, or a menu, pull out the USB stick now and press the power button."; else FIN="The computer is about to switch itself OFF. When it is off: 1) pull out the USB stick, 2) press the power button."; fi
+timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, PULL OUT THE USB STICK" "WHAT HAPPENED: the install on $SUMMARY finished and passed its own checks.
+WHAT TO DO NOW: $FIN
+WHAT HAPPENS NEXT: the computer starts from its own disk, checks that it has a network and emails READY TO TRIAGE with the next steps. Expect it within about 5 minutes. After that it switches itself off, and the next time you press the power button the tests start." || true
 [ $efi = 1 ] && ok "INSTALLED. Rebooting once into the new system to check it starts and has a network; it then emails READY TO TRIAGE and switches itself off. REMOVE THE STICK when it does."
 [ $efi = 1 ] || warn "Legacy BIOS: if the stick is still first in the boot order, it will tell you to remove it."
 if [ $efi = 1 ]; then sleep 10; systemctl reboot
