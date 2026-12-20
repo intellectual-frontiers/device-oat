@@ -72,6 +72,13 @@ Update-Disk -Number $DiskNumber -ErrorAction SilentlyContinue
 
 # The stick is now one FAT32 volume with a \device-oat folder; copy settings into it
 Start-Sleep -Seconds 3
+# Windows often leaves the new volume without a drive letter: assign one.
+foreach ($pt in (Get-Partition -DiskNumber $DiskNumber -ErrorAction SilentlyContinue)) {
+  if (-not $pt.DriveLetter -and $pt.Type -ne 'Reserved' -and $pt.Size -gt 100MB) {
+    try { Add-PartitionAccessPath -DiskNumber $DiskNumber -PartitionNumber $pt.PartitionNumber -AssignDriveLetter -ErrorAction Stop } catch {}
+  }
+}
+Start-Sleep -Seconds 2
 $vol = Get-Partition -DiskNumber $DiskNumber -ErrorAction SilentlyContinue | Get-Volume -ErrorAction SilentlyContinue | Where-Object { $_.FileSystemLabel -eq 'OAT' } | Select-Object -First 1
 if ($vol -and $vol.DriveLetter) {
   $dest = "$($vol.DriveLetter):\device-oat"
