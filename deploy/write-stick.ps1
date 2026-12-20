@@ -77,6 +77,8 @@ if ($vol -and $vol.DriveLetter) {
   $dest = "$($vol.DriveLetter):\device-oat"
   if ($MailConf) { [IO.File]::WriteAllText("$dest\mail.conf", ((Get-Content -Raw $MailConf) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] mail.conf copied to $dest (Unix line endings)" }
   Write-Host "[OK] settings and reports live in $dest (mail.conf.example is there too)"
+} else {
   Write-Warning 'Windows did not mount the stick; unplug and replug it, then copy mail.conf into the \device-oat folder by hand.'
+  if ($MailConf) { Write-Error 'mail.conf was NOT copied to the stick.' }
 }
 Write-Host 'Done. Boot a machine from the stick (UEFI boot menu, usually F10/F12/Esc at power-on).'

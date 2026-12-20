@@ -1,6 +1,8 @@
 #!/usr/bin/env bun
 /** device-oat: device/hardware operational acceptance test controller. */
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { loadState } from "./run/state.ts";
+import { pending } from "./mail/outbox.ts";
 import { join } from "node:path";
 import { assertNever } from "./core/result.ts";
 import { defaultPaths } from "./core/paths.ts";
@@ -11,7 +13,7 @@ import { wipeTest } from "./commands/wipe-test.ts";
 import { firstboot } from "./commands/firstboot.ts";
 import { deliver } from "./mail/outbox.ts";
 import { collectDisks } from "./collect/inventory.ts";
-import { partitionArgs, planInstall } from "./install/plan.ts";
+import { partitionArgs, planInstall, type Existing } from "./install/plan.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
@@ -59,6 +61,16 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat paths                      where configuration, code and state live
 `;
 
+const stateLine = (f: string): string => {
+  const st = loadState(f);
+  if (st === null) return "no state";
+  switch (st.tag) {
+    case "pending": return "starting";
+    case "running": return `step ${st.step} since ${st.since}, last sign of life ${st.heartbeat} (${Math.max(0, Math.round((Date.now() - Date.parse(st.heartbeat)) / 1000))} s ago)`;
+    case "finished": return `finished ${st.at}: ${st.verdict}`;
+    case "crashed": return `CRASHED during ${st.step}, last sign of life ${st.lastHeartbeat}`;
+  }
+};
 const latestRun = (runs: string): string | null => { try { return readdirSync(runs).sort().at(-1) ?? null; } catch { return null; } };
 
 export const main = async (argv: readonly string[]): Promise<number> => {
@@ -80,32 +92,60 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return 0;
     }
     case "report": {
-      const id = cmd.runId ?? latestRun(paths.runs);
+      const dirs = (() => { try { return readdirSync(paths.runs).sort().reverse(); } catch { return []; } })();
+      const id = cmd.runId ?? dirs.find((d) => existsSync(join(paths.runs, d, "report.txt"))) ?? null;
       const f = id === null ? null : join(paths.runs, id, "report.txt");
-      if (f === null || !existsSync(f)) { console.error("no report found"); return 1; }
-      console.log(await Bun.file(f).text()); return 0;
+      const latest = dirs[0];
+      if (f !== null && existsSync(f)) {
+        if (cmd.runId === null && latest !== undefined && latest !== id) console.log(`(run ${latest} is still in progress: ${stateLine(join(paths.runs, latest, "state.json"))}; showing the last finished report, run ${id})\n`);
+        console.log(await Bun.file(f).text()); return 0;
+      }
+      const fin = join(paths.var, "final.txt");
+      if (existsSync(fin)) { console.log(await Bun.file(fin).text()); return 0; }
+      console.error(latest !== undefined ? `no finished report yet. Run ${latest}: ${stateLine(join(paths.runs, latest, "state.json"))}` : "no runs yet"); return 1;
     }
     case "status": {
+      const sh = (c: string): string => { const r = Bun.spawnSync(["sh", "-c", c]); return r.stdout.toString().trim(); };
       const id = latestRun(paths.runs);
-      console.log(id === null ? "no runs yet" : `latest run: ${id}  (device-oat report ${id})`); return 0;
+      const read = (f: string): string => { try { return readFileSync(join(paths.var, f), "utf8").trim(); } catch { return ""; } };
+      const lines = [
+        `machine     ${sh("hostname")}   ${sh("uptime -p")}`,
+        `addresses   ${sh("hostname -I") || "none (no network)"}`,
+        `acceptance  ${existsSync(join(paths.var, "acceptance.done")) ? `FINISHED: ${read("acceptance.done")}` : `not finished, attempt ${read("attempts") || "0"} of 3`}`,
+        `run         ${id === null ? "none yet" : `${id}: ${stateLine(join(paths.runs, id, "state.json"))}`}`,
+        `temperature ${sh("sensors 2>/dev/null | grep -Ei 'Package id 0|Tctl|Core 0' | head -2 | tr -s ' ' | paste -sd,") || "no sensor"}`,
+        `services    firstboot=${sh("systemctl is-active device-oat-firstboot")}  collector=${sh("systemctl is-active device-oat-otelcol")}  ssh=${sh("systemctl is-active ssh")}`,
+        `email       ${existsSync(paths.mailConf) ? "mail.conf present" : "NO mail.conf (key removed or never installed)"}; waiting to send: ${pending(paths.var).length}`,
+        `final       ${existsSync(join(paths.var, "final.txt")) ? "saved: run device-oat report" : "not yet"}`,
+        `screen      ${sh("tail -c 300 /var/device-oat/firstboot.log 2>/dev/null | tr '\\r' '\\n' | tail -1")}`,
+      ];
+      console.log(lines.join("\n")); return 0;
     }
     case "test": { const r = await runTests(paths, { depth: cmd.depth, telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true }); return r.verdict === "retire" ? 1 : 0; }
     case "wipe-test": return wipeTest(paths, cmd.disk, cmd.confirmSerial, "standard");
     case "firstboot": return firstboot(paths, "http://127.0.0.1:4318");
     case "notify": {
       const mail = await Bun.file(paths.mailConf).text().then((t) => { const c = parseMailConf(t); return c.tag === "ok" ? c.value : null; }).catch(() => null);
-      const sent = await deliver(paths.var, mail, cmd.subject, cmd.body, (m) => console.log(m), mail !== null);
-      return sent ? 0 : 1;
+      const sent = await deliver(paths.var, mail, cmd.subject, cmd.body, (() => { let last = ""; return (m: string): void => { const k = m.replace(/\d+/g, "#"); if (k !== last) { console.log(m); last = k; } }; })(), 600_000);
+      return sent === "sent" ? 0 : 1;
     }
     case "plan-install": {
       const disks = await collectDisks();
-      const hasOs = (d: { path: string }): boolean => Bun.spawnSync(["sh", "-c", `lsblk -nr -o FSTYPE,LABEL ${d.path} | grep -qE '^(ext4|btrfs|xfs) '`]).exitCode === 0;
-      const plan = planInstall(disks, hasOs);
+      const inspect = (d: { path: string }): Existing => {
+        const r = Bun.spawnSync(["lsblk", "-J", "-o", "NAME,FSTYPE,LABEL,PTTYPE", d.path]);
+        if (r.exitCode !== 0) return "foreign";                      // cannot tell: assume it holds something
+        type N = { fstype?: string | null; label?: string | null; pttype?: string | null; children?: N[] };
+        const all = (n: N): N[] => [n, ...(n.children ?? []).flatMap(all)];
+        const nodes = ((JSON.parse(r.stdout.toString()) as { blockdevices: N[] }).blockdevices).flatMap(all);
+        if (nodes.some((n) => n.label === "oat-root")) return "device-oat";
+        return nodes.some((n) => (n.fstype ?? "") !== "" || (n.pttype ?? "") !== "") ? "foreign" : "none";
+      };
+      const plan = planInstall(disks, inspect);
       console.log(JSON.stringify(plan.tag === "install" ? { ...plan, sgdisk: partitionArgs(plan.disk.path, plan) } : plan));
       return 0;
     }
     case "logs": {
-      const p = Bun.spawn(["journalctl", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "--no-pager", ...(cmd.follow ? ["-f", "-n", "50"] : ["-n", "200"])], { stdout: "inherit", stderr: "inherit" });
+      const p = Bun.spawn(["journalctl", "-k", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "-u", "device-oat-installer", "-u", "ssh", "-p", "info", "--no-pager", ...(cmd.follow ? ["-f", "-n", "50"] : ["-n", "200"])], { stdout: "inherit", stderr: "inherit" });
       return p.exited;
     }
     default: return assertNever(cmd, "Command");

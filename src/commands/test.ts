@@ -18,7 +18,7 @@ import { endTick, mmss, sayAsk, sayBad, sayOk, step as banner, tick } from "../u
 import { renderReport } from "./render.ts";
 import { kernelHealth } from "./interrogate.ts";
 
-export interface TestOptions { readonly depth: Depth; readonly telemetryEndpoint: string; readonly tjmax: number | null; readonly email: boolean; readonly tickMs?: number; readonly profile?: Profile }
+export interface TestOptions { readonly depth: Depth; readonly telemetryEndpoint: string; readonly tjmax: number | null; readonly email: boolean; readonly note?: (subject: string, body: string) => Promise<void>; readonly tickMs?: number; readonly profile?: Profile }
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const now = (): string => new Date().toISOString();
 
@@ -80,7 +80,11 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
   const dir = join(paths.runs, runId); mkdirSync(dir, { recursive: true });
   const logs = join(dir, "logs"); mkdirSync(logs, { recursive: true });
   const statePath = join(dir, "state.json");
-  const setStep = (s: Step): void => saveState(statePath, { tag: "running", runId, step: s, since: now(), heartbeat: now() });
+  let curStep: Step = "inventory"; let stepSince = now();
+  let finishedFlag = false;
+  const beat = (): void => { if (finishedFlag) return; try { saveState(statePath, { tag: "running", runId, step: curStep, since: stepSince, heartbeat: now() }); } catch { /* a full disk must not stop the tests */ } };
+  const setStep = (s: Step): void => { curStep = s; stepSince = now(); beat(); };
+  const hb = setInterval(beat, 10_000);   // proof of life every 10 s: a crash report names the real last moment
   const tick1 = o.tickMs ?? 1000;
 
   setStep("inventory");
@@ -88,7 +92,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
   const inventory = await collectInventory();
   const t = makeTelemetry({ endpoint: o.telemetryEndpoint, spoolPath: join(paths.otel, "spool.jsonl"), machineId: inventory.machineId, runId });
   const mailCfg: MailConfig | null = await (async () => { try { const c = parseMailConf(await Bun.file(paths.mailConf).text()); return c.tag === "ok" ? c.value : null; } catch { return null; } })();
-  const mail = async (subject: string, body: string): Promise<void> => { if (o.email && mailCfg !== null) { const r = await send(mailCfg, `${inventory.machineId}: ${subject}`, body); await t.log(r.tag === "ok" ? "INFO" : "WARN", `email ${subject}: ${r.tag === "ok" ? "sent" : r.error.why}`); } };
+  const mail = async (subject: string, body: string): Promise<void> => { if (o.note !== undefined) { if (!subject.startsWith("DONE")) await o.note(subject, body); return; } if (o.email && mailCfg !== null) { const r = await send(mailCfg, `${inventory.machineId}: ${subject}`, body); await t.log(r.tag === "ok" ? "INFO" : "WARN", `email ${subject}: ${r.tag === "ok" ? "sent" : r.error.why}`); } };
 
   return t.span("test", { "device.oat.depth": o.depth }, async () => {
     await t.log("INFO", "test run started", { depth: o.depth, cpu: inventory.cpu.model });
@@ -110,10 +114,12 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     const memJob = async (): Promise<Outcome<MemoryResult>> => {
       const avail = memAvailMiB(); const mb = Math.max(64, Math.min(Math.floor(avail * prof.memPercent / 100), avail - 700));
       const n = Math.min(4, Math.max(1, inventory.cpu.threads)); const per = Math.max(16, Math.floor(mb / (mb < 512 ? 1 : n)));
-      const procs = Array.from({ length: mb < 512 ? 1 : n }, (_, i) => startJob("memtester", "memtester", [`${per}M`, String(prof.memPasses)], join(logs, `memtester-${i}.log`)));
+      const procs = Array.from({ length: mb < 512 ? 1 : n }, (_, i) => startJob("memtester", "memtester", [`${per}M`, String(prof.memPasses)], join(logs, `memtester-${i}.log`), 6 * 3600_000));
       const t0 = Date.now(); const codes = await Promise.all(procs.map((p) => p.exited));
       const secs = seconds((Date.now() - t0) / 1000);
       if (wd.aborted) return { tag: "aborted", why: "overheated" };
+      // memtester exit 1 = could not allocate/lock memory, 124/137/143 = killed (time limit, out of memory): not evidence of a bad DIMM
+      if (codes.some((c) => [1, 124, 137, 143].includes(c)) && !codes.some((c) => c !== 0 && ![1, 124, 137, 143].includes(c))) return { tag: "not-run", why: `memtester could not run to completion (exit ${codes.join(",")}): see logs/memtester-*.log` };
       const bad = codes.filter((c) => c !== 0).length;
       const data: MemoryResult = { testedMiB: per * procs.length, passes: prof.memPasses, seconds: secs };
       return bad === 0 ? { tag: "passed", data } : { tag: "failed", data, why: `${bad} of ${procs.length} memtester processes reported errors` };
@@ -124,8 +130,8 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       if (d.sizeBytes < 1024 ** 3) return [d, { tag: "not-run", why: "disk is under 1 GiB, too small to test" }] as const;
       const size = prof.diskSampleGiB === null ? d.sizeBytes : Math.min(d.sizeBytes, prof.diskSampleGiB * 1024 ** 3);
       const out = join(logs, `fio-${d.name}.json`);
-      const job = startJob("fio", "fio", ["--name=scan", `--filename=${d.path}`, "--rw=read", "--bs=1M", "--readonly", "--direct=1", `--size=${size}`, `--runtime=${prof.diskMaxSecs}`, "--output-format=json", `--output=${out}`], join(logs, `fio-${d.name}.log`));
-      await job.exited;
+      const job = startJob("fio", "fio", ["--name=scan", `--filename=${d.path}`, "--rw=read", "--bs=1M", "--readonly", "--direct=1", `--size=${size}`, `--runtime=${prof.diskMaxSecs}`, "--output-format=json", `--output=${out}`], join(logs, `fio-${d.name}.log`), (prof.diskMaxSecs + 300) * 1000);
+      if ((await job.exited) === 124) return [d, { tag: "failed", data: { writtenBytes: bytes(0), verifiedBytes: bytes(0), errorJobs: 1, sampled: true }, why: "the disk stopped answering (read did not finish in time)" }] as const;
       if (wd.aborted) return [d, { tag: "aborted", why: "overheated" }] as const;
       const fioLog = await Bun.file(join(logs, `fio-${d.name}.log`)).text().catch(() => "");
       if (/failed opening|Operation not permitted|No such file/.test(fioLog)) return [d, { tag: "not-run", why: "the disk could not be opened for reading (permissions)" }] as const;
@@ -143,7 +149,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       while (!wd.aborted && (Date.now() - t0 < prof.burnSecs * 1000 || !memDoneFlag)) {
         const secs = Math.max(30, Math.min(300, prof.burnSecs - Math.floor((Date.now() - t0) / 1000)));
         const vm = Math.max(64, Math.floor(memAvailMiB() * 0.4));
-        const jobs: Job[] = [startJob("stress-ng", "stress-ng", ["--cpu", "0", "--cpu-method", "matrixprod", "--cache", "2", "--timeout", `${secs}s`, "--verify", "--metrics-brief"], join(logs, `stress-ng-${chunk}.log`))];
+        const jobs: Job[] = [startJob("stress-ng", "stress-ng", ["--cpu", "0", "--cpu-method", "matrixprod", "--cache", "2", "--timeout", `${secs}s`, "--verify", "--metrics-brief"], join(logs, `stress-ng-${chunk}.log`), (secs + 120) * 1000)];
         if (Bun.which("stressapptest") !== null) jobs.push(startJob("stressapptest", "stressapptest", ["-s", String(secs), "-M", String(vm), "-m", String(inventory.cpu.threads), "-W"], join(logs, `stressapptest-${chunk}.log`)));
         const codes = await Promise.all(jobs.map((j) => j.exited));
         if (!wd.aborted && codes.some((c) => c !== 0)) failed = true;
@@ -191,6 +197,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     banner(6, 6, "Saving the report");
     await Bun.write(join(dir, "report.json"), JSON.stringify(report, null, 2));
     await Bun.write(join(dir, "report.txt"), `${text}\n`);
+    finishedFlag = true;
     saveState(statePath, { tag: "finished", runId, at: now(), verdict: report.verdict.tag });
     await mail(`DONE: ${report.verdict.tag}`, text);
     console.log(text);
@@ -201,6 +208,6 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       default: sayAsk(`DONE. RESULT: ${report.verdict.tag.replaceAll("-", " ").toUpperCase()}. Read the notes above.`);
     }
     return { runId, text, verdict: report.verdict.tag };
-  });
+  }).finally(() => clearInterval(hb));
 };
 

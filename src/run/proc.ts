@@ -5,10 +5,14 @@ export interface Job { readonly name: string; readonly pid: number; readonly exi
 
 const sig = (name: string, s: "STOP" | "CONT" | "TERM"): void => { try { Bun.spawnSync(["pkill", `-${s}`, "-x", name]); } catch { /* pkill missing */ } };
 
-export const startJob = (name: string, cmd: string, args: readonly string[], logPath: string): Job => {
+/** `deadlineMs`: a job that has not ended by then is killed (exit 124), so a dying disk or a stuck process can never hang the run. */
+export const startJob = (name: string, cmd: string, args: readonly string[], logPath: string, deadlineMs = 0): Job => {
   const fd = openSync(logPath, "a");
   const p = Bun.spawn([cmd, ...args], { stdout: fd, stderr: fd });
-  return { name, pid: p.pid, exited: p.exited };
+  let timedOut = false;
+  const timer = deadlineMs > 0 ? setTimeout(() => { timedOut = true; try { process.kill(p.pid, "SIGCONT"); process.kill(p.pid, "SIGKILL"); } catch { /* gone */ } }, deadlineMs) : null;
+  const exited = p.exited.then((c) => { if (timer !== null) clearTimeout(timer); return timedOut ? 124 : c; });
+  return { name, pid: p.pid, exited };
 };
 
 export const LOAD_PROGRAMS = ["stress-ng", "memtester", "stressapptest", "fio"] as const;

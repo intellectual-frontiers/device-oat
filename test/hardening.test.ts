@@ -1,0 +1,39 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseMailConf } from "../src/mail/mail.ts";
+import { enqueue, pending, deliver } from "../src/mail/outbox.ts";
+import { subjectFor, connectText } from "../src/commands/firstboot.ts";
+
+test("placeholder mail.conf values are refused, real ones accepted", () => {
+  expect(parseMailConf("MAIL_TO=you@your-domain.invalid\nMAIL_FROM=a@b.invalid\nCF_API_TOKEN=x\nCF_ACCOUNT_ID=y").tag).toBe("err");
+  expect(parseMailConf("# example.com in a comment is fine\nMAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org\nCF_API_TOKEN=abc\nCF_ACCOUNT_ID=def").tag).toBe("ok");
+});
+test("a plain-http API base is refused (token would travel in clear)", () => {
+  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org\nCF_API_TOKEN=abc\nCF_ACCOUNT_ID=def\nCF_API_BASE=http://evil.example");
+  expect(c.tag === "ok" && c.value.tag === "cloudflare" && c.value.apiBase).toBe("https://api.cloudflare.com");
+});
+test("outbox keeps the message when there is no mail config", async () => {
+  const v = mkdtempSync(join(tmpdir(), "oat-"));
+  expect(await deliver(v, null, "s", "b", () => undefined, 0)).toBe("no-mail-config");
+  expect(pending(v).length).toBe(1);
+  expect(enqueue(v, "s2", "b2")).toBe(true);
+  expect(pending(v).length).toBe(2);
+});
+test("an unreachable mail service gives up after the patience, message stays queued", async () => {
+  const v = mkdtempSync(join(tmpdir(), "oat-"));
+  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org\nCF_API_TOKEN=abc\nCF_ACCOUNT_ID=def\nCF_API_BASE=http://127.0.0.1:9");
+  if (c.tag !== "ok") throw new Error("conf");
+  expect(await deliver(v, c.value, "s", "b", () => undefined, 0)).toBe("gave-up");
+  expect(pending(v).length).toBe(1);
+});
+test("subjects lead with the verdict and identify the machine", () => {
+  expect(subjectFor("RETIRE", "NUC8i5", "SN1", ["192.168.1.5"])).toBe("RETIRE | NUC8i5 | SN1 | 192.168.1.5");
+  expect(subjectFor("OK", "", "", [])).toBe("OK | unknown model | no serial | no network");
+});
+test("first-boot text says when to expect the final email and what to do if SSH fails", () => {
+  const t = connectText("h", ["10.0.0.2"], "snshah", "2026-12-20 04:00 UTC");
+  expect(t).toContain("EXPECT the FINAL email");
+  expect(t).toContain("If SSH does not answer");
+});

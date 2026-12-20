@@ -32,7 +32,7 @@ export const renderReport = (r: Report): string => {
     `  NICs ${i.network.map((n) => `${n.name} ${n.mac} ${n.kind} ${n.link ? `link ${n.speedMbps ?? "?"} Mb/s` : "no link"}`).join("; ")}`,
     `  GPU  ${i.graphics.join("; ")}`, "", "TESTS",
     outcome("memory", e.memory), outcome("burn-in", e.cpu),
-    e.thermal === null ? "  temperature: not monitored" : `  temperature: peak ${e.thermal.peak} C (${e.thermal.peakSensor}), chip limit ${e.thermal.tjmax} C (${e.thermal.tjmaxSource}), paused ${e.thermal.pauses}x${e.thermal.aborted ? ", STOPPED FOR HEAT" : ""}`,
+    e.thermal === null ? "  temperature: not monitored" : Number(e.thermal.peak) <= 0 ? "  temperature: NO SENSOR FOUND, heat protection was not active" : `  temperature: peak ${e.thermal.peak} C (${e.thermal.peakSensor}), chip limit ${e.thermal.tjmax} C (${e.thermal.tjmaxSource}), paused ${e.thermal.pauses}x${e.thermal.aborted ? ", STOPPED FOR HEAT" : ""}`,
     `  kernel log: ${e.kernel.errorLines} hardware/storage error lines, ${e.kernel.machineChecks} machine checks`, "", "DISKS",
     ...r.disks.flatMap((d) => [
       `  ${d.disk.name}  ${d.verdict.toUpperCase()}  ${d.disk.kind.toUpperCase()}  ${toGiB(d.disk.sizeBytes).toFixed(1)} GiB  ${d.disk.model} ${d.disk.serial}  role ${d.disk.role.tag}`,

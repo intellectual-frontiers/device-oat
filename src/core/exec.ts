@@ -16,11 +16,11 @@ export const describeExecError = (e: ExecError): string => {
   }
 };
 
-export const run = async (cmd: string, args: readonly string[], opts: { timeoutMs?: number } = {}): Promise<Result<ExecOk, ExecError>> => {
+export const run = async (cmd: string, args: readonly string[], opts: { timeoutMs?: number; stdin?: string } = {}): Promise<Result<ExecOk, ExecError>> => {
   const timeoutMs = opts.timeoutMs ?? 60_000;
   if (Bun.which(cmd) === null) return err({ tag: "not-found", cmd });
   try {
-    const proc = Bun.spawn([cmd, ...args], { stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn([cmd, ...args], { stdout: "pipe", stderr: "pipe", ...(opts.stdin !== undefined ? { stdin: new TextEncoder().encode(opts.stdin) } : {}) });
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; proc.kill(); }, timeoutMs);
     const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);

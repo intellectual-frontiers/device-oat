@@ -1,6 +1,7 @@
 [Unit]
 Description=device-oat: read-only interrogation from the stick (nothing is installed or erased)
-After=local-fs.target live-config.service systemd-networkd.service
+After=local-fs.target live-config.service systemd-networkd.service network-online.target time-sync.target
+Wants=network-online.target
 ConditionKernelCommandLine=oat.mode=interrogate
 Conflicts=getty@tty1.service
 After=getty@tty1.service

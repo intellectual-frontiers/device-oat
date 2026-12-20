@@ -1,47 +1,62 @@
-/** Durable mail delivery. A message is written to the outbox before the first attempt and removed only after the
+/** Durable mail delivery. A message is written (fsynced) to the outbox before the first attempt and removed only after the
  *  service accepted it, so a power cut, a missing network or a crash never loses a verdict. */
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { send, type MailConfig } from "./mail.ts";
 
-export interface Queued { readonly subject: string; readonly body: string; readonly queuedAt: string }
+export interface Queued { readonly subject: string; readonly body: string; readonly queuedAt: string; readonly id: string }
 
 export const outboxDir = (varDir: string): string => join(varDir, "outbox");
 
-export const enqueue = (varDir: string, subject: string, body: string): string => {
-  const dir = outboxDir(varDir); mkdirSync(dir, { recursive: true });
-  const name = `${new Date().toISOString().replace(/[:.]/g, "-")}-${Math.random().toString(36).slice(2, 8)}.json`;
-  const tmp = join(dir, `.${name}.tmp`);
-  writeFileSync(tmp, JSON.stringify({ subject, body, queuedAt: new Date().toISOString() } satisfies Queued));
-  Bun.spawnSync(["mv", tmp, join(dir, name)]);   // atomic rename: a half-written file is never picked up
-  return name;
+const fsyncDir = (dir: string): void => { try { const fd = openSync(dir, "r"); try { fsyncSync(fd); } finally { closeSync(fd); } } catch { /* best effort */ } };
+
+/** Queue a message. Returns false (and the caller must show the text) if even the local disk refuses it. */
+export const enqueue = (varDir: string, subject: string, body: string): boolean => {
+  try {
+    const dir = outboxDir(varDir); mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const id = crypto.randomUUID();
+    const name = `${new Date().toISOString().replace(/[:.]/g, "-")}-${id.slice(0, 8)}.json`;
+    const tmp = join(dir, `.${name}.tmp`);
+    const fd = openSync(tmp, "w", 0o600);
+    try { writeSync(fd, JSON.stringify({ subject, body, queuedAt: new Date().toISOString(), id } satisfies Queued)); fsyncSync(fd); } finally { closeSync(fd); }
+    renameSync(tmp, join(dir, name)); fsyncDir(dir);
+    return true;
+  } catch { return false; }
 };
 
 export const pending = (varDir: string): readonly string[] => {
   try { return readdirSync(outboxDir(varDir)).filter((n) => n.endsWith(".json")).sort(); } catch { return []; }
 };
 
-/** One pass over the outbox. Returns how many are still waiting. */
-export const flush = async (varDir: string, mail: MailConfig, log: (m: string) => void): Promise<number> => {
-  let left = 0;
+export type FlushResult = { readonly waiting: number; readonly rejected: readonly string[] };
+
+/** One pass over the outbox. `rejected` lists permanent failures (bad token, unverified sender): retrying cannot help. */
+export const flush = async (varDir: string, mail: MailConfig, log: (m: string) => void): Promise<FlushResult> => {
+  let waiting = 0; const rejected: string[] = [];
   for (const name of pending(varDir)) {
     const path = join(outboxDir(varDir), name);
     let q: Queued;
-    try { q = JSON.parse(readFileSync(path, "utf8")) as Queued; } catch { rmSync(path, { force: true }); continue; }
+    try { q = JSON.parse(readFileSync(path, "utf8")) as Queued; } catch { renameSync(path, `${path}.bad`); continue; }   // kept for inspection, never silently deleted
     const r = await send(mail, q.subject, q.body);
     if (r.tag === "ok") { rmSync(path, { force: true }); log(`email sent: ${q.subject}`); }
-    else { left++; log(`email not sent (will retry): ${q.subject}: ${r.error.why}`); }
+    else if (r.error.tag === "send-failed" && r.error.permanent) { rejected.push(r.error.why); log(`email REJECTED (retrying cannot help): ${r.error.why}`); }
+    else { waiting++; log(`email not sent (will retry): ${q.subject}: ${r.error.why}`); }
   }
-  return left;
+  return { waiting, rejected };
 };
 
-/** Queue, then keep trying until accepted. `forever` blocks (with a pause) so the caller cannot power off first. */
-export const deliver = async (varDir: string, mail: MailConfig | null, subject: string, body: string, log: (m: string) => void, forever: boolean, pauseMs = 30_000): Promise<boolean> => {
-  enqueue(varDir, subject, body);
-  if (mail === null) { log("no mail.conf: message kept in the outbox only"); return false; }
+export type Delivery = "sent" | "rejected" | "no-mail-config" | "gave-up";
+
+/** Queue, then try until accepted. With `patienceMs` > 0 it keeps retrying (every `pauseMs`) up to that long; permanent rejections stop at once. */
+export const deliver = async (varDir: string, mail: MailConfig | null, subject: string, body: string, log: (m: string) => void, patienceMs: number, pauseMs = 30_000): Promise<Delivery> => {
+  if (!enqueue(varDir, subject, body)) log(`COULD NOT QUEUE EMAIL (disk refuses writes): ${subject}\n${body}`);
+  if (mail === null) { log("no usable mail.conf: message kept in the outbox only"); return "no-mail-config"; }
+  const t0 = Date.now();
   for (;;) {
-    if ((await flush(varDir, mail, log)) === 0) return true;
-    if (!forever) return false;
+    const r = await flush(varDir, mail, log);
+    if (r.rejected.length > 0) return "rejected";
+    if (r.waiting === 0) return "sent";
+    if (Date.now() - t0 >= patienceMs) return "gave-up";
     await Bun.sleep(pauseMs);
   }
 };

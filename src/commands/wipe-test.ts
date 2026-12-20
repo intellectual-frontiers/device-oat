@@ -22,7 +22,7 @@ export const describeRefusal = (r: Refusal): string => {
     case "no-such-disk": return `no disk named ${r.asked}; run \`device-oat interrogate\` to list the disks`;
     case "protected-role": return `refusing: ${r.why}`;
     case "no-serial": return `refusing: ${r.disk} reports no serial number to confirm against`;
-    case "serial-not-confirmed": return `refusing: type the disk's serial number to confirm (--confirm ${r.expected})`;
+    case "serial-not-confirmed": return `refusing: type the disk's serial number to confirm (--confirm <serial>; read it from the interrogate output)`;
   }
 };
 
@@ -39,6 +39,7 @@ export const planWipe = (disks: readonly DiskIdentity[], asked: string, confirm:
     default: return assertNever(d.role, "DiskRole");
   }
   if (d.serial === "") return err({ tag: "no-serial", disk: d.name });
+  if (disks.filter((x) => x.serial === d.serial).length > 1) return err({ tag: "protected-role", role: "removable-other", why: `serial ${d.serial} is not unique among the disks, so it cannot identify one of them` });
   if (confirm !== d.serial) return err({ tag: "serial-not-confirmed", expected: d.serial });
   return ok(d);
 };
@@ -47,7 +48,7 @@ export type EraseMethod = "nvme-sanitize" | "blkdiscard-secure" | "blkdiscard" |
 /** Preference order: the drive's own sanitize, then secure discard, then plain discard (SSD), then a full overwrite. */
 export const eraseCandidates = (kind: DiskKind): readonly EraseMethod[] => {
   switch (kind) {
-    case "nvme": return ["nvme-sanitize", "blkdiscard-secure", "blkdiscard", "overwrite"];
+    case "nvme": return ["blkdiscard-secure", "blkdiscard", "overwrite"];   // nvme sanitize is asynchronous and controller-wide: not used
     case "ssd": return ["blkdiscard-secure", "blkdiscard", "overwrite"];
     case "hdd": case "usb": case "unknown": return ["overwrite"];
     default: return assertNever(kind, "DiskKind");
@@ -72,10 +73,13 @@ export const wipeTest = async (paths: Paths, asked: string, confirm: string | nu
   sayAsk(`ERASING ${d.name} (${d.model} ${d.serial}) in 10 seconds. Press Ctrl-C to stop.`);
   for (let i = 10; i > 0; i--) { process.stdout.write(`\r  erasing in ${i} s   `); await new Promise((r) => setTimeout(r, 1000)); }
   console.log("");
+  // the disks may have changed during the countdown: same disk, same serial, still an eligible target, or nothing is written
+  const again = planWipe(await collectDisks(), asked, confirm);
+  if (again.tag === "err" || again.value.serial !== d.serial || again.value.path !== d.path) { sayBad("the disk list changed during the countdown: nothing was erased"); return 2; }
   let method: EraseMethod | null = null;
   for (const m of eraseCandidates(d.kind)) { sayOk(`trying erase method: ${m}`); if (await tryErase(m, d, logs)) { method = m; break; } sayBad(`${m} did not work on this drive, trying the next`); }
   if (method === null) { sayBad("no erase method worked"); return 1; }
-  sayOk(`erased with ${method}. Now writing and verifying a test pattern.`);
+  sayOk(`${method === "blkdiscard" ? "trimmed (a plain discard is not a guaranteed erase)" : `erased with ${method}`}. Now writing and verifying a test pattern.`);
   const size = prof.diskSampleGiB === null ? d.sizeBytes : Math.min(d.sizeBytes, prof.diskSampleGiB * 1024 ** 3);
   const out = join(logs, "verify.json");
   const j = startJob("fio", "fio", ["--name=verify", `--filename=${d.path}`, "--rw=write", "--bs=1M", "--direct=1", "--verify=crc32c", "--do_verify=1", `--size=${size}`, `--runtime=${prof.diskMaxSecs}`, "--output-format=json", `--output=${out}`], join(logs, "verify.log"));

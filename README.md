@@ -42,8 +42,8 @@ You need: a USB stick of 8 GB or more (use a known brand; cheap unbranded sticks
 1. **Get a mail key** (optional but strongly recommended; without it nothing can email you): copy `deploy/mail.conf.example` to `mail.conf` and fill it in (see [Email](#email)).
 2. **Build the image** on Linux:
    ```sh
-   sudo apt install live-build xorriso squashfs-tools mtools syslinux dosfstools curl unzip
-   curl -fsSL https://bun.sh/install | bash        # Bun 1.4+
+   sudo apt install git live-build xorriso squashfs-tools mtools syslinux dosfstools curl unzip openssl
+   curl -fsSL https://bun.sh/install | bash; export PATH="$HOME/.bun/bin:$PATH"        # Bun 1.4+ (the PATH line matters: sudo does not see ~/.bun otherwise)
    git clone https://github.com/intellectual-frontiers/device-oat && cd device-oat
    sudo -E env PATH="$PATH" ./image/build.sh        # about 20 minutes; writes out/device-oat.img and its .sha256
    ```

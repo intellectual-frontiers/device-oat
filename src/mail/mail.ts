@@ -1,5 +1,7 @@
 /** Email: Cloudflare Email Service (REST) or SMTP via curl. Configuration is /etc/device-oat/mail.conf (KEY=VALUE). Secrets never go in logs. */
-import { rm } from "node:fs/promises";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { err, ok, type Result } from "../core/result.ts";
 import { describeExecError, run } from "../core/exec.ts";
 
@@ -7,7 +9,7 @@ export type MailConfig =
   | { readonly tag: "cloudflare"; readonly accountId: string; readonly token: string; readonly apiBase: string; readonly from: string; readonly to: string; readonly prefix: string }
   | { readonly tag: "smtp"; readonly url: string; readonly user: string; readonly pass: string; readonly from: string; readonly to: string; readonly prefix: string };
 
-export type MailError = { readonly tag: "not-configured"; readonly why: string } | { readonly tag: "send-failed"; readonly why: string };
+export type MailError = { readonly tag: "not-configured"; readonly why: string } | { readonly tag: "send-failed"; readonly why: string; readonly permanent: boolean };
 
 export const parseMailConf = (text: string): Result<MailConfig, MailError> => {
   const kv: Record<string, string> = {};
@@ -16,13 +18,15 @@ export const parseMailConf = (text: string): Result<MailConfig, MailError> => {
     if (m && m[1] !== undefined && m[2] !== undefined) kv[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
   }
   const to = kv["MAIL_TO"] ?? "", from = kv["MAIL_FROM"] ?? "", prefix = kv["MAIL_SUBJECT_PREFIX"] ?? "[device-oat]";
-  if (/CHANGE-ME|example\.com/.test(text)) return err({ tag: "not-configured", why: "mail.conf still holds example values" });
   if (to === "" || from === "") return err({ tag: "not-configured", why: "mail.conf needs MAIL_TO and MAIL_FROM" });
+  const placeholder = (v: string): boolean => /CHANGE-ME|\.invalid$|@example\.|your-/i.test(v);
+  if ([to, from, kv["CF_API_TOKEN"] ?? "", kv["CF_ACCOUNT_ID"] ?? "", kv["SMTP_URL"] ?? ""].some(placeholder)) return err({ tag: "not-configured", why: "mail.conf still holds example values" });
+  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to.replace(/^.*<|>$/g, ""))) return err({ tag: "not-configured", why: "MAIL_TO is not an email address" });
   const token = kv["CF_API_TOKEN"] ?? "";
   if (token !== "") {
     const accountId = kv["CF_ACCOUNT_ID"] ?? "";
     if (accountId === "") return err({ tag: "not-configured", why: "CF_API_TOKEN set but CF_ACCOUNT_ID missing" });
-    return ok({ tag: "cloudflare", accountId, token, apiBase: kv["CF_API_BASE"] || "https://api.cloudflare.com", from, to, prefix });
+    return ok({ tag: "cloudflare", accountId, token, apiBase: (kv["CF_API_BASE"] ?? "") !== "" && /^https:\/\//.test(kv["CF_API_BASE"] ?? "") || /^http:\/\/(127\.0\.0\.1|localhost)/.test(kv["CF_API_BASE"] ?? "") ? (kv["CF_API_BASE"] ?? "") : "https://api.cloudflare.com", from, to, prefix });
   }
   const url = kv["SMTP_URL"] ?? "";
   if (url === "") return err({ tag: "not-configured", why: "mail.conf has neither CF_API_TOKEN nor SMTP_URL" });
@@ -41,18 +45,22 @@ export const send = async (cfg: MailConfig, subject: string, text: string, attac
           body: JSON.stringify({ from: cfg.from, to: cfg.to, subject: subj, text, ...(attachments.length > 0 ? { attachments: attachments.map((a) => ({ filename: a.filename, type: a.contentType, content: a.contentBase64 })) } : {}) }),
         });
         const body = (await res.json().catch(() => ({}))) as { success?: boolean; errors?: { message?: string }[] };
-        return res.ok && body.success === true ? ok(`mail sent to ${cfg.to}`) : err({ tag: "send-failed", why: `HTTP ${res.status}: ${(body.errors ?? []).map((e) => e.message ?? "").join("; ")}` });
-      } catch (e: unknown) { return err({ tag: "send-failed", why: e instanceof Error ? e.message : String(e) }); }
+        return res.ok && body.success === true ? ok(`mail sent to ${cfg.to}`) : err({ tag: "send-failed", why: `HTTP ${res.status}: ${(body.errors ?? []).map((e) => e.message ?? "").join("; ")}`, permanent: res.status >= 400 && res.status < 500 && ![408, 425, 429].includes(res.status) });
+      } catch (e: unknown) { return err({ tag: "send-failed", why: e instanceof Error ? e.message : String(e), permanent: false }); }
     }
     case "smtp": {
-      const msg = `From: ${cfg.from}\r\nTo: ${cfg.to}\r\nSubject: ${subj}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}\r\n`;
-      const tmp = `/tmp/device-oat-mail-${process.pid}-${Date.now()}.eml`;
-      await Bun.write(tmp, msg);
-      const args = ["--silent", "--show-error", "--max-time", "60", "--url", cfg.url, "--mail-from", cfg.from, "--mail-rcpt", cfg.to, "--upload-file", tmp, ...(cfg.user !== "" ? ["--user", `${cfg.user}:${cfg.pass}`] : [])];
-      const r = await run("curl", args, { timeoutMs: 70_000 });
-      await rm(tmp, { force: true });
-      if (r.tag === "err") return err({ tag: "send-failed", why: describeExecError(r.error) });
-      return r.value.code === 0 ? ok(`mail sent to ${cfg.to}`) : err({ tag: "send-failed", why: r.value.stderr.trim().slice(0, 200) });
+      const id = `${crypto.randomUUID()}@device-oat`;
+      const msg = `From: ${cfg.from}\r\nTo: ${cfg.to}\r\nSubject: ${subj}\r\nDate: ${new Date().toUTCString().replace("GMT", "+0000")}\r\nMessage-ID: <${id}>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}\r\n`;
+      const dir = mkdtempSync(join(tmpdir(), "oat-mail-")); chmodSync(dir, 0o700);
+      const tmp = join(dir, "msg.eml");
+      writeFileSync(tmp, msg, { mode: 0o600 });
+      // credentials go to curl on stdin (-K -), never on its command line where `ps` would show them
+      const conf = cfg.user !== "" ? `user = "${`${cfg.user}:${cfg.pass}`.replace(/["\\]/g, "\\$&")}"\n` : "";
+      const args = ["--silent", "--show-error", "--max-time", "60", ...(cfg.url.startsWith("smtps://") ? [] : ["--ssl-reqd"]), "--url", cfg.url, "--mail-from", cfg.from, "--mail-rcpt", cfg.to, "--upload-file", tmp, ...(conf !== "" ? ["-K", "-"] : [])];
+      const r = await run("curl", args, { timeoutMs: 70_000, stdin: conf });
+      rmSync(dir, { recursive: true, force: true });
+      if (r.tag === "err") return err({ tag: "send-failed", why: describeExecError(r.error), permanent: false });
+      return r.value.code === 0 ? ok(`mail sent to ${cfg.to}`) : err({ tag: "send-failed", why: r.value.stderr.trim().slice(0, 200), permanent: [67, 9].includes(r.value.code) });
     }
   }
 };

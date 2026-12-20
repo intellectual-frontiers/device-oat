@@ -8,9 +8,15 @@ exec > >(tee -a "$LOG") 2>&1
 c() { printf '\033[%sm%s\033[0m\n' "$1" "$2"; }
 ok() { c "1;32" "$*"; }; warn() { c "1;33" "$*"; }; bad() { c "1;37;41" " $* "; }
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
-countdown() { # countdown SECONDS "message": any key cancels (returns 1)
+have_tty() { [ -t 0 ] && [ -t 1 ]; }
+countdown() { # countdown SECONDS "message": any key cancels (returns 1). Without a console it never proceeds.
+  have_tty || return 1
   local n=$1; while [ "$n" -gt 0 ]; do printf '\r\033[K%s  %ss  (press any key to CANCEL)' "$2" "$n"; if read -rsn1 -t1 _; then echo; return 1; fi; n=$((n-1)); done; echo; return 0; }
-notify() { "$OAT" notify "$1" "$2" || true; }          # queues and retries until the mail service accepts it
+typed_erase() { # typed_erase SECONDS: the operator must type ERASE; silence or anything else says no
+  have_tty || return 1
+  local ans; printf '\n\033[1;33mType ERASE (capital letters) and press Enter within %ss to continue; anything else cancels: \033[0m' "$1"
+  read -r -t "$1" ans || { echo; return 1; }; [ "$ans" = ERASE ]; }
+notify() { timeout 900 "$OAT" notify "$1" "$2" || true; }          # queues and retries until the mail service accepts it
 poweroff_after() { log "$1"; sleep "${2:-30}"; systemctl poweroff; exit 0; }
 
 clear; ok "device-oat installer"; echo "Installs Debian 13 + the device-oat test software on this machine's first internal disk."
@@ -19,7 +25,7 @@ install -d -m 0750 /etc/device-oat
 [ -r $STICK/device-oat/mail.conf ] && { cp $STICK/device-oat/mail.conf /etc/device-oat/mail.conf; chmod 600 /etc/device-oat/mail.conf; } || warn "no device-oat/mail.conf on the stick: this run cannot send email."
 # some machines boot with a clock years in the past, which breaks TLS to the mail service
 b=$(cat /etc/device-oat/build-epoch 2>/dev/null || echo 0); [ "$(date +%s)" -lt "$b" ] && date -s "@$b" >/dev/null
-timedatectl set-ntp true 2>/dev/null || true
+hwclock --systohc 2>/dev/null || true; timedatectl set-ntp true 2>/dev/null || true
 
 mid=$(tr -cd "A-Za-z0-9" </sys/class/dmi/id/product_serial 2>/dev/null | head -c 12); [ -n "$mid" ] || mid=$(tr -d ":" </sys/class/net/$(ls /sys/class/net | grep -E "^(en|eth)" | head -1)/address 2>/dev/null)
 HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"
@@ -38,25 +44,35 @@ $(lsblk -o NAME,SIZE,TYPE,TRAN,MODEL 2>&1)
 Not a verdict. Check the cable / BIOS storage mode, then boot the stick again. If it still fails, the drive or controller is dead (RETIRE)."
   poweroff_after "powering off in 30 s (message was emailed)." 30
 fi
-disk=$(echo "$plan" | jq -r .disk.path); model=$(echo "$plan" | jq -r '.disk.model'); size=$(echo "$plan" | jq -r '.disk.sizeBytes'); re=$(echo "$plan" | jq -r .reinstall)
+disk=$(echo "$plan" | jq -r .disk.path); model=$(echo "$plan" | jq -r '.disk.model'); serial=$(echo "$plan" | jq -r '.disk.serial'); size=$(echo "$plan" | jq -r '.disk.sizeBytes')
+existing=$(echo "$plan" | jq -r .existing); others=$(echo "$plan" | jq -r '.otherDisks | length')
+[[ $disk =~ ^/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$ ]] || { bad "unexpected disk name: $disk"; poweroff_after "powering off." 30; }
 case $disk in *nvme*|*mmcblk*) P=${disk}p;; *) P=$disk;; esac
+SUMMARY="$disk  $model  serial ${serial:-none}  $((size/1024/1024/1024)) GiB"
+echo; echo "Target: $SUMMARY"; echo "Everything on the disks as seen now:"; lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,TRAN,MODEL | head -30
+if ! have_tty; then bad "No console attached: refusing to erase anything without a person present."; poweroff_after "powering off." 20; fi
 
-# a disk that already carries our install, finished minutes ago: the stick is still plugged in; do not reinstall in a loop
-if [ "$re" = true ]; then
-  mkdir -p /mnt/probe; part=$(lsblk -lnpo NAME,LABEL "$disk" | awk '$2=="oat-root"{print $1}')
-  if [ -n "$part" ] && mount -o ro "$part" /mnt/probe 2>/dev/null; then
-    m=/mnt/probe/etc/device-oat/installed; age=999999; [ -e $m ] && age=$(( $(date +%s) - $(stat -c %Y $m) )); umount /mnt/probe
-    if [ "$age" -lt 21600 ]; then
-      ok "This machine was installed by this stick $((age/60)) minutes ago."; echo "Remove the stick and power the machine on again: it starts from its own disk."
-      poweroff_after "powering off in 60 s so you can remove the stick." 60
-    fi
-  fi
-  warn "$disk ($model) already holds an installation. It will be ERASED and reinstalled."
-  countdown 60 "ERASING $disk" || { warn "cancelled: running a read-only interrogation instead (nothing is erased)."; "$OAT" interrogate; poweroff_after "done; powering off." 120; }
-else
-  ok "Target: $disk ($model, $((size/1024/1024/1024)) GiB). It is empty of any known system."; countdown 15 "Installing onto $disk" || { warn "cancelled."; poweroff_after "powering off." 5; }
-fi
-notify "$HOST: INSTALL STARTED" "Installing Debian 13 + device-oat on $disk ($model). Next email: first boot from the installed disk." &
+abort_interrogate() { warn "cancelled: running a read-only interrogation instead (nothing is erased)."; "$OAT" interrogate; poweroff_after "done; powering off." 120; }
+case $existing in
+  device-oat)
+    # a finished device-oat machine is never erased by a timer, whatever its age (a stick left in the port must not destroy a tested machine)
+    ok "This disk already carries a device-oat installation."; echo "Remove the stick and power the machine on to start from its own disk."
+    echo "To really reinstall it, type ERASE below."
+    typed_erase 90 || poweroff_after "powering off in 30 s so you can remove the stick." 30 ;;
+  foreign)
+    warn "$disk already holds data (partitions or a filesystem, listed above). It will be ERASED."
+    if [ "$others" -gt 0 ]; then warn "There are $others other internal disk(s); the target is the FIRST one, which may not be the one you expect."; typed_erase 120 || abort_interrogate
+    else countdown 60 "ERASING $disk" || abort_interrogate; fi ;;
+  *)
+    if [ "$others" -gt 0 ]; then warn "There are $others other internal disk(s); the target is the FIRST one."; typed_erase 120 || abort_interrogate
+    else ok "The disk is empty."; countdown 15 "Installing onto $disk" || abort_interrogate; fi ;;
+esac
+# the plan was made a minute ago: make sure nothing changed (hot-plug, renumbering) before the first write
+plan2=$("$OAT" plan-install 2>>"$LOG") || plan2=''
+[ "$(echo "$plan2" | jq -r '.disk.path + .disk.serial + (.disk.sizeBytes|tostring)')" = "$(echo "$plan" | jq -r '.disk.path + .disk.serial + (.disk.sizeBytes|tostring)')" ] || { bad "The disks changed while waiting. Nothing was erased."; poweroff_after "powering off." 30; }
+[ "$(echo "$plan2" | jq -r .tag)" = install ] || { bad "The target is no longer eligible. Nothing was erased."; poweroff_after "powering off." 30; }
+notify "$HOST: INSTALL STARTED" "Installing Debian 13 + device-oat on: $SUMMARY. Existing content: $existing. Other internal disks: $others. Next email: first boot from the installed disk." &
+NOTIFY_PID=$!
 
 fail() { bad "INSTALL FAILED: $*"; notify "$HOST: INSTALL FAILED" "$*
 
@@ -64,7 +80,9 @@ Last lines of the installer log:
 $(tail -25 "$LOG")" ; umount -R "$T" 2>/dev/null; poweroff_after "powering off in 60 s." 60; }
 log "partitioning $disk"
 for p in $(lsblk -lnpo NAME "$disk" | tail -n +2 | tac); do umount -f "$p" 2>/dev/null; done
-sgdisk --zap-all "$disk" >/dev/null 2>&1; wipefs -a -f "$disk" >/dev/null 2>&1
+command -v mdadm >/dev/null && mdadm --stop --scan >/dev/null 2>&1; command -v vgchange >/dev/null && vgchange -an >/dev/null 2>&1
+for p in $(lsblk -lnpo NAME "$disk" | tail -n +2); do wipefs -a -f "$p" >/dev/null 2>&1; done
+sgdisk --zap-all "$disk" >/dev/null 2>&1 || log "sgdisk --zap-all reported an error (continuing; wipefs follows)"; wipefs -a -f "$disk" >/dev/null 2>&1 || fail "wipefs failed on $disk (the drive rejects writes or is write-protected)"
 mapfile -t sg < <(echo "$plan" | jq -r '.sgdisk[]')
 sgdisk "${sg[@]}" >/dev/null || fail "sgdisk failed on $disk (the drive may be failing or write-protected)"
 partprobe "$disk"; udevadm settle; sleep 1
@@ -81,10 +99,12 @@ efi=0; [ -d /sys/firmware/efi ] && efi=1
 uuid_root=$(blkid -s UUID -o value "${P}3"); uuid_esp=$(blkid -s UUID -o value "${P}2")
 printf 'UUID=%s / ext4 errors=remount-ro 0 1\nUUID=%s /boot/efi vfat umask=0077,nofail 0 2\n' "$uuid_root" "$uuid_esp" > $T/etc/fstab
 echo "$HOST" > $T/etc/hostname; printf '127.0.0.1 localhost\n127.0.1.1 %s\n' "$HOST" > $T/etc/hosts
-: > $T/etc/machine-id; rm -f $T/var/lib/dbus/machine-id
+rm -f $T/etc/machine-id $T/var/lib/dbus/machine-id; ch systemd-machine-id-setup >>"$LOG" 2>&1 || fail "machine-id setup failed"
+ch systemctl mask systemd-firstboot.service >>"$LOG" 2>&1
+ln -sf /run/systemd/resolve/stub-resolv.conf $T/etc/resolv.conf
 rm -f $T/etc/ssh/ssh_host_*; ch ssh-keygen -A >>"$LOG" 2>&1 || fail "could not generate SSH host keys"
-ch useradd -m -s /bin/bash -G sudo snshah >>"$LOG" 2>&1 || fail "useradd failed"
-echo 'snshah:changeme' | ch chpasswd && ch chage -d 0 snshah    # published default; expired: changed at first login
+ch useradd -m -s /bin/bash -G sudo,adm,systemd-journal snshah >>"$LOG" 2>&1 || fail "useradd failed"
+echo 'snshah:changeme' | ch chpasswd && ch chage -d 0 snshah || fail "could not set the first-login password"    # published default; expired: changed at first login
 ch passwd -l root >/dev/null 2>&1
 mkdir -p $T/etc/ssh/sshd_config.d; printf 'PermitRootLogin no\nPasswordAuthentication yes\nKbdInteractiveAuthentication yes\nPubkeyAuthentication yes\n' > $T/etc/ssh/sshd_config.d/10-device-oat.conf
 cat > $T/etc/nftables.conf <<'NFT'
@@ -95,18 +115,22 @@ table inet oat {
     type filter hook input priority 0; policy drop;
     iif lo accept
     ct state established,related accept
-    ip protocol icmp accept
+    ct state invalid drop
+    ip protocol icmp limit rate 20/second accept
     meta l4proto ipv6-icmp accept
-    ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } tcp dport { 22, 9464 } accept
-    ip6 saddr { fe80::/10, fc00::/7 } tcp dport { 22, 9464 } accept
-    udp sport { 67, 547 } accept
+    ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10 } tcp dport 22 ct state new limit rate 12/minute burst 6 packets accept
+    ip6 saddr { fe80::/10, fc00::/7 } tcp dport 22 ct state new limit rate 12/minute burst 6 packets accept
+    ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10 } tcp dport 9464 accept
+    ip6 saddr { fe80::/10, fc00::/7 } tcp dport 9464 accept
+    udp dport { 68, 546 } accept
   }
 }
 NFT
-ch systemctl enable nftables ssh >>"$LOG" 2>&1
+ch nft -c -f /etc/nftables.conf >>"$LOG" 2>&1 || fail "the firewall rules do not load"
+ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl enable nftables ssh >>"$LOG" 2>&1 || fail "could not enable the firewall and ssh"
 ch dpkg --purge --force-depends live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >>"$LOG" 2>&1
 ch update-initramfs -u -k all >>"$LOG" 2>&1 || fail "initramfs build failed"
-extra=""; grep -q oat.amdfix /proc/cmdline && extra=" processor.max_cstate=1 idle=nomwait nvme_core.default_ps_max_latency_us=0"; grep -q nomodeset /proc/cmdline && extra="$extra nomodeset"
+extra=""; for w in $(cat /proc/cmdline); do case $w in processor.max_cstate=*|idle=*|nvme_core.*|nomodeset|usbcore.*|i8042.*|rootdelay=*) extra="$extra $w";; esac; done
 mkdir -p $T/etc/default/grub.d; echo "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet$extra\"" > $T/etc/default/grub.d/10-oat.cfg
 if [ $efi = 1 ]; then
   ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable >>"$LOG" 2>&1 || fail "grub-install (EFI) failed"
@@ -116,13 +140,16 @@ else
 fi
 ch update-grub >>"$LOG" 2>&1 || fail "update-grub failed"
 install -d -m 0750 $T/etc/device-oat; [ -r /etc/device-oat/mail.conf ] && install -m 0600 /etc/device-oat/mail.conf $T/etc/device-oat/mail.conf
-date -u +%FT%TZ > $T/etc/device-oat/installed
 # self-check of what was just built
 okk=1; ls $T/boot/vmlinuz-* >/dev/null 2>&1 || okk=0; ch getent passwd snshah >/dev/null || okk=0; ch sshd -t 2>>"$LOG" || okk=0
 [ $efi = 1 ] && { [ -e $T/boot/efi/EFI/BOOT/BOOTX64.EFI ] || okk=0; }
 [ -x $T/opt/device-oat/bin/device-oat ] || okk=0
+ls $T/boot/initrd.img-* >/dev/null 2>&1 || okk=0
+grep -q "$uuid_root" $T/boot/grub/grub.cfg || okk=0
 [ $okk = 1 ] || fail "installed, but a self-check failed (kernel, user, sshd or boot loader): see the log"
+date -u +%FT%TZ > $T/etc/device-oat/installed          # written last: only a verified install carries the marker
 cp "$LOG" $T/var/device-oat/installer.log 2>/dev/null
+wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chmod -R go-rwx $T/var/device-oat
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
 ok "INSTALLED. Rebooting into the new system in 10 s."

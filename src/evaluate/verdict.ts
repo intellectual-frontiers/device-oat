@@ -5,7 +5,7 @@ import type { DiskEvidence, DiskReport, DiskVerdict, Evidence, Finding, FindingC
 
 const f = (severity: Finding["severity"], code: FindingCode, message: string, subject: Subject): Finding => ({ severity, code, message, subject });
 
-export const evaluateDisk = (d: DiskEvidence): DiskReport => {
+export const evaluateDisk = (d: DiskEvidence, scope: Evidence["scope"] = "full"): DiskReport => {
   const subject: Subject = { tag: "disk", name: d.identity.name };
   const out: Finding[] = [];
   const s = d.smart;
@@ -19,7 +19,8 @@ export const evaluateDisk = (d: DiskEvidence): DiskReport => {
       if (s.uncorrectable > 0) out.push(f("fail", "uncorrectable-sectors", `${s.uncorrectable} uncorrectable sectors`, subject));
       if (s.reallocated >= 50) out.push(f("fail", "reallocated", `${s.reallocated} reallocated sectors`, subject));
       else if (s.reallocated > 0) out.push(f("warn", "reallocated", `${s.reallocated} reallocated sectors`, subject));
-      if (s.nvme.criticalWarning !== 0) out.push(f("fail", "nvme-critical", "NVMe critical warning flags set", subject));
+      if ((s.nvme.criticalWarning & ~0x02) !== 0) out.push(f("fail", "nvme-critical", "NVMe critical warning flags set (spare, reliability, read-only or backup-power)", subject));
+      else if (s.nvme.criticalWarning !== 0) out.push(f("warn", "disk-hot", "NVMe reports a temperature warning", subject));   // bit 1 alone is heat, not a failing drive
       if (s.nvme.mediaErrors > 0) out.push(f("fail", "nvme-media-errors", `${s.nvme.mediaErrors} NVMe media errors`, subject));
       if (s.reportedUncorrect > 0) out.push(f("warn", "uncorrectable-sectors", `${s.reportedUncorrect} reported uncorrectable errors`, subject));
       if (s.crcErrors > 0) out.push(f("warn", "disk-crc", `${s.crcErrors} interface CRC errors (cable or port)`, subject));
@@ -36,7 +37,8 @@ export const evaluateDisk = (d: DiskEvidence): DiskReport => {
   }
   switch (d.surface.tag) {
     case "failed": out.push(f("fail", "surface-errors", "write/verify errors in the surface test", subject)); break;
-    case "passed": case "not-run": case "aborted": break;
+    case "passed": break;
+    case "not-run": case "aborted": if (scope === "full") out.push(f("warn", "disk-not-tested", `the surface read test did not complete (${d.surface.why}); this disk is NOT proven good`, subject)); break;
     default: assertNever(d.surface, "surface Outcome");
   }
   const verdict: DiskVerdict = out.some((x) => x.severity === "fail") ? "fail" : out.length > 0 ? "warn" : "pass";
@@ -80,6 +82,7 @@ const machineFindings = (e: Evidence): { readonly findings: readonly Finding[]; 
   else if (!wired.some((n) => n.link)) out.push(f("warn", "no-network-link", "no network link detected on any wired port", m));
   if (e.inventory.memory.totalMiB > 0 && e.inventory.memory.totalMiB < 3800) out.push(f("warn", "low-ram", `only ${e.inventory.memory.totalMiB} MiB of RAM`, m));
   if (e.installOk === false) out.push(f("warn", "install-failed", "the Debian install failed; the disk was erased and has no operating system", m));
+  if (e.scope === "full" && e.disks.length === 0) out.push(f("warn", "no-disks", "no disk was listed, so no disk was tested (the disk listing may have failed)", m));
   return { findings: out, heatStop };
 };
 
@@ -98,7 +101,7 @@ const roleHint = (e: Evidence, v: Verdict): string => {
 
 export const evaluate = (e: Evidence, finishedAt: string = new Date().toISOString()): Report => {
   const { findings, heatStop } = machineFindings(e);
-  const disks = e.disks.map(evaluateDisk);
+  const disks = e.disks.map((d) => evaluateDisk(d, e.scope));
   const anyFail = findings.some((x) => x.severity === "fail" && x.code !== "stopped-for-heat");
   const healthyDisks = disks.filter((d) => d.verdict !== "fail").length;
   const verdict: Verdict =

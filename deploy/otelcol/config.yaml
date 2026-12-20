@@ -9,29 +9,25 @@ receivers:
     collection_interval: 30s
     scrapers: { cpu: {}, memory: {}, load: {}, filesystem: {}, disk: {}, network: {}, paging: {} }
   journald:
-    directory: /var/log/journal
-    units: [device-oat-firstboot, device-oat-otelcol, ssh, kernel]
+    dmesg: true                      # kernel messages: machine checks, I/O errors, NVMe resets, thermal
     priority: info
-  filelog/spool:
-    include: [/var/device-oat/otel/spool.jsonl]
-    start_at: beginning
-    storage: file_storage
 extensions:
   file_storage:
     directory: /var/device-oat/otel/state
     create_directory: true
+    fsync: true
 processors:
-  batch: { timeout: 5s }
+  batch: { timeout: 1s }
   resourcedetection: { detectors: [system], system: { hostname_sources: [os] } }
 exporters:
   file/logs:    { path: /var/device-oat/otel/logs.jsonl,    rotation: { max_megabytes: 50, max_backups: 10 } }
   file/metrics: { path: /var/device-oat/otel/metrics.jsonl, rotation: { max_megabytes: 50, max_backups: 10 } }
   file/traces:  { path: /var/device-oat/otel/traces.jsonl,  rotation: { max_megabytes: 50, max_backups: 10 } }
-  prometheus:   { endpoint: 0.0.0.0:9464 }
+  prometheus:   { endpoint: 0.0.0.0:9464, metric_expiration: 1h }
   # otlphttp/forward: { endpoint: https://collector.example.org:4318 }   # optional: send a copy somewhere else
 service:
   extensions: [file_storage]
   pipelines:
-    logs:    { receivers: [otlp, journald, filelog/spool], processors: [resourcedetection, batch], exporters: [file/logs] }
+    logs:    { receivers: [otlp, journald], processors: [resourcedetection, batch], exporters: [file/logs] }
     metrics: { receivers: [otlp, hostmetrics],             processors: [resourcedetection, batch], exporters: [file/metrics, prometheus] }
     traces:  { receivers: [otlp],                           processors: [resourcedetection, batch], exporters: [file/traces] }

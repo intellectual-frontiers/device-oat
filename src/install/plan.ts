@@ -1,10 +1,13 @@
 /** Pure installer planning: which disk gets Debian, and how it is partitioned. No I/O here. */
 import type { DiskIdentity } from "../domain/types.ts";
 
-export const MIN_INSTALL_BYTES = 8 * 1024 ** 3;
+export const MIN_INSTALL_BYTES = 9 * 1024 ** 3;
+
+/** What the target disk holds now. "device-oat" = a finished device-oat install (never erased unattended). */
+export type Existing = "none" | "foreign" | "device-oat";
 
 export type InstallPlan =
-  | { readonly tag: "install"; readonly disk: DiskIdentity; readonly testPartitionBytes: number; readonly reinstall: boolean }
+  | { readonly tag: "install"; readonly disk: DiskIdentity; readonly testPartitionBytes: number; readonly existing: Existing; readonly otherDisks: readonly string[] }
   | { readonly tag: "no-disk"; readonly reason: NoDiskReason; readonly detail: string };
 
 /** Why there is nothing to install on. Distinct reasons so the email can say what to do, not just "bad hardware". */
@@ -17,7 +20,7 @@ const gib = (n: number): string => `${(n / 1024 ** 3).toFixed(1)} GiB`;
  * The boot stick, USB disks and the disk that holds the running system are never candidates.
  * `hadSystem` tells the caller that the chosen disk already carried an installation, which is erased after the countdown.
  */
-export const planInstall = (disks: readonly DiskIdentity[], hasOs: (d: DiskIdentity) => boolean): InstallPlan => {
+export const planInstall = (disks: readonly DiskIdentity[], inspect: (d: DiskIdentity) => Existing): InstallPlan => {
   const internal = disks.filter((d) => d.kind !== "usb" && d.role.tag === "test-target");
   if (internal.length === 0) {
     const usbOnly = disks.some((d) => d.kind === "usb" || d.role.tag === "removable-other");
@@ -36,8 +39,8 @@ export const planInstall = (disks: readonly DiskIdentity[], hasOs: (d: DiskIdent
   }
   const size = Number(big.sizeBytes);
   // Keep the system small (8 GiB root); everything after it is a raw partition for destructive surface tests.
-  const testPartitionBytes = Math.max(0, size - MIN_INSTALL_BYTES - 1024 ** 3);
-  return { tag: "install", disk: big, testPartitionBytes, reinstall: hasOs(big) };
+  const testPartitionBytes = Math.max(0, size - MIN_INSTALL_BYTES - 1024 ** 3);   // root is 8 GiB; 1 GiB is boot/EFI/slack
+  return { tag: "install", disk: big, testPartitionBytes, existing: inspect(big), otherDisks: internal.filter((d) => d !== big).map((d) => `${d.path} ${d.model} ${gib(Number(d.sizeBytes))}`) };
 };
 
 /** sgdisk argument list for the plan: BIOS boot, ESP, root (8 GiB), raw test area (rest). */
