@@ -3,7 +3,7 @@
 **Device / hardware operational acceptance test controller.**
 `device-oat` interrogates a machine, tests it, and certifies it for service (or says why not). It is meant to live **permanently on the device**, so you can ask a machine "are you healthy?" at any time, not just once when it is new.
 
-> **Status: v0.10.** The whole cycle (installer stick, first-boot email, tests, verdict email, shutdown, local OpenTelemetry collector, osquery with ATC tables over the ledger, verdict rules as SQL) passed in Hyper-V (Gen 1 and Gen 2): power cuts, a 55-minute network cut, pulled disks and NICs, and reinstall safety cases. A physical 8 GB SanDisk stick was written from Windows and read back correctly on 2026-12-20; booting it on a server is not yet proven. **Not yet proven on real hardware:** USB boot, temperature sensors, SMART, real DIMM/PCI loss detection, Secure Boot (turn it **off** for now), the AMD freeze workaround, and mail reaching an inbox. The stick keeps your mail key in `device-oat/mail.conf` until you erase it; the installed machine removes its own copy when the run ends.
+> **Status: v0.10.** The whole cycle (installer stick, first-boot email, tests, verdict email, shutdown, local OpenTelemetry collector, osquery with ATC tables over the ledger, verdict rules as SQL) passed in Hyper-V (Gen 1 and Gen 2): power cuts, a 55-minute network cut, pulled disks and NICs, and reinstall safety cases. A physical 8 GB SanDisk stick was written from Windows and read back correctly on 2026-12-20; booting it on a server is not yet proven. **Not yet proven on real hardware:** USB boot, temperature sensors, SMART, real DIMM/PCI loss detection, Secure Boot (turn it **off** for now), the AMD freeze workaround, and mail reaching an inbox. The stick keeps your mail key in `device-oat/mail.conf` until you erase it; the installed machine **keeps** its own copy (root only, mode 0600, never in a bundle) so the weekly check can email. To remove it: `sudo rm /etc/device-oat/mail.conf`.
 
 ## What it does
 
@@ -15,7 +15,10 @@
 | `device-oat sql "select ..."` | Query the ledger (`oat_runs`, `oat_findings`, `oat_components`, `oat_emails`, `oat_flight`) as JSON. One read-only SELECT. | no |
 | `device-oat rules` | Verdict rules as SQL; rows appear only for what is wrong. | no |
 | `sudo device-oat drift` | Compare the machine's parts now with the list accepted at the last good verdict (memory modules, PCI, USB, network, disks). | no |
-| `device-oat status` | The latest run, in brief. | no |
+| `device-oat top` | Live btop-style screen (console and SSH). | no |
+| `device-oat status [--json]` | The latest run, in brief; JSON for scripts and AI assistants. | no |
+| `device-oat bundle` | tar.gz on stdout: reports, logs, ledger, journal, metrics. | no |
+| `device-oat weekly` | The moderate read-only check that cron runs every week and emails. | no |
 | `device-oat report [run-id]` | Print a saved report. | no |
 | `device-oat paths` | Where configuration, code and state live. | no |
 
@@ -116,6 +119,43 @@ Parts are recorded before, during and after the burn-in; a part that disappears 
 
 Every run is recorded with OpenTelemetry: steps and tests as trace spans, temperatures and progress as metrics, messages as logs. The controller posts OTLP/HTTP to a local collector on `127.0.0.1:4318`; if the collector is not running, records are spooled to `/var/device-oat/otel/spool.jsonl` and nothing is lost. See [specs/002-telemetry](specs/002-telemetry/spec.md).
 
+## What it looks like
+
+`device-oat top` is a live, btop-style screen. It is the console of an installed machine while it tests, and you can open it over SSH. It never touches the test: quitting or dropping the connection changes nothing. Keys: `l` log, `p` problems, `d` disks, `m` main, `?` help, `q` quit. It adapts to the terminal: the Linux console (16 colours, plain box and block characters), xterm, tmux and Windows Terminal over SSH, ASCII on a non-UTF-8 or dumb terminal, and a single plain frame when piped (`device-oat top --once`).
+
+The graphs come from the OpenTelemetry pipeline: the screen scrapes the local collector on `:9464`, the OPENTELEMETRY panel says whether data is arriving, and the email counters come from the ledger.
+
+```
+ DEVICE-OAT  oat-4x4box  192.168.1.40   TESTING - leave it alone
+ step 5/9 cpu  [█████████████░░░░░░░░░░░] 56%  0:22:22  <2:37:38  heartbeat 4s  try 1/3
+┌ CPU ───────────────────────────────────────────┐┌ MEMORY ────────────────────────────────────────┐
+│ load 7.4/8 (OTel) temp 71C                     ││ free 6.8G of 16.0G                             │
+│ ███████████████████████████████████████████░░░░││ ███████████████████████████░░░░░░░░░░░░░░░░░░░░│
+│ ▄▃▃▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▅▅▅▄▄▅▅▅▅▅▅▅▅▅▅▅▆▅▅▅▅▆▆▆▅▅▆▆││ ▁▁▁▁▂▂▂▂▂▂▃▃▃▃▃▃▃▄▄▄▄▄▄▅▅▅▅▅▅▅▆▆▆▆▆▆▆▇▇▇▇▇▇████│
+└────────────────────────────────────────────────┘└────────────────────────────────────────────────┘
+┌ DISKS ─────────────────────────────────────────┐┌ NETWORK + EMAIL ───────────────────────────────┐
+│ nvme0n1  477G  41C system Samsung 970 EVO      ││ eth0 UP 1G 192.168.1.40                        │
+│ sda      7.5G  stick Cruzer                    ││ mail: sent 3  waiting 0  failed 0              │
+└────────────────────────────────────────────────┘└────────────────────────────────────────────────┘
+┌ REMOTE ACCESS ─────────────────────────────────┐┌ OPENTELEMETRY ─────────────────────────────────┐
+│ ssh yes  collector yes  metrics yes            ││ OTel LIVE: last sample 3s ago                  │
+│ AI account present                             ││ :9464 142 series / 38 metrics  12ms            │
+│ remote login NOT YET                           ││ on disk: logs 812 metrics 5.3k traces 40       │
+└────────────────────────────────────────────────┘└────────────────────────────────────────────────┘
+┌ PROBLEMS ──────────────────────────────────────┐┌ LOG ───────────────────────────────────────────┐
+│ none so far                                    ││ 16:00:41 device-oat: step cpu started (burn 10 │
+│                                                ││ 16:01:02 memory pass 1 of 1 ok, 0 errors       │
+│                                                ││ 16:01:20 cpu 71C, fan ok, no throttling        │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+│                                                ││                                                │
+└────────────────────────────────────────────────┘└────────────────────────────────────────────────┘
+ q quit  l logs  p problems  d disks  m main  ? help        updated 16:01:29 UTC   (quitting never s
+```
+
+Photographs from a real run (installer, ready-to-triage, top on console, top over SSH, verdict) go in [`docs/screenshots/`](docs/screenshots/).
+
 ## Safety rules
 
 1. `interrogate` and `test` never write to a disk.
@@ -139,3 +179,7 @@ Default first-login account on installed machines (spec 003): user `snshah`, pas
 
 ## License
 MIT
+
+## Weekly check
+
+Every installed machine runs `device-oat weekly` from `/etc/cron.weekly/device-oat` (anacron: a machine that was off runs it at the next boot). It is a *moderate* test (about 15 to 20 minutes): memory, a CPU burn with heat protection, a bounded disk read sample, and the remote-manageability checks. It never writes to disks, never powers the machine off, skips itself while a run is active or before the first acceptance has finished, and emails the report. Disable it with `sudo chmod -x /etc/cron.weekly/device-oat`. Run it by hand with `sudo device-oat test --depth moderate`.

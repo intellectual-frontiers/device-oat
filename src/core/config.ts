@@ -10,9 +10,9 @@ export interface Config {
   readonly tjmax: number | null;
   readonly otlpForward: string | null;
 }
-export const defaults: Config = { depth: "standard", afterFirstRun: "poweroff", removeMailKeyAtEnd: true, tjmax: null, otlpForward: null };
+export const defaults: Config = { depth: "standard", afterFirstRun: "poweroff", removeMailKeyAtEnd: false, tjmax: null, otlpForward: null };
 
-const depth: Decoder<Depth> = (u, p = "$") => (u === "quick" || u === "standard" || u === "thorough" ? { tag: "ok", value: u } : { tag: "err", error: { path: p, expected: "quick|standard|thorough", got: String(u) } });
+const depth: Decoder<Depth> = (u, p = "$") => (u === "quick" || u === "moderate" || u === "standard" || u === "thorough" ? { tag: "ok", value: u } : { tag: "err", error: { path: p, expected: "quick|moderate|standard|thorough", got: String(u) } });
 const after: Decoder<"poweroff" | "stay"> = (u, p = "$") => (u === "poweroff" || u === "stay" ? { tag: "ok", value: u } : { tag: "err", error: { path: p, expected: "poweroff|stay", got: String(u) } });
 
 const decode = object({

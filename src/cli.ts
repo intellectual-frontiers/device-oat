@@ -2,6 +2,7 @@
 /** device-oat: device/hardware operational acceptance test controller. */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
+import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
 import { join } from "node:path";
 import { assertNever } from "./core/result.ts";
@@ -21,10 +22,12 @@ import { partitionArgs, planInstall, type Existing } from "./install/plan.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
-  | { readonly tag: "test"; readonly depth: "quick" | "standard" | "thorough" }
+  | { readonly tag: "test"; readonly depth: "quick" | "moderate" | "standard" | "thorough" }
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
   | { readonly tag: "status"; readonly json: boolean }
   | { readonly tag: "bundle" }
+  | { readonly tag: "weekly" }
+  | { readonly tag: "top"; readonly once: boolean; readonly kiosk: boolean; readonly ascii: boolean }
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
   | { readonly tag: "plan-install" }
@@ -45,10 +48,12 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case undefined: case "help": case "--help": case "-h": return { tag: "help" };
     case "version": case "--version": return { tag: "version" };
     case "interrogate": return { tag: "interrogate", email: !rest.includes("--no-email") };
-    case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "thorough" ? d : "standard" }; }
+    case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "moderate" || d === "thorough" ? d : "standard" }; }
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status", json: rest.includes("--json") };
     case "bundle": return { tag: "bundle" };
+    case "weekly": return { tag: "weekly" };
+    case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "plan-install": return { tag: "plan-install" };
     case "sql": return { tag: "sql", query: rest.join(" ") };
     case "drift": return { tag: "drift" };
@@ -65,9 +70,12 @@ export const parseArgs = (argv: readonly string[]): Command => {
 const HELP = `device-oat: device/hardware operational acceptance test controller
 
   device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
-  device-oat test [--depth quick|standard|thorough]   memory, CPU and disk read tests with heat protection
+  device-oat test [--depth quick|moderate|standard|thorough]   memory, CPU and disk read tests with heat protection
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
-  device-oat status                     the latest run, in brief
+  device-oat weekly                     the moderate read-only check that cron runs every week and emails
+  device-oat top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
+  device-oat status [--json]            the latest run, in brief (JSON for scripts and AI assistants)
+  device-oat bundle                     tar.gz of reports, logs, ledger, journal, metrics on stdout
   device-oat logs [-f]                  messages from the controller and collector (live with -f)
   device-oat sql "<select ...>"         query the ledger (runs, findings, components, emails, flight) as JSON
   device-oat rules [run-id]             verdict rules as SQL: rows appear only for what is wrong, each with its rerunnable query
@@ -120,6 +128,14 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       if (existsSync(fin)) { console.log(await Bun.file(fin).text()); return 0; }
       console.error(latest !== undefined ? `no finished report yet. Run ${latest}: ${stateLine(join(paths.runs, latest, "state.json"))}` : "no runs yet"); return 1;
     }
+    case "weekly": {   // run by cron/anacron: a moderate, read-only check that emails its report; never powers off, never overlaps a run, waits until the first acceptance is finished
+      if (!existsSync(join(paths.var, "acceptance.done"))) { console.log("weekly: the first acceptance run is not finished; nothing to do"); return 0; }
+      const id = latestRun(paths.runs); const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
+      if (st !== null && st.tag === "running" && Date.now() - Date.parse(st.heartbeat) < 120_000) { console.log("weekly: a run is active; skipping"); return 0; }
+      const r = await runTests(paths, { depth: "moderate", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true });
+      return r.verdict === "retire" ? 1 : 0;
+    }
+    case "top": return runTop({ once: cmd.once, kiosk: cmd.kiosk, ascii: cmd.ascii, view: "main" });
     case "bundle": {   // everything an investigator needs, streamed as a tar.gz on stdout; no secrets (mail.conf lives in /etc and is never included)
       const r = Bun.spawnSync(["sh", "-c", 'd=$(mktemp -d) && journalctl -b --no-pager > "$d/journal-this-boot.txt" 2>&1; journalctl -b -1 --no-pager > "$d/journal-previous-boot.txt" 2>&1; dmesg > "$d/dmesg.txt" 2>&1; hostname -I > "$d/addresses.txt"; curl -s --max-time 5 http://127.0.0.1:9464/metrics > "$d/metrics-now.txt" 2>&1; tar -czf - --exclude=outbox -C "$0" . -C "$d" . ; rm -rf "$d"', paths.var], { stdout: "inherit", stderr: "inherit" });
       return r.exitCode ?? 1;

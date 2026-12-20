@@ -1,19 +1,17 @@
 [Unit]
 Description=device-oat: first-boot email, acceptance tests, verdict
-After=network-online.target time-sync.target device-oat-otelcol.service getty@tty1.service
-Conflicts=getty@tty1.service
+After=network-online.target time-sync.target device-oat-otelcol.service
 Wants=network-online.target systemd-timesyncd.service
 ConditionKernelCommandLine=!boot=live
 ConditionPathExists=/etc/device-oat/installed
 
 [Service]
 Type=simple
-ExecStart=/bin/sh -c 'exec /opt/device-oat/bin/device-oat firstboot 2>&1 | tee -a /var/device-oat/firstboot.log'
-StandardInput=tty-force
-StandardOutput=tty
-StandardError=tty
-TTYReset=yes
-TTYPath=/dev/tty1
+ExecStart=/opt/device-oat/bin/device-oat firstboot
+StandardInput=null
+StandardOutput=append:/var/device-oat/firstboot.log
+StandardError=append:/var/device-oat/firstboot.log
+Environment=LANG=C.UTF-8
 Restart=on-failure
 RestartSec=30
 WatchdogSec=0

@@ -120,7 +120,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   const ledger = (() => { try { return openLedger(join(paths.var, "ledger.db")); } catch { return null; } })();
   const mailLog = (m: string): void => { if (m.startsWith("email sent")) { try { ledger?.addEmail(m.slice(12), "sent"); } catch { /* ignore */ } endTick(); sayOk(m); } else if (m.startsWith("email REJECTED")) { try { ledger?.addEmail(m, "rejected"); } catch { /* ignore */ } tick(m.split("\n")[0] ?? m); } else tick(m.split("\n")[0] ?? m); };   // retries update one line instead of flooding the screen
   const note = (label: string, body: string, patienceMs = 0, ephemeral = false): Promise<Delivery> => { try { ledger?.addEmail(subj(label), "queued"); } catch { /* ignore */ } return deliver(paths.var, mail, subj(label), body, mailLog, patienceMs, 30_000, { ephemeral, expand: fillIp }); };
-  const removeKey = (): void => { try { rmSync(paths.mailConf, { force: true }); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } };
+  const removeKey = (): void => { if (!cfg.removeMailKeyAtEnd) return; try { rmSync(paths.mailConf, { force: true }); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } };
   const finishedMarker = join(paths.var, "acceptance.done");
   await replaySpool(telemetryEndpoint, join(paths.otel, "spool.jsonl"));
 
@@ -146,6 +146,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   // 2. first time: system information and how to connect
   await waitForNetwork(90);
   const doneMarker = join(paths.var, "firstboot.done");
+  writeAtomic(join(paths.var, "phase"), existsSync(doneMarker) ? "testing" : "ready");   // the console screen (device-oat top) reads this
   const startedMarker = join(paths.var, "started.done");
   if (!existsSync(doneMarker)) {
     // first boot of the installed system: prove it boots and has a network, say READY, switch off. The tests start on the NEXT power-on.
@@ -160,7 +161,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
     return 0;
   }
   if (!existsSync(startedMarker)) {
-    const expect = new Date(Date.now() + ({ quick: 1, standard: 3, thorough: 10 }[cfg.depth]) * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+    const expect = new Date(Date.now() + ({ quick: 1, moderate: 0.5, standard: 3, thorough: 10 }[cfg.depth]) * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     const body = `${connectText(hostname(), addrs(), "snshah", expect)}\n\nSYSTEM\n${inv.system.manufacturer} ${inv.system.product} serial ${inv.system.serial}\nCPU ${inv.cpu.model} (${inv.cpu.threads} threads)\nRAM ${inv.memory.totalMiB} MiB\nEmail configured: ${mail !== null ? "yes" : "NO"}\nDisks and network are listed in the report.`;
     sayOk("tests starting: sending the current address"); console.log(body);
     await note("TRIAGE STARTED", body, 120_000);

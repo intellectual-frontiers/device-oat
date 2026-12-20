@@ -1,0 +1,4 @@
+#!/bin/sh
+# weekly moderate, read-only acceptance check; anacron runs it at the next boot if the machine was off. Emails its report.
+# Disable with: sudo chmod -x /etc/cron.weekly/device-oat   (and remove the mail key with: sudo rm /etc/device-oat/mail.conf)
+exec /opt/device-oat/bin/device-oat weekly >> /var/device-oat/weekly.log 2>&1

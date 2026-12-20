@@ -43,3 +43,5 @@ intel-microcode
 amd64-microcode
 memtest86+
 stressapptest
+cron
+anacron
