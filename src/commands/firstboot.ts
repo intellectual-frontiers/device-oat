@@ -146,9 +146,9 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   }
 
   // 2. first time: system information and how to connect
-  await waitForNetwork(90);
   const doneMarker = join(paths.var, "firstboot.done");
-  writeAtomic(join(paths.var, "phase"), existsSync(doneMarker) ? "testing" : "ready");   // the console screen (device-oat top) reads this
+  writeAtomic(join(paths.var, "phase"), existsSync(doneMarker) ? "testing" : "ready");   // written BEFORE the network wait, so the screen never shows the previous boot's phase
+  await waitForNetwork(90);
   const startedMarker = join(paths.var, "started.done");
   if (!existsSync(doneMarker)) {
     // first boot of the installed system: prove it boots and has a network, say READY, switch off. The tests start on the NEXT power-on.

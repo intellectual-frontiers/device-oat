@@ -1,6 +1,6 @@
 /** Gathers a Snapshot from what is already on the machine: run state, ledger, sensors, sysfs, journal. Read-only; every source may be missing. */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { hostname, networkInterfaces, totalmem } from "node:os";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { hostname, networkInterfaces, totalmem, uptime } from "node:os";
 import { join } from "node:path";
 import type { Paths } from "../../core/paths.ts";
 import { loadConfig } from "../../core/config.ts";
@@ -10,7 +10,6 @@ import { cpuSensors, hottest, throttleCount } from "../../thermal/sensors.ts";
 import { pending } from "../../mail/outbox.ts";
 import type { HeatInfo, DiskRow, FindingRow, MailStats, NicRow, OtelStats, Phase, Snapshot } from "./types.ts";
 
-const STEPS = ["inventory", "smart-before", "wipe", "memory", "cpu", "disks", "smart-after", "verdict", "report"] as const;
 const sh = (argv: readonly string[]): string => { try { return Bun.spawnSync([...argv], { stdout: "pipe", stderr: "ignore", timeout: 4000 }).stdout.toString().trim(); } catch { return ""; } };
 const read = (f: string): string => { try { return readFileSync(f, "utf8").trim(); } catch { return ""; } };
 const listening = (port: number): boolean => sh(["ss", "-H", "-ltn", `sport = :${port}`]) !== "";
@@ -62,11 +61,13 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
   const dirs = (() => { try { return readdirSync(paths.runs).sort(); } catch { return []; } })();
   const id = dirs.at(-1) ?? null;
   const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
-  const phaseFile = read(join(paths.var, "phase"));
+  const phaseFile = (() => { try { return statSync(join(paths.var, "phase")).mtimeMs < now - uptime() * 1000 - 5000 ? "" : read(join(paths.var, "phase")); } catch { return ""; } })();   // a marker left by an earlier boot says nothing about this one
   const finished = existsSync(join(paths.var, "acceptance.done"));
   const phase: Phase = finished ? "finished" : phaseFile === "ready" ? "ready" : st !== null && st.tag === "crashed" ? "crashed" : st !== null && st.tag === "running" ? "testing" : phaseFile === "testing" ? "testing" : "idle";
   const step = st !== null && st.tag === "running" ? st.step : finished ? "report" : "";
-  const idx = step === "" ? 0 : STEPS.indexOf(step as (typeof STEPS)[number]) + 1;
+  // the mails and the screen use the same six numbered steps; memory, cpu and disks are parts of step 3
+  const HUMAN: Record<string, number> = { inventory: 1, "smart-before": 2, wipe: 3, memory: 3, cpu: 3, disks: 3, "smart-after": 4, verdict: 5, report: 6 };
+  const idx = step === "" ? 0 : HUMAN[step] ?? 0;
   const start = id === null ? null : runStart(id);
   const depth = (() => { try { return loadConfig(paths.config).depth; } catch { return "standard" as const; } })();
   const boundS = { quick: 1, moderate: 0.5, standard: 3, thorough: 10 }[depth] * 3600;
@@ -88,7 +89,7 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
   const flog = read(join(paths.var, "firstboot.log")).split("\n").slice(-20).map((l) => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r/g, "").trim()).filter((l) => l !== "");
   return {
     at: now, host: hostname(), addrs: nics.filter((n) => n.addr !== "").map((n) => n.addr), uptime: sh(["uptime", "-p"]),
-    phase, step: step === "" ? phase : step, stepIndex: idx, stepTotal: STEPS.length,
+    phase, step: step === "" ? phase : step, stepIndex: idx, stepTotal: 6,
     elapsedS: start === null || phase === "idle" || phase === "ready" ? null : Math.max(0, Math.round((now - start) / 1000)), boundS: phase === "testing" ? boundS : null,
     attempt: Number(read(join(paths.var, "attempts")) || "0"), verdict: finished ? read(join(paths.var, "acceptance.done")) : null,
     heartbeatAgeS: st !== null && st.tag === "running" ? Math.max(0, (now - Date.parse(st.heartbeat)) / 1000) : null,
