@@ -1,5 +1,5 @@
 /** `device-oat test`: memory, CPU and disk read tests with heat protection, live progress, telemetry and crash-safe state. Never writes to a disk. */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bytes, celsius, newRunId, seconds, type RunId } from "../core/brand.ts";
 import { type Paths } from "../core/paths.ts";
@@ -41,6 +41,7 @@ class Watchdog {
       while (!this.stopped) {
         const c = hottest(cs), d = hottest(ds);
         const cpu = c?.value ?? celsius(0);
+        this.last = cpu;
         if (cpu > this.peak) { this.peak = cpu; this.peakSensor = c?.sensor ?? "none"; }
         if ((d?.value ?? 0) > this.driveMax) this.driveMax = d?.value ?? 0;
         const o = thermalStep(this.ts, { cpu, drive: d?.value ?? null, driveLimit: celsius(70) }, this.limits, defaultTiming, 2);
@@ -60,11 +61,14 @@ class Watchdog {
   stop(): void { this.stopped = true; }
   get paused(): boolean { return this.ts.phase === "paused"; }
   get current(): { readonly peak: number; readonly limit: number } { return { peak: this.peak, limit: this.limits.pause }; }
+  last = 0;   // latest CPU reading (0 = no sensor)
   summary(): ThermalSummary {
     return { tjmax: this.limits.tjmax, tjmaxSource: this.tj.source, pauseLimit: this.limits.pause, abortLimit: this.limits.abort, peak: celsius(this.peak), peakSensor: this.peakSensor, pauses: this.ts.pauses, aborted: this.aborted, driveMax: this.driveMax > 0 ? celsius(this.driveMax) : null, driveLimit: celsius(70), throttleEvents: this.aborted ? null : throttleCount() };
   }
 }
 
+/** Cheap proof that hardware is still there: block devices plus PCI functions. Read every 10 s for the flight recorder. */
+const liveDeviceCount = (): number => { try { return readdirSync("/sys/block").filter((n) => !/^(loop|ram|zram|fd|sr)/.test(n)).length * 1000 + readdirSync("/sys/bus/pci/devices").length; } catch { return 0; } };
 const memAvailMiB = (): number => { try { return Math.floor(Number(/MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? 0) / 1024); } catch { return 0; } };
 
 interface FioRead { readonly bytesRead: number; readonly errors: number }
@@ -109,8 +113,8 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
   const ledger = (() => { try { return openLedger(join(paths.var, "ledger.db")); } catch { return null; } })();   // the ledger must never stop a run
   ledger?.startRun(runId, o.depth, String(inventory.machineId));
   let partsBefore: readonly Part[] = []; const gone: Part[] = [];
-  let devicesNow = 0;
-  const flightTimer = setInterval(() => { try { ledger?.flight({ at: now(), runId, step: curStep, load1: Number(readFileSync("/proc/loadavg", "utf8").split(" ")[0]), cpuC: null, memFreeMiB: memAvailMiB(), devices: devicesNow }); } catch { /* ignore */ } }, 10_000);
+  const wdBox: { w: Watchdog | null } = { w: null };
+  const flightTimer = setInterval(() => { try { ledger?.flight({ at: now(), runId, step: curStep, load1: Number(readFileSync("/proc/loadavg", "utf8").split(" ")[0]), cpuC: (wdBox.w?.last ?? 0) > 0 ? wdBox.w?.last ?? null : null, memFreeMiB: memAvailMiB(), devices: liveDeviceCount() }); } catch { /* ignore */ } }, 10_000);
   return t.span("test", { "device.oat.depth": o.depth }, async () => {
     await t.log("INFO", "test run started", { depth: o.depth, cpu: inventory.cpu.model });
     await mail("START: test run", `device-oat test (${o.depth}) started ${now()}\n${inventory.system.manufacturer} ${inventory.system.product}, ${inventory.cpu.model}, ${inventory.memory.totalMiB} MiB RAM`);
@@ -121,9 +125,10 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     const smartBefore = new Map<string, Awaited<ReturnType<typeof readSmart>>>();
     for (const d of ids) smartBefore.set(d.name, await t.span("disk.smart", { disk: d.name, when: "before" }, () => readSmart(d.path)));
 
-    partsBefore = await snapshot(); devicesNow = partsBefore.length; ledger?.addComponents(toRows(runId, "before", partsBefore));
+    partsBefore = await snapshot(); ledger?.addComponents(toRows(runId, "before", partsBefore));
     banner(3, 6, "Testing memory, processor and disks", `This is the long part. The burn-in alone takes about ${Math.round(prof.burnSecs / 60)} min; it pauses by itself if the machine gets too hot.`);
     const wd = new Watchdog(inventory.cpu.model, o.tjmax, t, () => undefined, (m) => { endTick(); sayBad(m); void mail("HEAT", m); });
+    wdBox.w = wd;
     const wdDone = wd.start();
     const started = Date.now();
 

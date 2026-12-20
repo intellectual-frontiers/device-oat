@@ -56,3 +56,14 @@ test("a part that disappears during the run is a failure even if all tests passe
   expect(r.verdict.tag).toBe("retire");
   expect(r.machineFindings.some((f) => f.code === "component-vanished")).toBe(true);
 });
+import { isFixed, type Part } from "../src/osq/components.ts";
+test("pulling the stick, a keyboard or a USB NIC is not a failure", () => {
+  const before: Part[] = [{ kind: "usb", id: "1:2:s", detail: "stick" }, { kind: "nic", id: "aa", detail: "enx001122" }, { kind: "disk", id: "SER1", detail: "nvme0n1" }, { kind: "memory", id: "A:1", detail: "8192 MB" }];
+  expect(vanished(before, [{ kind: "disk", id: "SER1", detail: "x" }, { kind: "memory", id: "A:1", detail: "y" }]).length).toBe(0);
+  expect(isFixed({ kind: "nic", id: "bb", detail: "eno1" })).toBe(true);
+});
+test("a disk is identified by serial, so renaming sda to sdb is not a change", () => {
+  const a = partsFromRows({ memory: [], pci: [], usb: [], nics: [], disks: [{ serial: "SER1", name: "sda", model: "m", size: "1" }] });
+  const b = partsFromRows({ memory: [], pci: [], usb: [], nics: [], disks: [{ serial: "SER1", name: "sdb", model: "m", size: "1" }] });
+  expect(vanished(a, b).length).toBe(0);
+});
