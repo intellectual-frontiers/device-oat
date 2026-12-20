@@ -10,6 +10,7 @@ import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
 import { wipeTest } from "./commands/wipe-test.ts";
+import { RULES } from "./evaluate/rules.ts";
 import { querySql } from "./ledger/ledger.ts";
 import { snapshot, vanished } from "./osq/components.ts";
 import { logsArgs } from "./commands/logs.ts";
@@ -28,6 +29,7 @@ export type Command =
   | { readonly tag: "plan-install" }
   | { readonly tag: "sql"; readonly query: string }
   | { readonly tag: "drift" }
+  | { readonly tag: "rules"; readonly runId: string | null }
   | { readonly tag: "notify"; readonly subject: string; readonly body: string }
   | { readonly tag: "report"; readonly runId: string | null }
   | { readonly tag: "paths" }
@@ -48,6 +50,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "plan-install": return { tag: "plan-install" };
     case "sql": return { tag: "sql", query: rest.join(" ") };
     case "drift": return { tag: "drift" };
+    case "rules": return { tag: "rules", runId: rest[0] ?? null };
     case "notify": return { tag: "notify", subject: rest[0] ?? "(no subject)", body: rest[1] ?? "" };
     case "logs": return { tag: "logs", follow: rest.includes("-f") };
     case "firstboot": return { tag: "firstboot" };
@@ -65,6 +68,7 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat status                     the latest run, in brief
   device-oat logs [-f]                  messages from the controller and collector (live with -f)
   device-oat sql "<select ...>"         query the ledger (runs, findings, components, emails, flight) as JSON
+  device-oat rules [run-id]             verdict rules as SQL: rows appear only for what is wrong, each with its rerunnable query
   device-oat drift                      compare the parts now with the accepted parts list
   device-oat report [run-id]            print a saved report
   device-oat paths                      where configuration, code and state live
@@ -141,6 +145,20 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     }
     case "sql": {
       try { console.log(JSON.stringify(querySql(join(paths.var, "ledger.db"), cmd.query), null, 2)); return 0; } catch (e: unknown) { console.error(existsSync(join(paths.var, "ledger.db")) ? `device-oat sql: ${e instanceof Error ? e.message : String(e)}` : "device-oat sql: no ledger yet (it is created by the first test run)"); return 2; }
+    }
+    case "rules": {
+      const led = join(paths.var, "ledger.db");
+      let runId = cmd.runId;
+      try { runId ??= String(querySql(led, "select run_id from oat_runs order by started_at desc limit 1")[0]?.["run_id"] ?? ""); } catch { /* no ledger */ }
+      if (runId === null || runId === "") { console.log("no run in the ledger yet"); return 1; }
+      let bad = 0;
+      for (const rule of RULES) {
+        let rows: readonly Record<string, unknown>[] = [];
+        try { rows = querySql(led, rule.sql(runId)); } catch (e: unknown) { console.log(`ERROR  ${rule.name}: ${e instanceof Error ? e.message : String(e)}`); bad++; continue; }
+        if (rows.length === 0) console.log(`ok     ${rule.name}`);
+        else { bad += rule.severity === "fail" ? 1 : 0; console.log(`${rule.severity.toUpperCase().padEnd(6)} ${rule.name}: ${rule.why}\n       rerun: device-oat sql "${rule.sql(runId)}"\n${rows.map((r) => `       ${JSON.stringify(r)}`).join("\n")}`); }
+      }
+      return bad === 0 ? 0 : 1;
     }
     case "drift": {
       let accepted: readonly Record<string, unknown>[] = [];

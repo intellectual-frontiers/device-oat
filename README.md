@@ -106,6 +106,7 @@ osqueryi "select code, message from oat_findings where severity='fail'"
 osqueryi "select at, step, load1, mem_free_mib from oat_flight order by at desc limit 6"   # the last minute before a freeze
 device-oat sql "select verdict, started_at from oat_runs"
 device-oat drift                                                                              # has anyone changed the parts since acceptance?
+device-oat rules                                                                              # verdict rules as SQL: rows appear only for what is wrong, each with a rerunnable query
 ```
 Parts are recorded before, during and after the burn-in; a part that disappears is a `component-vanished` failure even if every stress tool passed. `osqueryd` writes its scheduled results to `/var/log/osquery/`, and the collector ingests them, so they appear in the same telemetry as everything else.
 

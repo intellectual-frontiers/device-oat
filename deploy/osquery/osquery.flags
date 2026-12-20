@@ -11,5 +11,7 @@
 --pidfile=/var/osquery/osqueryd.pidfile
 --host_identifier=hostname
 --disable_events=false
+--disable_audit=true
+--events_expiry=3600
 --enable_file_events=false
 --disable_logging=false

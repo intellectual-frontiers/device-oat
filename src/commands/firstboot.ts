@@ -12,6 +12,7 @@ import { collectInventory } from "../collect/inventory.ts";
 import { parseMailConf, type MailConfig } from "../mail/mail.ts";
 import { deliver, dropEphemeral, flush, pending, type Delivery } from "../mail/outbox.ts";
 import { loadState, recover, saveState, writeAtomic } from "../run/state.ts";
+import { openLedger } from "../ledger/ledger.ts";
 import { replaySpool } from "../otel/emit.ts";
 import { endTick, sayAsk, sayBad, sayOk, tick } from "../ui/screen.ts";
 import { runTests } from "./test.ts";
@@ -61,8 +62,9 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   const inv = await collectInventory();
   const addrs = (): readonly string[] => addresses();
   const subj = (label: string): string => subjectFor(label, inv.system.product, inv.system.serial || String(inv.machineId), addrs());
-  const mailLog = (m: string): void => { if (m.startsWith("email sent")) { endTick(); sayOk(m); } else tick(m.split("\n")[0] ?? m); };   // retries update one line instead of flooding the screen
-  const note = (label: string, body: string, patienceMs = 0, ephemeral = false): Promise<Delivery> => deliver(paths.var, mail, subj(label), body, mailLog, patienceMs, 30_000, { ephemeral, expand: fillIp });
+  const ledger = (() => { try { return openLedger(join(paths.var, "ledger.db")); } catch { return null; } })();
+  const mailLog = (m: string): void => { if (m.startsWith("email sent")) { try { ledger?.addEmail(m.slice(12), "sent"); } catch { /* ignore */ } endTick(); sayOk(m); } else if (m.startsWith("email REJECTED")) { try { ledger?.addEmail(m, "rejected"); } catch { /* ignore */ } tick(m.split("\n")[0] ?? m); } else tick(m.split("\n")[0] ?? m); };   // retries update one line instead of flooding the screen
+  const note = (label: string, body: string, patienceMs = 0, ephemeral = false): Promise<Delivery> => { try { ledger?.addEmail(subj(label), "queued"); } catch { /* ignore */ } return deliver(paths.var, mail, subj(label), body, mailLog, patienceMs, 30_000, { ephemeral, expand: fillIp }); };
   const removeKey = (): void => { try { rmSync(paths.mailConf, { force: true }); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } };
   const finishedMarker = join(paths.var, "acceptance.done");
   await replaySpool(telemetryEndpoint, join(paths.otel, "spool.jsonl"));

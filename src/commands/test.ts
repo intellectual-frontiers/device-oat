@@ -121,7 +121,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
 
     setStep("smart-before");
     banner(2, 6, "Checking the health of each disk", "Takes about a minute.");
-    const ids = await collectDisks();
+    const ids = (await collectDisks()).filter((d) => d.role.tag !== "boot-media");   // the installer stick is not part of the machine under test
     const smartBefore = new Map<string, Awaited<ReturnType<typeof readSmart>>>();
     for (const d of ids) smartBefore.set(d.name, await t.span("disk.smart", { disk: d.name, when: "before" }, () => readSmart(d.path)));
 

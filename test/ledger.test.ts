@@ -33,3 +33,18 @@ test("a ledger from a newer device-oat is refused, not damaged", () => {
   const p = mk(); const l = openLedger(p); l.db.exec("PRAGMA user_version=99"); l.close();
   expect(() => openLedger(p)).toThrow();
 });
+import { RULES } from "../src/evaluate/rules.ts";
+test("rules return rows only for what is wrong, and every rule is valid SQL", () => {
+  const p = mk(); const l = openLedger(p);
+  l.startRun("r1", "standard", "m1");
+  l.addComponents([{ runId: "r1", phase: "before", kind: "disk", id: "S1", detail: "d" }, { runId: "r1", phase: "before", kind: "usb", id: "U", detail: "u" }, { runId: "r1", phase: "after", kind: "usb", id: "U", detail: "u" }]);
+  l.flight({ at: "2026-12-20T00:00:00.000Z", runId: "r1", step: "memory", load1: 1, cpuC: 95, memFreeMiB: 1, devices: 3001 });
+  l.flight({ at: "2026-12-20T00:05:00.000Z", runId: "r1", step: "memory", load1: 1, cpuC: 60, memFreeMiB: 1, devices: 2001 });
+  l.close();
+  const hits = Object.fromEntries(RULES.map((r) => [r.name, querySql(p, r.sql("r1")).length]));
+  expect(hits["vanished-parts"]).toBe(1);
+  expect(hits["flight-gap"]).toBe(1);
+  expect(hits["hot"]).toBe(1);
+  expect(hits["device-count-dropped"]).toBe(1);
+  expect(hits["failed-findings"]).toBe(0);
+});
