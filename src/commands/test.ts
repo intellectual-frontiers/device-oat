@@ -1,0 +1,206 @@
+/** `device-oat test`: memory, CPU and disk read tests with heat protection, live progress, telemetry and crash-safe state. Never writes to a disk. */
+import { mkdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { bytes, celsius, newRunId, seconds, type RunId } from "../core/brand.ts";
+import { type Paths } from "../core/paths.ts";
+import { collectDisks, collectInventory } from "../collect/inventory.ts";
+import { readSmart } from "../collect/smart.ts";
+import type { CpuResult, DiskEvidence, DiskIdentity, Evidence, MemoryResult, Outcome, SurfaceResult, ThermalSummary } from "../domain/types.ts";
+import { evaluate } from "../evaluate/verdict.ts";
+import { makeTelemetry, type Telemetry } from "../otel/emit.ts";
+import { send, parseMailConf, type MailConfig } from "../mail/mail.ts";
+import { freezeAll, killAll, resumeAll, startJob, type Job } from "../run/proc.ts";
+import { profileFor, type Depth, type Profile } from "../run/profile.ts";
+import { saveState, type Step } from "../run/state.ts";
+import { defaultTiming, initial, limitsFromTjmax, step as thermalStep, type State as ThermalState } from "../thermal/policy.ts";
+import { cpuSensors, cpuTjmax, driveSensors, hottest, throttleCount } from "../thermal/sensors.ts";
+import { endTick, mmss, sayAsk, sayBad, sayOk, step as banner, tick } from "../ui/screen.ts";
+import { renderReport } from "./render.ts";
+import { kernelHealth } from "./interrogate.ts";
+
+export interface TestOptions { readonly depth: Depth; readonly telemetryEndpoint: string; readonly tjmax: number | null; readonly email: boolean; readonly tickMs?: number; readonly profile?: Profile }
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+const now = (): string => new Date().toISOString();
+
+/** Heat watchdog: samples the CPU every 2 s, applies the pure policy, freezes/resumes/kills the load. */
+class Watchdog {
+  private ts: ThermalState = initial;
+  private peak = 0; private peakSensor = "none"; private driveMax = 0; private stopped = false;
+  aborted = false;
+  readonly limits; readonly tj;
+  constructor(cpuModel: string, tjmaxSetting: number | null, private readonly t: Telemetry, private readonly onAbort: () => void, private readonly note: (m: string) => void) {
+    this.tj = cpuTjmax(tjmaxSetting, cpuSensors(), cpuModel);
+    this.limits = limitsFromTjmax(this.tj.tjmax);
+  }
+  start(): Promise<void> {
+    const cs = cpuSensors(), ds = driveSensors();
+    const loop = async (): Promise<void> => {
+      let n = 0;
+      while (!this.stopped) {
+        const c = hottest(cs), d = hottest(ds);
+        const cpu = c?.value ?? celsius(0);
+        if (cpu > this.peak) { this.peak = cpu; this.peakSensor = c?.sensor ?? "none"; }
+        if ((d?.value ?? 0) > this.driveMax) this.driveMax = d?.value ?? 0;
+        const o = thermalStep(this.ts, { cpu, drive: d?.value ?? null, driveLimit: celsius(70) }, this.limits, defaultTiming, 2);
+        this.ts = o.state;
+        if (n++ % 5 === 0) { void this.t.gauge("cpu.temperature", cpu, { sensor: this.peakSensor }, "Cel"); if (d !== null) void this.t.gauge("disk.temperature.max", d.value, {}, "Cel"); }
+        switch (o.action.tag) {
+          case "pause": freezeAll(); this.note(`TOO HOT: ${o.action.by === "cpu" ? `the CPU is at ${cpu} C` : `a drive is at ${d?.value} C`}. Tests are paused until it cools.`); void this.t.log("WARN", "tests paused for heat", { cpu }); break;
+          case "resume": resumeAll(); this.note(`cooled to ${cpu} C: tests resumed`); break;
+          case "abort": this.aborted = true; killAll(); this.onAbort(); this.note(`STOPPED: ${o.action.why}. Tests ended to protect the machine.`); void this.t.log("ERROR", "stopped for heat", { cpu }); break;
+          case "none": break;
+        }
+        await sleep(2000);
+      }
+    };
+    return loop();
+  }
+  stop(): void { this.stopped = true; }
+  get paused(): boolean { return this.ts.phase === "paused"; }
+  get current(): { readonly peak: number; readonly limit: number } { return { peak: this.peak, limit: this.limits.pause }; }
+  summary(): ThermalSummary {
+    return { tjmax: this.limits.tjmax, tjmaxSource: this.tj.source, pauseLimit: this.limits.pause, abortLimit: this.limits.abort, peak: celsius(this.peak), peakSensor: this.peakSensor, pauses: this.ts.pauses, aborted: this.aborted, driveMax: this.driveMax > 0 ? celsius(this.driveMax) : null, driveLimit: celsius(70), throttleEvents: this.aborted ? null : throttleCount() };
+  }
+}
+
+const memAvailMiB = (): number => { try { return Math.floor(Number(/MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? 0) / 1024); } catch { return 0; } };
+
+interface FioRead { readonly bytesRead: number; readonly errors: number }
+const parseFio = (text: string): FioRead | null => {
+  try {
+    const j = JSON.parse(text.slice(text.indexOf("{"))) as { jobs?: { error?: number; total_err?: number; read?: { io_bytes?: number } }[] };
+    const job = j.jobs?.[0]; if (job === undefined) return null;
+    return { bytesRead: job.read?.io_bytes ?? 0, errors: (job.error ?? 0) !== 0 || (job.total_err ?? 0) !== 0 ? 1 : 0 };
+  } catch { return null; }
+};
+
+export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly runId: RunId; readonly text: string; readonly verdict: string }> => {
+  const prof: Profile = o.profile ?? profileFor(o.depth);
+  const runId = newRunId();
+  const dir = join(paths.runs, runId); mkdirSync(dir, { recursive: true });
+  const logs = join(dir, "logs"); mkdirSync(logs, { recursive: true });
+  const statePath = join(dir, "state.json");
+  const setStep = (s: Step): void => saveState(statePath, { tag: "running", runId, step: s, since: now(), heartbeat: now() });
+  const tick1 = o.tickMs ?? 1000;
+
+  setStep("inventory");
+  banner(1, 6, "Looking at the machine", "Takes a few seconds. Nothing for you to do.");
+  const inventory = await collectInventory();
+  const t = makeTelemetry({ endpoint: o.telemetryEndpoint, spoolPath: join(paths.otel, "spool.jsonl"), machineId: inventory.machineId, runId });
+  const mailCfg: MailConfig | null = await (async () => { try { const c = parseMailConf(await Bun.file(paths.mailConf).text()); return c.tag === "ok" ? c.value : null; } catch { return null; } })();
+  const mail = async (subject: string, body: string): Promise<void> => { if (o.email && mailCfg !== null) { const r = await send(mailCfg, `${inventory.machineId}: ${subject}`, body); await t.log(r.tag === "ok" ? "INFO" : "WARN", `email ${subject}: ${r.tag === "ok" ? "sent" : r.error.why}`); } };
+
+  return t.span("test", { "device.oat.depth": o.depth }, async () => {
+    await t.log("INFO", "test run started", { depth: o.depth, cpu: inventory.cpu.model });
+    await mail("START: test run", `device-oat test (${o.depth}) started ${now()}\n${inventory.system.manufacturer} ${inventory.system.product}, ${inventory.cpu.model}, ${inventory.memory.totalMiB} MiB RAM`);
+
+    setStep("smart-before");
+    banner(2, 6, "Checking the health of each disk", "Takes about a minute.");
+    const ids = await collectDisks();
+    const smartBefore = new Map<string, Awaited<ReturnType<typeof readSmart>>>();
+    for (const d of ids) smartBefore.set(d.name, await t.span("disk.smart", { disk: d.name, when: "before" }, () => readSmart(d.path)));
+
+    banner(3, 6, "Testing memory, processor and disks", `This is the long part. Quick about ${Math.round(prof.burnSecs / 60)} min burn-in; it pauses by itself if the machine gets too hot.`);
+    const wd = new Watchdog(inventory.cpu.model, o.tjmax, t, () => undefined, (m) => { endTick(); sayBad(m); void mail("HEAT", m); });
+    const wdDone = wd.start();
+    const started = Date.now();
+
+    // ---- memory ----
+    setStep("memory");
+    const memJob = async (): Promise<Outcome<MemoryResult>> => {
+      const avail = memAvailMiB(); const mb = Math.max(64, Math.min(Math.floor(avail * prof.memPercent / 100), avail - 700));
+      const n = Math.min(4, Math.max(1, inventory.cpu.threads)); const per = Math.max(16, Math.floor(mb / (mb < 512 ? 1 : n)));
+      const procs = Array.from({ length: mb < 512 ? 1 : n }, (_, i) => startJob("memtester", "memtester", [`${per}M`, String(prof.memPasses)], join(logs, `memtester-${i}.log`)));
+      const t0 = Date.now(); const codes = await Promise.all(procs.map((p) => p.exited));
+      const secs = seconds((Date.now() - t0) / 1000);
+      if (wd.aborted) return { tag: "aborted", why: "overheated" };
+      const bad = codes.filter((c) => c !== 0).length;
+      const data: MemoryResult = { testedMiB: per * procs.length, passes: prof.memPasses, seconds: secs };
+      return bad === 0 ? { tag: "passed", data } : { tag: "failed", data, why: `${bad} of ${procs.length} memtester processes reported errors` };
+    };
+
+    // ---- disk read scans (concurrent) ----
+    const diskScans = ids.filter((d) => d.role.tag !== "boot-media").map((d) => (async (): Promise<readonly [DiskIdentity, Outcome<SurfaceResult>]> => {
+      if (d.sizeBytes < 1024 ** 3) return [d, { tag: "not-run", why: "disk is under 1 GiB, too small to test" }] as const;
+      const size = prof.diskSampleGiB === null ? d.sizeBytes : Math.min(d.sizeBytes, prof.diskSampleGiB * 1024 ** 3);
+      const out = join(logs, `fio-${d.name}.json`);
+      const job = startJob("fio", "fio", ["--name=scan", `--filename=${d.path}`, "--rw=read", "--bs=1M", "--readonly", "--direct=1", `--size=${size}`, `--runtime=${prof.diskMaxSecs}`, "--output-format=json", `--output=${out}`], join(logs, `fio-${d.name}.log`));
+      await job.exited;
+      if (wd.aborted) return [d, { tag: "aborted", why: "overheated" }] as const;
+      const fioLog = await Bun.file(join(logs, `fio-${d.name}.log`)).text().catch(() => "");
+      if (/failed opening|Operation not permitted|No such file/.test(fioLog)) return [d, { tag: "not-run", why: "the disk could not be opened for reading (permissions)" }] as const;
+      const r = parseFio(await Bun.file(out).text().catch(() => ""));
+      if (r === null) return [d, { tag: "not-run", why: "fio produced no result" }] as const;
+      const data: SurfaceResult = { writtenBytes: bytes(0), verifiedBytes: bytes(r.bytesRead), errorJobs: r.errors, sampled: r.bytesRead < d.sizeBytes };
+      return [d, r.errors === 0 ? { tag: "passed", data } : { tag: "failed", data, why: "read errors" }] as const;
+    })());
+
+    // ---- CPU burn until time is up and disks are done ----
+    const cpuJob = async (memDone: Promise<unknown>, disksDone: Promise<unknown>): Promise<Outcome<CpuResult>> => {
+      await memDone; setStep("cpu");
+      let memDoneFlag = false; void disksDone.then(() => { memDoneFlag = true; });
+      const t0 = Date.now(); let failed = false; let chunk = 0;
+      while (!wd.aborted && (Date.now() - t0 < prof.burnSecs * 1000 || !memDoneFlag)) {
+        const secs = Math.max(30, Math.min(300, prof.burnSecs - Math.floor((Date.now() - t0) / 1000)));
+        const vm = Math.max(64, Math.floor(memAvailMiB() * 0.4));
+        const jobs: Job[] = [startJob("stress-ng", "stress-ng", ["--cpu", "0", "--cpu-method", "matrixprod", "--cache", "2", "--timeout", `${secs}s`, "--verify", "--metrics-brief"], join(logs, `stress-ng-${chunk}.log`))];
+        if (Bun.which("stressapptest") !== null) jobs.push(startJob("stressapptest", "stressapptest", ["-s", String(secs), "-M", String(vm), "-m", String(inventory.cpu.threads), "-W"], join(logs, `stressapptest-${chunk}.log`)));
+        const codes = await Promise.all(jobs.map((j) => j.exited));
+        if (!wd.aborted && codes.some((c) => c !== 0)) failed = true;
+        chunk++;
+      }
+      const secs = seconds((Date.now() - t0) / 1000);
+      if (wd.aborted) return { tag: "aborted", why: "overheated" };
+      const data: CpuResult = { seconds: secs, peakCpu: celsius(wd.current.peak), minMHz: null, throttleEvents: throttleCount() };
+      return failed ? { tag: "failed", data, why: "stress run exited with an error" } : { tag: "passed", data };
+    };
+
+    // ---- progress screen: one updating line every second, a block every 20 s ----
+    let finished = false;
+    const screen = (async () => {
+      let i = 0;
+      while (!finished) {
+        const el = Math.floor((Date.now() - started) / 1000);
+        tick(`working: ${mmss(el)} so far${wd.paused ? "  (PAUSED: too hot, waiting to cool)" : ""}. CPU peak ${wd.current.peak} C. Nothing for you to do. `);
+        if (i > 0 && i % 20 === 0) { endTick(); console.log(`   [${now()}] ${mmss(el)} elapsed; CPU peak ${wd.current.peak} C (pauses at ${wd.current.limit} C); load ${readFileSync("/proc/loadavg", "utf8").split(" ")[0]}`); await t.gauge("run.elapsed", el, {}, "s"); }
+        i++; await sleep(tick1);
+      }
+      endTick();
+    })();
+
+    const memP = memJob();
+    const disksP = Promise.all(diskScans);
+    const cpuP = cpuJob(memP, disksP);
+    const [memory, scans, cpu] = await Promise.all([memP, disksP, cpuP]);
+    wd.stop(); await wdDone; finished = true; await screen;
+    await t.log("INFO", "tests finished", { aborted: wd.aborted });
+    await mail("MIDDLE: tests finished", `Memory: ${memory.tag}. Burn-in: ${cpu.tag}. Disks scanned: ${scans.length}.`);
+
+    setStep("smart-after");
+    banner(4, 6, "Checking the disks again", "Nearly there.");
+    const disks: DiskEvidence[] = [];
+    for (const [d, surface] of scans) disks.push({ identity: d, smart: await readSmart(d.path), surface, eraseMethod: null });
+    for (const d of ids) if (!disks.some((x) => x.identity.name === d.name)) disks.push({ identity: d, smart: smartBefore.get(d.name) ?? { tag: "unavailable", why: "not read" }, surface: { tag: "not-run", why: "installer stick is not tested" }, eraseMethod: null });
+
+    setStep("verdict");
+    banner(5, 6, "Working out the verdict");
+    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), installOk: null };
+    const report = evaluate(evidence);
+    const text = renderReport(report);
+    setStep("report");
+    banner(6, 6, "Saving the report");
+    await Bun.write(join(dir, "report.json"), JSON.stringify(report, null, 2));
+    await Bun.write(join(dir, "report.txt"), `${text}\n`);
+    saveState(statePath, { tag: "finished", runId, at: now(), verdict: report.verdict.tag });
+    await mail(`DONE: ${report.verdict.tag}`, text);
+    console.log(text);
+    switch (report.verdict.tag) {
+      case "reuse": sayOk("DONE. RESULT: GOOD, this machine is fine to reuse."); break;
+      case "retire": sayBad("DONE. RESULT: BAD, this machine failed. Do not reuse it."); break;
+      case "retest-cooling": sayBad("DONE. RESULT: STOPPED FOR HEAT. Fix cooling (fans, dust, paste) and test again."); break;
+      default: sayAsk(`DONE. RESULT: ${report.verdict.tag.replaceAll("-", " ").toUpperCase()}. Read the notes above.`);
+    }
+    return { runId, text, verdict: report.verdict.tag };
+  });
+};
+

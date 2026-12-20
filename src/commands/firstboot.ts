@@ -1,0 +1,67 @@
+/** `device-oat firstboot`: run by a systemd service on every boot of an installed machine. Needs no login.
+ *  1. recover: if the last run died, say where. 2. first time only: email the system information and how to connect.
+ *  3. run the tests. 4. email the verdict, remove the mail key, power off. */
+import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { networkInterfaces, hostname } from "node:os";
+import { join } from "node:path";
+import { type Paths } from "../core/paths.ts";
+import { loadConfig } from "../core/config.ts";
+import { run } from "../core/exec.ts";
+import { collectInventory } from "../collect/inventory.ts";
+import { parseMailConf, send, type MailConfig } from "../mail/mail.ts";
+import { loadState, recover } from "../run/state.ts";
+import { sayAsk, sayBad, sayOk } from "../ui/screen.ts";
+import { runTests } from "./test.ts";
+
+export const addresses = (): readonly string[] =>
+  Object.values(networkInterfaces()).flatMap((l) => l ?? []).filter((a) => !a.internal && a.family === "IPv4").map((a) => a.address);
+
+/** The text that tells the owner how to connect and watch. Pure, so it is unit-tested. */
+export const connectText = (host: string, addrs: readonly string[], user = "snshah"): string => [
+  `This machine (${host}) has installed Debian 13 and device-oat and is about to start its tests.`, "",
+  "HOW TO WATCH IT",
+  ...(addrs.length > 0 ? addrs.map((a) => `  ssh ${user}@${a}`) : ["  (no network address yet: check the cable)"]),
+  `  First login: user ${user}, password changeme. You will be asked to change it; the tests keep running meanwhile.`,
+  "  Then run:",
+  "    device-oat status        where the run is",
+  "    device-oat logs -f       live messages",
+  "    device-oat report        the verdict so far",
+  `  Metrics (Prometheus format): http://${addrs[0] ?? "<address>"}:9464/metrics   (private networks only)`,
+].join("\n");
+
+export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promise<number> => {
+  const cfg = loadConfig(paths.config);
+  const mail: MailConfig | null = await Bun.file(paths.mailConf).text().then((t) => { const c = parseMailConf(t); return c.tag === "ok" ? c.value : null; }).catch(() => null);
+  const note = async (subject: string, body: string): Promise<void> => { if (mail !== null) { const r = await send(mail, subject, body); if (r.tag === "err") sayAsk(`email not sent: ${r.error.why}`); } };
+  const inv = await collectInventory();
+  const tag = String(inv.machineId);
+
+  // 1. what happened to the last run?
+  const runs = (() => { try { return readdirSync(paths.runs).sort(); } catch { return []; } })();
+  const lastId = runs.at(-1);
+  if (lastId !== undefined) {
+    const rec = recover(loadState(join(paths.runs, lastId, "state.json")));
+    if (rec.tag === "died-during") {
+      const msg = `The last run (${lastId}) stopped unexpectedly during step "${rec.step}"; last heartbeat ${rec.lastHeartbeat}. Evidence is in ${join(paths.runs, lastId)}.`;
+      sayBad(msg); await note(`${tag}: CRASHED during ${rec.step}`, msg);
+    }
+  }
+
+  // 2. first time: system information and how to connect
+  const doneMarker = join(paths.var, "firstboot.done");
+  if (!existsSync(doneMarker)) {
+    const body = `${connectText(hostname(), addresses())}\n\nSYSTEM\n${inv.system.manufacturer} ${inv.system.product} serial ${inv.system.serial}\nCPU ${inv.cpu.model} (${inv.cpu.threads} threads)\nRAM ${inv.memory.totalMiB} MiB\nDisks and network are listed in the report.`;
+    sayOk("first boot from the installed disk: sending the system information"); console.log(body);
+    await note(`${tag}: FIRST BOOT OK`, body);
+    writeFileSync(doneMarker, new Date().toISOString());
+  }
+
+  // 3. tests
+  const res = await runTests(paths, { depth: cfg.depth, telemetryEndpoint, tjmax: cfg.tjmax, email: false });
+  await note(`${tag}: FINAL: ${res.verdict}`, res.text);
+
+  // 4. finish: the mail key must not stay on a machine that is going into service
+  if (cfg.removeMailKeyAtEnd) { try { rmSync(paths.mailConf); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } }
+  if (cfg.afterFirstRun === "poweroff") { sayOk("powering off now"); await run("systemctl", ["poweroff"], { timeoutMs: 30_000 }); }
+  return 0;
+};

@@ -13,7 +13,7 @@ import { cpuSensors, cpuTjmax, driveSensors, hottest, throttleCount } from "../t
 import { limitsFromTjmax } from "../thermal/policy.ts";
 import { renderReport } from "./render.ts";
 
-const kernelHealth = async (): Promise<KernelHealth> => {
+export const kernelHealth = async (): Promise<KernelHealth> => {
   const r = await run("dmesg", [], { timeoutMs: 10_000 });
   if (r.tag === "err") return { errorLines: 0, machineChecks: 0 };
   const real = r.value.stdout.split("\n").filter((l) =>

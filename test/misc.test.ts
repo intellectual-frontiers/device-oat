@@ -45,3 +45,17 @@ describe("inventory", () => {
   });
 });
 describe("paths", () => { test("re-rooting", () => expect(pathsFor("/tmp/x").runs).toBe("/tmp/x/var/device-oat/runs")); });
+import { connectText } from "../src/commands/firstboot.ts";
+import { recover } from "../src/run/state.ts";
+describe("firstboot", () => {
+  test("connect text names the address and commands", () => {
+    const t = connectText("box1", ["192.168.1.50"]);
+    expect(t).toContain("ssh snshah@192.168.1.50"); expect(t).toContain("device-oat logs -f"); expect(t).toContain("9464");
+  });
+  test("no network address is explained", () => expect(connectText("b", [])).toContain("check the cable"));
+});
+describe("recovery", () => {
+  test("a running state at boot means the run died", () => expect(recover({ tag: "running", runId: "r", step: "memory", since: "s", heartbeat: "h" })).toMatchObject({ tag: "died-during", step: "memory" }));
+  test("two crashes skip the step", () => expect(recover({ tag: "crashed", runId: "r", step: "cpu", lastHeartbeat: "h", count: 2 })).toMatchObject({ tag: "resume-after-crash" }));
+  test("finished means nothing to do", () => expect(recover({ tag: "finished", runId: "r", at: "a", verdict: "reuse" }).tag).toBe("nothing"));
+});

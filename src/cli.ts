@@ -6,12 +6,17 @@ import { assertNever } from "./core/result.ts";
 import { defaultPaths } from "./core/paths.ts";
 import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
+import { runTests } from "./commands/test.ts";
+import { wipeTest } from "./commands/wipe-test.ts";
+import { firstboot } from "./commands/firstboot.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
   | { readonly tag: "test"; readonly depth: "quick" | "standard" | "thorough" }
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
   | { readonly tag: "status" }
+  | { readonly tag: "logs"; readonly follow: boolean }
+  | { readonly tag: "firstboot" }
   | { readonly tag: "report"; readonly runId: string | null }
   | { readonly tag: "paths" }
   | { readonly tag: "version" }
@@ -28,6 +33,8 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "thorough" ? d : "standard" }; }
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status" };
+    case "logs": return { tag: "logs", follow: rest.includes("-f") };
+    case "firstboot": return { tag: "firstboot" };
     case "report": return { tag: "report", runId: rest[0] ?? null };
     case "paths": return { tag: "paths" };
     default: return { tag: "unknown", given: cmd };
@@ -37,9 +44,10 @@ export const parseArgs = (argv: readonly string[]): Command => {
 const HELP = `device-oat: device/hardware operational acceptance test controller
 
   device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
-  device-oat test [--depth quick|standard|thorough]   memory, CPU and disk read tests with heat protection   (in progress)
+  device-oat test [--depth quick|standard|thorough]   memory, CPU and disk read tests with heat protection
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
   device-oat status                     the latest run, in brief
+  device-oat logs [-f]                  messages from the controller and collector (live with -f)
   device-oat report [run-id]            print a saved report
   device-oat paths                      where configuration, code and state live
 `;
@@ -74,7 +82,13 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       const id = latestRun(paths.runs);
       console.log(id === null ? "no runs yet" : `latest run: ${id}  (device-oat report ${id})`); return 0;
     }
-    case "test": case "wipe-test": console.error(`'${cmd.tag}' is not implemented in this build yet (see docs/roadmap.md)`); return 3;
+    case "test": { const r = await runTests(paths, { depth: cmd.depth, telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true }); return r.verdict === "retire" ? 1 : 0; }
+    case "wipe-test": return wipeTest(paths, cmd.disk, cmd.confirmSerial, "standard");
+    case "firstboot": return firstboot(paths, "http://127.0.0.1:4318");
+    case "logs": {
+      const p = Bun.spawn(["journalctl", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "--no-pager", ...(cmd.follow ? ["-f", "-n", "50"] : ["-n", "200"])], { stdout: "inherit", stderr: "inherit" });
+      return p.exited;
+    }
     default: return assertNever(cmd, "Command");
   }
 };
