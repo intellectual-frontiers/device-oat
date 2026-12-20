@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -76,4 +76,18 @@ test("every SQL string sent to osquery runs on the real osqueryi (skipped where 
     expect(`${name}: ${r.stderr.toString()}`).not.toMatch(/^Error:|no such (column|table)|syntax error/im);
     expect(r.exitCode).toBe(0);
   }
+});
+
+import { readyText, WATCH_COMMANDS } from "../src/commands/firstboot.ts";
+describe("ready email", () => {
+  const base = { host: "oat-abc", serial: "SN1", mac: "aa:bb:cc:dd:ee:ff", ips: ["192.168.1.50"], user: "snshah" };
+  test("tells the owner what to do and carries the AI block", () => {
+    const t = readyText({ ...base, watchKey: true });
+    expect(t).toContain("Pull the USB stick"); expect(t).toContain("Press the power button"); expect(t).toContain("ssh oatwatch@192.168.1.50");
+    expect(t).toContain("oat-abc"); expect(t).toContain("aa:bb:cc:dd:ee:ff"); for (const c of WATCH_COMMANDS) expect(t).toContain(c);
+  });
+  test("never contains a password or key, and says so when there is no watch key", () => {
+    const t = readyText({ ...base, watchKey: false });
+    expect(t).toContain("no AI-watch key"); expect(t).not.toContain("ssh oatwatch@"); expect(t).not.toMatch(/token|BEGIN|ssh-ed25519/i);
+  });
 });

@@ -23,6 +23,7 @@ grub-pc-bin
 grub2-common
 sudo
 openssh-server
+openssh-client
 systemd-resolved
 systemd-timesyncd
 iproute2

@@ -24,7 +24,7 @@ export const addresses = (): readonly string[] =>
 
 /** The text that tells the owner how to connect and watch. Pure, so it is unit-tested. */
 export const connectText = (host: string, addrs: readonly string[], user = "snshah", expectBy = ""): string => [
-  `This machine (${host}) has installed Debian 13 and device-oat and is about to start its tests.`,
+  `This machine (${host}) has installed Debian 13 and device-oat and is is starting its tests now.`,
   ...(expectBy !== "" ? ["", `EXPECT the FINAL email by about ${expectBy}. If nothing arrives by then, treat the machine as frozen: power-cycle it, wait for the next email (it will say CRASHED and where), or read the screen.`] : []), "",
   "HOW TO WATCH IT",
   ...(addrs.length > 0 ? addrs.map((a) => `  ssh ${user}@${a}`) : ["  (no network address yet: check the cable and that the router hands out addresses)"]),
@@ -36,6 +36,56 @@ export const connectText = (host: string, addrs: readonly string[], user = "snsh
   "    device-oat report        the verdict so far",
   `  Metrics (Prometheus format): http://${addrs[0] ?? "<address>"}:9464/metrics   (private networks only)`,
 ].join("\n");
+
+export interface ReadyFacts { readonly host: string; readonly serial: string; readonly mac: string; readonly ips: readonly string[]; readonly watchKey: boolean; readonly user: string }
+
+/** The only commands the watching AI account may run (enforced on the machine by /opt/device-oat/bin/oat-watch). */
+export const WATCH_COMMANDS: readonly string[] = ["device-oat status", "device-oat logs", "device-oat report", "device-oat rules", "uptime"];
+
+/** Email sent after the installed system booted once and powered itself off: what happened, what to do, a paste-able block for an AI, the human commands, what later emails mean. Pure, so it is unit-tested. */
+export const readyText = (f: ReadyFacts): string => {
+  const ip = f.ips[0] ?? "(none seen)";
+  const find = `If the address changed: the machine's name on the network is ${f.host}${f.mac !== "" ? ` and its MAC address is ${f.mac}` : ""}; look for it in the router's client list, or wait for the TRIAGE STARTED email, which states the current address.`;
+  const watch = f.watchKey
+    ? `ssh oatwatch@${ip}`
+    : "(this machine has no AI-watch key, so the AI cannot log in: put a public key in device-oat/watch.pub on the stick and redo the install; the human steps below still work)";
+  return [
+    `1. WHAT HAPPENED`,
+    `${f.host} (serial ${f.serial || "unknown"}) has Debian 13 and device-oat installed on its internal disk, started once from that disk, found its network and has switched itself off. Nothing has been tested yet.`,
+    "",
+    "2. DO THIS NOW",
+    "  a. Pull the USB stick out of the machine.",
+    "  b. Keep the network cable plugged in.",
+    "  c. Press the power button. You do not need a keyboard, a screen or a login.",
+    "  The tests then start by themselves, take roughly 1 to 3 hours, and the machine powers off when it is done. Power off means finished.",
+    "",
+    "3. LET AN AI WATCH IT. Paste everything between the lines into Claude on a computer on the same network:",
+    "  ----------------------------------------------------------------",
+    `  Watch a machine that is running a hardware acceptance test (device-oat). Do not change anything on it.`,
+    `  Machine: ${f.host}, serial ${f.serial || "unknown"}, MAC ${f.mac || "unknown"}, last known address ${ip}.`,
+    `  ${find}`,
+    `  Connect: ${watch}   (key login only; the account can only run these read-only commands: ${WATCH_COMMANDS.join(", ")}).`,
+    `  The machine is powered on by me, then needs about 3 minutes to boot. Every 5 minutes run: device-oat status   and   device-oat logs   (one command per ssh call; shorten the output on your side, not with a pipe on the machine).`,
+    `  Tell me in plain words: which test step it is on, temperatures, anything failed or warned. Alert me at once if: temperatures stay above 90 C, a test fails, status says CRASHED, or ssh stops answering for 15 minutes (it may have frozen or lost power).`,
+    `  It is finished when the machine powers off (ssh stops answering) or status shows a verdict. Then, if it answers, run device-oat report and device-oat rules, and tell me the verdict: ACCEPT, WARN or RETIRE, with the reasons.`,
+    "  ----------------------------------------------------------------",
+    "",
+    "4. THE SAME BY HAND",
+    `  ssh snshah@${ip}     first login password changeme; you must choose a new one. The tests keep running meanwhile.`,
+    "  device-oat status        where the run is, temperatures, unsent emails",
+    "  device-oat logs -f       live messages",
+    "  device-oat report        the verdict so far",
+    "  device-oat rules         the verdict rules as SQL: rows appear only for what is wrong",
+    "  SSH only answers on private networks (192.168/16, 10/8, 172.16/12, Tailscale 100.64/10).",
+    "",
+    "5. THE EMAILS YOU WILL GET",
+    "  TRIAGE STARTED   after you power it on: the tests began; states the current address and when to expect the verdict.",
+    "  PROGRESS         every 30 minutes while testing. If these stop, the machine froze or lost power.",
+    "  CRASHED          it stopped unexpectedly during a step and was powered on again; says where and what the log showed.",
+    "  VERDICT          the end: ACCEPT, WARN or RETIRE with the reasons, then the machine powers off.",
+    "  RETIRE (unstable) the machine crashed 3 times during the tests.",
+  ].join("\n");
+};
 
 /** Subject lines sort and scan in an inbox: verdict first, then which machine. */
 export const subjectFor = (label: string, product: string, serial: string, addrs: readonly string[]): string =>
@@ -91,12 +141,25 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   // 2. first time: system information and how to connect
   await waitForNetwork(90);
   const doneMarker = join(paths.var, "firstboot.done");
+  const startedMarker = join(paths.var, "started.done");
   if (!existsSync(doneMarker)) {
+    // first boot of the installed system: prove it boots and has a network, say READY, switch off. The tests start on the NEXT power-on.
+    const nic = (() => { try { const n = Object.entries(networkInterfaces()).find(([, l]) => (l ?? []).some((a) => !a.internal && a.family === "IPv4")); return n?.[1]?.[0]?.mac ?? ""; } catch { return ""; } })();
+    const body = readyText({ host: hostname(), serial: inv.system.serial, mac: nic, ips: addrs(), watchKey: existsSync("/etc/device-oat/watch.pub") || existsSync("/home/oatwatch/.ssh/authorized_keys"), user: "snshah" });
+    sayOk("READY TO TRIAGE"); console.log(body);
+    console.log("\n\n    >>>  REMOVE THE USB STICK, THEN PRESS THE POWER BUTTON.  <<<\n    The machine switches off in 60 seconds (waiting for the email to be sent).\n");
+    await note("READY TO TRIAGE", body, 10 * 60_000);
+    writeAtomic(doneMarker, new Date().toISOString());
+    await Bun.sleep(60_000);
+    if (cfg.afterFirstRun === "poweroff") await run("systemctl", ["poweroff"], { timeoutMs: 30_000 });
+    return 0;
+  }
+  if (!existsSync(startedMarker)) {
     const expect = new Date(Date.now() + ({ quick: 1, standard: 3, thorough: 10 }[cfg.depth]) * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     const body = `${connectText(hostname(), addrs(), "snshah", expect)}\n\nSYSTEM\n${inv.system.manufacturer} ${inv.system.product} serial ${inv.system.serial}\nCPU ${inv.cpu.model} (${inv.cpu.threads} threads)\nRAM ${inv.memory.totalMiB} MiB\nEmail configured: ${mail !== null ? "yes" : "NO"}\nDisks and network are listed in the report.`;
-    sayOk("first boot from the installed disk: sending the system information"); console.log(body);
-    await note("FIRST BOOT OK", body, 120_000);
-    writeAtomic(doneMarker, new Date().toISOString());
+    sayOk("tests starting: sending the current address"); console.log(body);
+    await note("TRIAGE STARTED", body, 120_000);
+    writeAtomic(startedMarker, new Date().toISOString());
   }
 
   // 2c. a box that keeps dying during the tests is itself the finding

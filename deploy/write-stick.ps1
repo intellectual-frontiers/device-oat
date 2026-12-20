@@ -5,6 +5,7 @@
   Plan first, write only with -Apply. Refuses anything that is not a USB disk, is a boot/system disk, or is larger than
   256 GB. The ISO is a hybrid image: it is written raw (no format step needed) and boots on UEFI and legacy BIOS machines.
   After the write, the free space on the stick becomes a FAT32 volume labelled OAT, where reports are saved.
+  -WatchKey copies a PUBLIC ssh key to device-oat\watch.pub: it becomes the key-only, read-only 'oatwatch' account an AI assistant uses to watch the tests.
   -MailConf copies your filled-in mail.conf there (SMTP settings never go into the image).
 .EXAMPLE
   .\write-stick.ps1 -Image .\device-oat.img                              # lists USB disks, changes nothing
@@ -15,7 +16,8 @@ param(
   [Parameter(Mandatory)][string]$Image,
   [int]$DiskNumber = -1,
   [switch]$Apply,
-  [string]$MailConf
+  [string]$MailConf,
+  [string]$WatchKey
 )
 $ErrorActionPreference = 'Stop'
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run this in an elevated (Administrator) PowerShell.' }
@@ -83,6 +85,7 @@ $vol = Get-Partition -DiskNumber $DiskNumber -ErrorAction SilentlyContinue | Get
 if ($vol -and $vol.DriveLetter) {
   $dest = "$($vol.DriveLetter):\device-oat"
   if ($MailConf) { [IO.File]::WriteAllText("$dest\mail.conf", ((Get-Content -Raw $MailConf) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] mail.conf copied to $dest (Unix line endings)" }
+  if ($WatchKey) { [IO.File]::WriteAllText("$dest\watch.pub", ((Get-Content -Raw $WatchKey) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] watch.pub (public key for the AI watch account) copied to $dest" }
   Write-Host "[OK] settings and reports live in $dest (mail.conf.example is there too)"
 } else {
   Write-Warning 'Windows did not mount the stick; unplug and replug it, then copy mail.conf into the \device-oat folder by hand.'
