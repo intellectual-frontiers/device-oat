@@ -3,7 +3,7 @@ import { openSync } from "node:fs";
 
 export interface Job { readonly name: string; readonly pid: number; readonly exited: Promise<number> }
 
-const sig = (name: string, s: "STOP" | "CONT" | "TERM"): void => { try { Bun.spawnSync(["pkill", `-${s}`, "-x", name]); } catch { /* pkill missing */ } };
+const sig = (name: string, s: "STOP" | "CONT" | "TERM"): void => { try { Bun.spawnSync(["pkill", `-${s}`, "-f", `^${name}`]); } catch { /* pkill missing */ } };   // -f: stress-ng workers are named stress-ng-cpu, stress-ng-vm, ...
 
 /** `deadlineMs`: a job that has not ended by then is killed (exit 124), so a dying disk or a stuck process can never hang the run. */
 export const startJob = (name: string, cmd: string, args: readonly string[], logPath: string, deadlineMs = 0): Job => {

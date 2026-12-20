@@ -1,5 +1,5 @@
 /** `device-oat test`: memory, CPU and disk read tests with heat protection, live progress, telemetry and crash-safe state. Never writes to a disk. */
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bytes, celsius, newRunId, seconds, type RunId } from "../core/brand.ts";
 import { type Paths } from "../core/paths.ts";
@@ -76,6 +76,10 @@ const parseFio = (text: string): FioRead | null => {
 
 export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly runId: RunId; readonly text: string; readonly verdict: string }> => {
   const prof: Profile = o.profile ?? profileFor(o.depth);
+  // one test run at a time: an SSH `device-oat test` must not overlap the first-boot run
+  const lock = join(paths.var, "test.lock"); mkdirSync(paths.var, { recursive: true });
+  try { const pid = Number(readFileSync(lock, "utf8")); if (pid > 0 && pid !== process.pid && (() => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("device-oat"); } catch { return false; } })()) throw new Error(`another test run is already in progress (pid ${pid}); watch it with: device-oat status`); } catch (e: unknown) { if (e instanceof Error && e.message.startsWith("another")) throw e; }
+  writeFileSync(lock, String(process.pid));
   const runId = newRunId();
   const dir = join(paths.runs, runId); mkdirSync(dir, { recursive: true });
   const logs = join(dir, "logs"); mkdirSync(logs, { recursive: true });
@@ -208,6 +212,6 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       default: sayAsk(`DONE. RESULT: ${report.verdict.tag.replaceAll("-", " ").toUpperCase()}. Read the notes above.`);
     }
     return { runId, text, verdict: report.verdict.tag };
-  }).finally(() => clearInterval(hb));
+  }).finally(() => { clearInterval(hb); try { rmSync(lock, { force: true }); } catch { /* ignore */ } });
 };
 
