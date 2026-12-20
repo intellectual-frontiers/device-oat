@@ -34,7 +34,7 @@ const palette = (color: boolean): Pal => (c, s) => {
   const code = { ok: "32", warn: "33", bad: "1;31", title: "1;36", dim: "90" }[c];
   return `\x1b[${code}m${s}\x1b[0m`;
 };
-const band = (color: boolean, kind: "ok" | "ask" | "bad", s: string): string => !color ? s : `\x1b[1;97;${{ ok: "42", ask: "45", bad: "41" }[kind]}m${s}\x1b[0m`;
+const band = (color: boolean, kind: "ok" | "warn" | "ask" | "bad", s: string): string => !color ? s : `\x1b[${kind === "warn" ? "1;30;43" : `1;97;${{ ok: "42", ask: "45", bad: "41" }[kind]}`}m${s}\x1b[0m`;
 
 const BOX = { full: ["┌", "┐", "└", "┘", "─", "│"], vt: ["┌", "┐", "└", "┘", "─", "│"], ascii: ["+", "+", "+", "+", "-", "|"] } as const;
 const SPARK = { full: "▁▂▃▄▅▆▇█", vt: " ░▒▓█", ascii: " .:-=+*#" } as const;
@@ -64,7 +64,7 @@ const panel = (title: string, body: readonly string[], w: number, h: number, g: 
 };
 
 /** The headline: one colour, one sentence, worded as well as coloured. */
-export const headline = (s: Snapshot): { readonly kind: "ok" | "ask" | "bad"; readonly text: string } => {
+export const headline = (s: Snapshot): { readonly kind: "ok" | "warn" | "ask" | "bad"; readonly text: string } => {
   const fails = s.findings.filter((f) => f.severity === "fail").length;
   switch (s.phase) {
     case "ready": return { kind: "ask", text: "READY: REMOVE THE USB STICK, THEN PRESS THE POWER BUTTON" };
@@ -74,7 +74,11 @@ export const headline = (s: Snapshot): { readonly kind: "ok" | "ask" | "bad"; re
     case "testing":
       if (s.heartbeatAgeS !== null && s.heartbeatAgeS > 90) return { kind: "bad", text: `NO SIGN OF LIFE FROM THE TEST FOR ${Math.round(s.heartbeatAgeS)} s` };
       if (fails > 0) return { kind: "bad", text: `${fails} PROBLEM${fails > 1 ? "S" : ""} FOUND - still testing, leave it alone` };
-      return { kind: "ok", text: "TESTING - leave it alone" };
+      if (s.heat !== null && s.heat.state === "paused") return { kind: "bad", text: `PAUSED FOR HEAT: CPU ${s.heat.tempC ?? "?"}C, waiting to cool` };
+      if (s.heat !== null && s.heat.state === "easing") return { kind: "warn", text: `EASING OFF: CPU ${s.heat.tempC ?? "?"}C, load ${s.heat.level}% to stay cool` };
+      if (s.heat !== null && s.heat.state === "no-sensor") return { kind: "warn", text: `TESTING at ${s.heat.level}%: no temperature sensor` };
+      if (s.heat !== null && s.heat.simulated) return { kind: "warn", text: "TESTING with a SIMULATED temperature (test mode)" };
+      return { kind: "ok", text: s.heat !== null && s.heat.state === "ramping" ? `TESTING - ramping load up (${s.heat.level}%), leave it alone` : "TESTING - leave it alone" };
     default: return assertNever(s.phase);
   }
 };
@@ -85,7 +89,7 @@ const mainPanels = (s: Snapshot, pw: number, g: Glyphs, p: Pal): { readonly cpu:
   const t = s.cpu.tempC;
   const tc = t === null ? "none" : t >= 90 ? "bad" : t >= 80 ? "warn" : "ok";
   const cpu = [
-    `load ${s.cpu.load1.toFixed(1)}/${s.cpu.threads} ${s.otel.up ? p("dim", "(OTel)") : ""} temp ${p(tc, t === null ? "no sensor" : `${t.toFixed(0)}C`)}${s.cpu.throttle !== null && s.cpu.throttle > 0 ? p("warn", `  throttled ${s.cpu.throttle}x`) : ""}`,
+    s.heat !== null ? `${s.heat.state === "easing" ? p("warn", `LOAD ${s.heat.level}%`) : `load ${s.heat.level}%`} (cap ${s.heat.cap}%${s.heat.boostOff ? ", turbo off" : ""})  ${p(tc, t === null ? "no sensor" : `${t.toFixed(0)}C`)}${s.heat.noSensor ? "" : ` / ease at ${s.heat.soft.toFixed(0)}C`}` : `load ${s.cpu.load1.toFixed(1)}/${s.cpu.threads} ${s.otel.up ? p("dim", "(OTel)") : ""} temp ${p(tc, t === null ? "no sensor" : `${t.toFixed(0)}C`)}${s.cpu.throttle !== null && s.cpu.throttle > 0 ? p("warn", `  throttled ${s.cpu.throttle}x`) : ""}`,
     p(tc, bar(Math.min(1, s.cpu.load1 / Math.max(1, s.cpu.threads)), sw, g)),
     p("dim", spark(s.cpu.tempHist, sw, g, 30, 100)) + (s.otel.up ? "" : ""),
   ];

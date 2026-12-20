@@ -33,6 +33,7 @@ export const renderReport = (r: Report): string => {
     `  GPU  ${i.graphics.join("; ")}`, "", "TESTS",
     outcome("memory", e.memory), outcome("burn-in", e.cpu),
     e.thermal === null ? "  temperature: not monitored" : Number(e.thermal.peak) <= 0 ? "  temperature: NO SENSOR FOUND, heat protection was not active" : `  temperature: peak ${e.thermal.peak} C (${e.thermal.peakSensor}), chip limit ${e.thermal.tjmax} C (${e.thermal.tjmaxSource}), paused ${e.thermal.pauses}x${e.thermal.aborted ? ", STOPPED FOR HEAT" : ""}`,
+    ...(e.thermal?.load === undefined ? [] : [`  load applied: ${e.thermal.load.noSensor ? (e.thermal.load.fullRequested ? "full (no sensor, full load requested)" : "fixed 50% (no temperature sensor)") : `average ${e.thermal.load.avgLevel}% of full, lowest ${e.thermal.load.minLevel}%${e.thermal.load.eased ? " (the CPU was eased off to stay under " + e.thermal.load.softCeiling + " C)" : " (never needed easing)"}`}${e.thermal.load.simulated ? "  SIMULATED TEMPERATURE, NOT A REAL HEAT TEST" : ""}`]),
     `  kernel log: ${e.kernel.errorLines} hardware/storage error lines, ${e.kernel.machineChecks} machine checks`, "", "DISKS",
     ...r.disks.flatMap((d) => [
       `  ${d.disk.name}  ${d.verdict.toUpperCase()}  ${d.disk.kind.toUpperCase()}  ${toGiB(d.disk.sizeBytes).toFixed(1)} GiB  ${d.disk.model} ${d.disk.serial}  role ${d.disk.role.tag}`,

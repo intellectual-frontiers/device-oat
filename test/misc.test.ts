@@ -17,7 +17,7 @@ describe("decode", () => {
 describe("cli", () => {
   test("parses commands", () => {
     expect(parseArgs(["interrogate", "--no-email"])).toEqual({ tag: "interrogate", email: false });
-    expect(parseArgs(["test", "--depth", "quick"])).toEqual({ tag: "test", depth: "quick" });
+    expect(parseArgs(["test", "--depth", "quick"])).toEqual({ tag: "test", depth: "quick", full: false });
     expect(parseArgs(["wipe-test", "/dev/sdb", "--confirm", "S9"])).toEqual({ tag: "wipe-test", disk: "/dev/sdb", confirmSerial: "S9" });
     expect(parseArgs(["nope"]).tag).toBe("unknown");
   });

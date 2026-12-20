@@ -8,7 +8,7 @@ import { loadState } from "../../run/state.ts";
 import { querySql } from "../../ledger/ledger.ts";
 import { cpuSensors, hottest, throttleCount } from "../../thermal/sensors.ts";
 import { pending } from "../../mail/outbox.ts";
-import type { DiskRow, FindingRow, MailStats, NicRow, OtelStats, Phase, Snapshot } from "./types.ts";
+import type { HeatInfo, DiskRow, FindingRow, MailStats, NicRow, OtelStats, Phase, Snapshot } from "./types.ts";
 
 const STEPS = ["inventory", "smart-before", "wipe", "memory", "cpu", "disks", "smart-after", "verdict", "report"] as const;
 const sh = (argv: readonly string[]): string => { try { return Bun.spawnSync([...argv], { stdout: "pipe", stderr: "ignore", timeout: 4000 }).stdout.toString().trim(); } catch { return ""; } };
@@ -87,6 +87,7 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
     heartbeatAgeS: st !== null && st.tag === "running" ? Math.max(0, (now - Date.parse(st.heartbeat)) / 1000) : null,
     cpu: { tempC: tempNow, load1, threads, tempHist: [...hist.temp], loadHist: [...hist.load], throttle: throttleCount() },
     mem: { totalMiB: Math.round(totalmem() / 1048576), freeMiB: mi("MemAvailable"), freeHist: [...hist.free] },
+    heat: (() => { try { const j = JSON.parse(read(join(paths.var, "thermal.json"))) as HeatInfo; return j.running && phase === "testing" ? j : null; } catch { return null; } })(),
     disks: slow.disks, nics, otel, mail: mailStats(paths, start),
     remote: { ssh: sh(["systemctl", "is-active", "ssh"]) === "active", collector: listening(4318), metrics: listening(9464), watchAccount: /^s-device-oat:/m.test(read("/etc/passwd")), loginSeen: slow.loginSeen, mailPending: (() => { try { return pending(paths.var).length; } catch { return 0; } })() },
     findings, log: [...log.slice(-10), ...flog].slice(-40),

@@ -13,7 +13,9 @@ import { freezeAll, killAll, resumeAll, startJob, type Job } from "../run/proc.t
 import { profileFor, type Depth, type Profile } from "../run/profile.ts";
 import { openLedger } from "../ledger/ledger.ts";
 import { snapshot, snapshotWithErrors, toRows, vanished, type Part } from "../osq/components.ts";
-import { saveState, type Step } from "../run/state.ts";
+import { saveState, writeAtomic, type Step } from "../run/state.ts";
+import { averageLevel, capAfterCrash, startGov, stepGov, type Gov, type Level } from "../thermal/governor.ts";
+import { boostOff, boostRestore } from "../thermal/boost.ts";
 import { defaultTiming, initial, limitsFromTjmax, step as thermalStep, type State as ThermalState } from "../thermal/policy.ts";
 import { cpuSensors, cpuTjmax, driveSensors, hottest, throttleCount } from "../thermal/sensors.ts";
 import { endTick, mmss, sayAsk, sayBad, sayOk, step as banner, tick } from "../ui/screen.ts";
@@ -22,50 +24,99 @@ import { kernelHealth } from "./interrogate.ts";
 import { assessRemote, gatherRemote } from "../collect/remote.ts";
 import { querySql } from "../ledger/ledger.ts";
 
-export interface TestOptions { readonly depth: Depth; readonly telemetryEndpoint: string; readonly tjmax: number | null; readonly email: boolean; readonly note?: (subject: string, body: string) => Promise<void>; readonly tickMs?: number; readonly profile?: Profile }
+export interface TestOptions { readonly depth: Depth; readonly telemetryEndpoint: string; readonly tjmax: number | null; readonly email: boolean; readonly note?: (subject: string, body: string) => Promise<void>; readonly tickMs?: number; readonly profile?: Profile; readonly fullLoad?: boolean; readonly maxLevel?: Level }
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const now = (): string => new Date().toISOString();
 
-/** Heat watchdog: samples the CPU every 2 s, applies the pure policy, freezes/resumes/kills the load. */
+/** Heat management: a load governor eases the load off in steps (100/75/50/25 % of the time under load) before anything is paused, and raises it again when
+ *  the machine cools. Pause and stop (policy.ts) stay as last resorts. Everything it does is written to thermal.json for `device-oat top` and the emails. */
+export interface HeatOptions { readonly stateDir: string; readonly fullLoad: boolean; readonly maxLevel: Level; readonly onEase: (subject: string, body: string) => void }
 class Watchdog {
   private ts: ThermalState = initial;
+  private gov: Gov;
   private peak = 0; private peakSensor = "none"; private driveMax = 0; private stopped = false;
+  private readonly levelSecs: Record<Level, number> = { 25: 0, 50: 0, 75: 0, 100: 0 };
+  private minLevel: Level = 100; private simulated = false; private noSensor = false; private boostIsOff = false; private easedMailed = false;
+  private tempNow = 0;
+  readonly cap: Level;
   aborted = false;
   readonly limits; readonly tj;
-  constructor(cpuModel: string, tjmaxSetting: number | null, private readonly t: Telemetry, private readonly onAbort: () => void, private readonly note: (m: string) => void) {
+  constructor(cpuModel: string, tjmaxSetting: number | null, private readonly t: Telemetry, private readonly onAbort: () => void, private readonly note: (m: string) => void, private readonly h: HeatOptions) {
     this.tj = cpuTjmax(tjmaxSetting, cpuSensors(), cpuModel);
     this.limits = limitsFromTjmax(this.tj.tjmax);
+    // a machine that lost power during the last burn starts lower: one step under the level that was active
+    const prev = (() => { try { return JSON.parse(readFileSync(join(h.stateDir, "thermal.json"), "utf8")) as { level?: number; running?: boolean }; } catch { return null; } })();
+    const crashCap: Level = prev !== null && prev.running === true && typeof prev.level === "number" ? capAfterCrash(prev.level) : 100;
+    this.cap = (Math.min(crashCap, h.maxLevel) as Level);
+    this.gov = startGov(this.cap, 25);
+    boostRestore(join(h.stateDir, "boost.orig"));   // undo anything an earlier crashed run left behind
+  }
+  get level(): Level { return this.gov.level; }
+  get softCeiling(): number { return Number(this.limits.tjmax) - 15; }
+  private publish(state: string): void {
+    try { writeAtomic(join(this.h.stateDir, "thermal.json"), JSON.stringify({ running: !this.stopped, state, level: this.gov.level, cap: this.cap, tempC: this.tempNow > 0 ? this.tempNow : null, soft: this.softCeiling, tjmax: Number(this.limits.tjmax), boostOff: this.boostIsOff, simulated: this.simulated, noSensor: this.noSensor, avgLevel: averageLevel(this.levelSecs), eased: this.gov.eased, at: now() })); } catch { /* never stops a run */ }
   }
   start(): Promise<void> {
     const cs = cpuSensors(), ds = driveSensors();
+    const advice = "Check: dust in the fan and vents, the fan spinning, the heatsink seated with fresh thermal paste, airflow around the machine.";
+    const duty = async (): Promise<void> => {   // 4-second cycle in 1-second slots: at 50 % the load runs 2 s and rests 2 s
+      let slot = 0; let running = true;
+      while (!this.stopped) {
+        const want = this.ts.phase === "running" && this.gov.level / 25 > slot % 4;
+        if (this.ts.phase === "running" && want !== running) { if (want) resumeAll(); else freezeAll(); running = want; }
+        if (this.ts.phase !== "running") running = this.ts.phase === "paused" ? false : running;
+        slot++; await sleep(1000);
+      }
+    };
     const loop = async (): Promise<void> => {
       let n = 0;
       while (!this.stopped) {
         const c = hottest(cs), d = hottest(ds);
-        const cpu = c?.value ?? celsius(0);
-        this.last = cpu;
-        if (cpu > this.peak) { this.peak = cpu; this.peakSensor = c?.sensor ?? "none"; }
+        const fake = (() => { try { const v = Number(readFileSync(join(this.h.stateDir, "simtemp"), "utf8").trim()); return Number.isFinite(v) && v > 0 ? v : null; } catch { return null; } })();
+        this.simulated = fake !== null;
+        const cpu = fake !== null ? celsius(fake) : (c?.value ?? celsius(0));
+        this.tempNow = cpu; this.last = cpu;
+        this.noSensor = cpu <= 0;
+        if (cpu > this.peak) { this.peak = cpu; this.peakSensor = fake !== null ? "SIMULATED" : (c?.sensor ?? "none"); }
         if ((d?.value ?? 0) > this.driveMax) this.driveMax = d?.value ?? 0;
         const o = thermalStep(this.ts, { cpu, drive: d?.value ?? null, driveLimit: celsius(70) }, this.limits, defaultTiming, 2);
         this.ts = o.state;
-        if (n++ % 5 === 0) { void this.t.gauge("cpu.temperature", cpu, { sensor: this.peakSensor }, "Cel"); if (d !== null) void this.t.gauge("disk.temperature.max", d.value, {}, "Cel"); }
+        if (this.ts.phase === "running") {
+          if (this.noSensor) { if (this.gov.level !== (this.h.fullLoad ? this.cap : Math.min(50, this.cap))) this.gov = { ...this.gov, level: this.h.fullLoad ? this.cap : (Math.min(50, this.cap) as Level) }; }   // no sensor: a fixed moderate load, full only on request
+          else {
+            const g = stepGov(this.gov, cpu, this.softCeiling, 2); this.gov = g.state;
+            if (g.action.tag === "set") {
+              const down = g.action.why !== "ramp-up";
+              void this.t.log(down ? "WARN" : "INFO", `load ${down ? "eased off" : "raised"} to ${g.action.level}% (${g.action.why}), CPU ${cpu} C`, { level: g.action.level });
+              if (down) { this.note(`EASING OFF: CPU ${cpu} C is above the comfort limit (${this.softCeiling} C). Load now ${g.action.level}% of full.`); if (!this.easedMailed) { this.easedMailed = true; this.h.onEase("EASING OFF", `The CPU reached ${cpu} C (comfort limit ${this.softCeiling} C, chip limit ${this.limits.tjmax} C), so the test is running at ${g.action.level}% of full load instead of stopping. It rises again when the machine cools.\n\n${advice}`); } }
+            }
+          }
+          if (this.gov.level < this.minLevel) this.minLevel = this.gov.level;
+          this.levelSecs[this.gov.level] += 2;
+          const wantOff = this.gov.level <= 50 && !this.noSensor;
+          if (wantOff && !this.boostIsOff) this.boostIsOff = boostOff(join(this.h.stateDir, "boost.orig"));
+          else if (!wantOff && this.boostIsOff) { boostRestore(join(this.h.stateDir, "boost.orig")); this.boostIsOff = false; }
+        }
+        if (n++ % 5 === 0) { void this.t.gauge("cpu.temperature", cpu, { sensor: this.peakSensor }, "Cel"); void this.t.gauge("load.level", this.gov.level, {}, "%"); if (d !== null) void this.t.gauge("disk.temperature.max", d.value, {}, "Cel"); }
+        this.publish(this.ts.phase === "paused" ? "paused" : this.ts.phase === "aborted" ? "stopped" : this.noSensor ? "no-sensor" : this.gov.level < this.cap ? "easing" : this.gov.level < 100 ? "ramping" : "full");
         switch (o.action.tag) {
-          case "pause": freezeAll(); this.note(`TOO HOT: ${o.action.by === "cpu" ? `the CPU is at ${cpu} C` : `a drive is at ${d?.value} C`}. Tests are paused until it cools.`); void this.t.log("WARN", "tests paused for heat", { cpu }); break;
-          case "resume": resumeAll(); this.note(`cooled to ${cpu} C: tests resumed`); break;
+          case "pause": freezeAll(); this.note(`TOO HOT: ${o.action.by === "cpu" ? `the CPU is at ${cpu} C even at ${this.gov.level}% load` : `a drive is at ${d?.value} C`}. Tests are paused until it cools.`); void this.t.log("WARN", "tests paused for heat", { cpu }); this.h.onEase("PAUSED FOR HEAT", `The CPU is still at ${cpu} C at ${this.gov.level}% load, so the test is paused until it cools.\n\n${advice}`); break;
+          case "resume": this.gov = { ...this.gov, level: 25, sinceChange: 0, hotSecs: 0 }; resumeAll(); this.note(`cooled to ${cpu} C: tests resumed at 25% load`); break;
           case "abort": this.aborted = true; killAll(); this.onAbort(); this.note(`STOPPED: ${o.action.why}. Tests ended to protect the machine.`); void this.t.log("ERROR", "stopped for heat", { cpu }); break;
           case "none": break;
         }
         await sleep(2000);
       }
     };
-    return loop();
+    return Promise.all([loop(), duty()]).then(() => undefined);
   }
-  stop(): void { this.stopped = true; }
+  stop(): void { this.stopped = true; resumeAll(); boostRestore(join(this.h.stateDir, "boost.orig")); this.boostIsOff = false; this.publish("finished"); }
   get paused(): boolean { return this.ts.phase === "paused"; }
   get current(): { readonly peak: number; readonly limit: number } { return { peak: this.peak, limit: this.limits.pause }; }
   last = 0;   // latest CPU reading (0 = no sensor)
   summary(): ThermalSummary {
-    return { tjmax: this.limits.tjmax, tjmaxSource: this.tj.source, pauseLimit: this.limits.pause, abortLimit: this.limits.abort, peak: celsius(this.peak), peakSensor: this.peakSensor, pauses: this.ts.pauses, aborted: this.aborted, driveMax: this.driveMax > 0 ? celsius(this.driveMax) : null, driveLimit: celsius(70), throttleEvents: this.aborted ? null : throttleCount() };
+    return { tjmax: this.limits.tjmax, tjmaxSource: this.tj.source, pauseLimit: this.limits.pause, abortLimit: this.limits.abort, peak: celsius(this.peak), peakSensor: this.peakSensor, pauses: this.ts.pauses, aborted: this.aborted, driveMax: this.driveMax > 0 ? celsius(this.driveMax) : null, driveLimit: celsius(70), throttleEvents: this.aborted ? null : throttleCount(),
+      load: { avgLevel: averageLevel(this.levelSecs), minLevel: this.minLevel, eased: this.gov.eased, cap: this.cap, noSensor: this.noSensor, simulated: this.simulated, fullRequested: this.h.fullLoad, softCeiling: this.softCeiling } };
   }
 }
 
@@ -99,7 +150,7 @@ const remoteFindings = async (paths: Paths): Promise<readonly Finding[]> => {
   return assessRemote(await gatherRemote(sent));
 };
 
-export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly runId: RunId; readonly text: string; readonly verdict: string }> => {
+export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly runId: RunId; readonly text: string; readonly verdict: string; readonly heat: string | null }> => {
   const prof: Profile = o.profile ?? profileFor(o.depth);
   // one test run at a time: an SSH `device-oat test` must not overlap the first-boot run
   const lock = join(paths.var, "test.lock"); mkdirSync(paths.var, { recursive: true });
@@ -147,7 +198,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     { const sn = await snapshotWithErrors(); partsBefore = sn.parts; for (const e of sn.errors) { sayAsk(`osquery: ${e}`); await t.log("WARN", `osquery query failed: ${e}`); } }
      ledger?.addComponents(toRows(runId, "before", partsBefore));
     banner(3, 6, "Testing memory, processor and disks", `This is the long part. The burn-in alone takes about ${Math.round(prof.burnSecs / 60)} min; it pauses by itself if the machine gets too hot.`);
-    const wd = new Watchdog(inventory.cpu.model, o.tjmax, t, () => undefined, (m) => { endTick(); sayBad(m); void mail("HEAT", m); });
+    const wd = new Watchdog(inventory.cpu.model, o.tjmax, t, () => undefined, (m) => { endTick(); sayBad(m); void mail("HEAT", m); }, { stateDir: paths.var, fullLoad: o.fullLoad === true, maxLevel: o.maxLevel ?? 100, onEase: (subj, body) => { void mail(subj, body); } });
     wdBox.w = wd;
     const wdDone = wd.start();
     const started = Date.now();
@@ -256,7 +307,9 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       case "retest-cooling": sayBad("DONE. RESULT: STOPPED FOR HEAT. Fix cooling (fans, dust, paste) and test again."); break;
       default: sayAsk(`DONE. RESULT: ${report.verdict.tag.replaceAll("-", " ").toUpperCase()}. Read the notes above.`);
     }
-    return { runId, text, verdict: report.verdict.tag };
+    const L = evidence.thermal?.load;
+    const heat = L === undefined || evidence.thermal === null ? null : L.simulated ? "SIMULATED temperature" : L.noSensor && !L.fullRequested ? "fixed moderate load, no sensor" : L.eased && L.avgLevel < 75 ? `passed at ${L.avgLevel}% load, cooling weak` : null;
+    return { runId, text, verdict: report.verdict.tag, heat };
   }).finally(() => { clearInterval(hb); clearInterval(flightTimer); try { ledger?.close(); } catch { /* ignore */ } try { rmSync(lock, { force: true }); } catch { /* ignore */ } });
 };
 

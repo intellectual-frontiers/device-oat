@@ -6,7 +6,7 @@ const base: Snapshot = { at: Date.UTC(2026, 11, 20, 16, 0, 0), host: "oat-x", ad
   cpu: { tempC: 70, load1: 2, threads: 4, tempHist: [50, 60, 70], loadHist: [], throttle: 0 }, mem: { totalMiB: 8192, freeMiB: 4000, freeHist: [4100, 4000] },
   disks: [{ name: "sda", size: "100G", model: "TestDisk", role: "system", tempC: null }], nics: [{ name: "eth0", up: true, speed: "1G", addr: "10.0.0.5" }],
   remote: { ssh: true, collector: true, metrics: true, watchAccount: true, loginSeen: true, mailPending: 0 },
-  otel: { up: true, series: 10, names: 4, scrapeMs: 5, stored: { logs: 1, metrics: 2, traces: 3 }, lastWriteAgeS: 2, loadFromProm: 2, cpuTempFromProm: 70 }, mail: { sent: 2, queued: 2, rejected: 0, waiting: 0 }, findings: [], log: ["hello"] };
+  heat: null, otel: { up: true, series: 10, names: 4, scrapeMs: 5, stored: { logs: 1, metrics: 2, traces: 3 }, lastWriteAgeS: 2, loadFromProm: 2, cpuTempFromProm: 70 }, mail: { sent: 2, queued: 2, rejected: 0, waiting: 0 }, findings: [], log: ["hello"] };
 const strip = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 describe("top screen", () => {
@@ -42,4 +42,18 @@ describe("top screen", () => {
   });
   test("sparkline handles empty and flat data", () => { expect(spark([], 5, "ascii").length).toBe(5); expect(spark([3, 3, 3], 3, "full").length).toBe(3); });
   test("other views fill the screen too", () => { for (const view of ["log", "problems", "disks", "help"] as const) expect(renderFrame(base, { cols: 80, rows: 25, glyphs: "vt", color: false, view }).length).toBe(25); });
+});
+
+describe("heat on the screen", () => {
+  const heat = { state: "easing", level: 50, cap: 100, tempC: 84, soft: 80, tjmax: 95, boostOff: true, simulated: false, noSensor: false, avgLevel: 70, running: true };
+  test("easing off is said in words and shown in yellow", () => {
+    const h = headline({ ...base, heat }); expect(h.kind).toBe("warn"); expect(h.text).toContain("EASING OFF: CPU 84C");
+    const f = renderFrame({ ...base, heat }, { cols: 80, rows: 25, glyphs: "ascii", color: false, view: "main" }).join("\n");
+    expect(f).toContain("LOAD 50%"); expect(f).toContain("turbo off");
+  });
+  test("paused, no sensor and simulated are all named", () => {
+    expect(headline({ ...base, heat: { ...heat, state: "paused" } }).text).toContain("PAUSED FOR HEAT");
+    expect(headline({ ...base, heat: { ...heat, state: "no-sensor", noSensor: true } }).text).toContain("no temperature sensor");
+    expect(headline({ ...base, heat: { ...heat, state: "full", simulated: true } }).text).toContain("SIMULATED");
+  });
 });

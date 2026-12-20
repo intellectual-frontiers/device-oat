@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /** device-oat: device/hardware operational acceptance test controller. */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
 import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
@@ -22,7 +22,8 @@ import { partitionArgs, planInstall, type Existing } from "./install/plan.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
-  | { readonly tag: "test"; readonly depth: "quick" | "moderate" | "standard" | "thorough" }
+  | { readonly tag: "test"; readonly depth: "quick" | "moderate" | "standard" | "thorough"; readonly full: boolean }
+  | { readonly tag: "simtemp"; readonly value: string }
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
   | { readonly tag: "status"; readonly json: boolean }
   | { readonly tag: "bundle" }
@@ -48,7 +49,8 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case undefined: case "help": case "--help": case "-h": return { tag: "help" };
     case "version": case "--version": return { tag: "version" };
     case "interrogate": return { tag: "interrogate", email: !rest.includes("--no-email") };
-    case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "moderate" || d === "thorough" ? d : "standard" }; }
+    case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "moderate" || d === "thorough" ? d : "standard", full: flag("--load") === "full" }; }
+    case "simtemp": return { tag: "simtemp", value: rest[0] ?? "off" };
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status", json: rest.includes("--json") };
     case "bundle": return { tag: "bundle" };
@@ -70,8 +72,9 @@ export const parseArgs = (argv: readonly string[]): Command => {
 const HELP = `device-oat: device/hardware operational acceptance test controller
 
   device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
-  device-oat test [--depth quick|moderate|standard|thorough]   memory, CPU and disk read tests with heat protection
+  device-oat test [--depth quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
+  device-oat simtemp <C|off>            TEST ONLY: simulate a CPU temperature to exercise the heat governor
   device-oat weekly                     the moderate read-only check that cron runs every week and emails
   device-oat top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
   device-oat status [--json]            the latest run, in brief (JSON for scripts and AI assistants)
@@ -132,8 +135,14 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       if (!existsSync(join(paths.var, "acceptance.done"))) { console.log("weekly: the first acceptance run is not finished; nothing to do"); return 0; }
       const id = latestRun(paths.runs); const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
       if (st !== null && st.tag === "running" && Date.now() - Date.parse(st.heartbeat) < 120_000) { console.log("weekly: a run is active; skipping"); return 0; }
-      const r = await runTests(paths, { depth: "moderate", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true });
+      const r = await runTests(paths, { depth: "moderate", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, maxLevel: 75 });
       return r.verdict === "retire" ? 1 : 0;
+    }
+    case "simtemp": {   // TEST ONLY: pretend the CPU is this hot (any run that used it says SIMULATED in its report and mail)
+      const f = join(paths.var, "simtemp");
+      if (cmd.value === "off") { try { rmSync(f, { force: true }); } catch { /* none */ } console.log("simulated temperature off"); return 0; }
+      if (!Number.isFinite(Number(cmd.value))) { console.error("usage: device-oat simtemp <celsius|off>"); return 2; }
+      writeFileSync(f, cmd.value); console.log(`simulated CPU temperature ${cmd.value} C (TEST ONLY; reports will say SIMULATED)`); return 0;
     }
     case "top": return runTop({ once: cmd.once, kiosk: cmd.kiosk, ascii: cmd.ascii, view: "main" });
     case "bundle": {   // everything an investigator needs, streamed as a tar.gz on stdout; no secrets (mail.conf lives in /etc and is never included)
@@ -162,7 +171,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       ];
       console.log(lines.join("\n")); return 0;
     }
-    case "test": { const r = await runTests(paths, { depth: cmd.depth, telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true }); return r.verdict === "retire" ? 1 : 0; }
+    case "test": { const r = await runTests(paths, { depth: cmd.depth, telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, fullLoad: cmd.full }); return r.verdict === "retire" ? 1 : 0; }
     case "wipe-test": return wipeTest(paths, cmd.disk, cmd.confirmSerial, "standard");
     case "firstboot": return firstboot(paths, "http://127.0.0.1:4318");
     case "notify": {

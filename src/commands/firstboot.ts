@@ -16,6 +16,7 @@ import { openLedger } from "../ledger/ledger.ts";
 import { replaySpool } from "../otel/emit.ts";
 import { endTick, sayAsk, sayBad, sayOk, tick } from "../ui/screen.ts";
 import { runTests } from "./test.ts";
+import { boostRestore } from "../thermal/boost.ts";
 
 const MAX_ATTEMPTS = 3;
 
@@ -121,6 +122,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   const mailLog = (m: string): void => { if (m.startsWith("email sent")) { try { ledger?.addEmail(m.slice(12), "sent"); } catch { /* ignore */ } endTick(); sayOk(m); } else if (m.startsWith("email REJECTED")) { try { ledger?.addEmail(m, "rejected"); } catch { /* ignore */ } tick(m.split("\n")[0] ?? m); } else tick(m.split("\n")[0] ?? m); };   // retries update one line instead of flooding the screen
   const note = (label: string, body: string, patienceMs = 0, ephemeral = false): Promise<Delivery> => { try { ledger?.addEmail(subj(label), "queued"); } catch { /* ignore */ } return deliver(paths.var, mail, subj(label), body, mailLog, patienceMs, 30_000, { ephemeral, expand: fillIp }); };
   const removeKey = (): void => { if (!cfg.removeMailKeyAtEnd) return; try { rmSync(paths.mailConf, { force: true }); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } };
+  boostRestore(join(paths.var, "boost.orig"));   // turbo is always put back, even after a power cut during the burn
   const finishedMarker = join(paths.var, "acceptance.done");
   await replaySpool(telemetryEndpoint, join(paths.otel, "spool.jsonl"));
 
@@ -218,5 +220,5 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
     sayBad(msg); return finish("CONTROLLER ERROR (inconclusive)", msg, "error");
   }
   clearInterval(flusher); clearInterval(heart);
-  return finish(res.verdict.replaceAll("-", " ").toUpperCase(), res.text, res.verdict);
+  return finish(res.verdict.replaceAll("-", " ").toUpperCase() + (res.heat === null ? "" : ` (${res.heat})`), res.text, res.verdict);
 };

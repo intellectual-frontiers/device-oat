@@ -69,6 +69,7 @@ export interface ThermalSummary {
   readonly driveMax: Celsius | null;
   readonly driveLimit: Celsius;
   readonly throttleEvents: number | null;
+  readonly load?: { readonly avgLevel: number; readonly minLevel: number; readonly eased: boolean; readonly cap: number; readonly noSensor: boolean; readonly simulated: boolean; readonly fullRequested: boolean; readonly softCeiling: number };
 }
 
 export interface NicInfo { readonly name: string; readonly mac: string; readonly kind: "ethernet" | "wifi"; readonly link: boolean; readonly speedMbps: number | null; readonly driver: string }
@@ -118,7 +119,7 @@ export type FindingCode =
   | "smart-failed" | "selftest-failed" | "pending-sectors" | "uncorrectable-sectors" | "reallocated" | "nvme-critical" | "nvme-media-errors"
   | "wear-high" | "wear-moderate" | "surface-errors" | "disk-hot" | "disk-old" | "disk-crc" | "smart-missing" | "nvme-spare-low"
   | "memory-failed" | "cpu-failed" | "stopped-for-heat" | "hot-under-load" | "throttling" | "machine-check" | "kernel-errors"
-  | "no-network-link" | "no-wired-port" | "low-ram" | "no-sensors" | "install-failed" | "memory-not-tested" | "cpu-not-tested" | "disk-not-tested" | "no-disks" | "component-vanished" | "not-remotely-manageable" | "remote-degraded";
+  | "no-network-link" | "no-wired-port" | "low-ram" | "no-sensors" | "install-failed" | "memory-not-tested" | "cpu-not-tested" | "disk-not-tested" | "no-disks" | "component-vanished" | "load-reduced" | "simulated-temperature" | "not-remotely-manageable" | "remote-degraded";
 
 export type Subject = { readonly tag: "machine" } | { readonly tag: "disk"; readonly name: string };
 export interface Finding { readonly severity: "fail" | "warn"; readonly code: FindingCode; readonly message: string; readonly subject: Subject }
