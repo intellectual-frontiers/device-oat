@@ -11,14 +11,27 @@ export type MailConfig =
 
 export type MailError = { readonly tag: "not-configured"; readonly why: string } | { readonly tag: "send-failed"; readonly why: string; readonly permanent: boolean };
 
+/** Sender identity (owner, 2026-12-20): "Device OAT Service <s-device-oat@erga.fyi>" with subject prefix "[Device OAT] ".
+ *  Sticks written earlier carry the old values (device-oat@erga.fyi, "[device-oat]"); they are mapped, so no stick has to be rewritten for this. */
+export const LEGACY_FROM = "device-oat@erga.fyi", NEW_FROM = "s-device-oat@erga.fyi", SENDER_NAME = "Device OAT Service", DEFAULT_PREFIX = "[Device OAT]";
+export const bareAddress = (from: string): string => from.replace(/^.*<|>.*$/g, "").trim();
+export const senderIdentity = (from: string, prefix: string): { readonly from: string; readonly prefix: string } => {
+  const addr = bareAddress(from); const name = /^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1]?.trim() ?? "";
+  const address = addr.toLowerCase() === LEGACY_FROM ? NEW_FROM : addr;
+  const display = name === "" || name.toLowerCase() === "device-oat" ? SENDER_NAME : name;
+  const p = prefix.trim() === "" || prefix.trim().toLowerCase() === "[device-oat]" ? DEFAULT_PREFIX : prefix.trim();
+  return { from: `${display} <${address}>`, prefix: p };
+};
+
 export const parseMailConf = (text: string): Result<MailConfig, MailError> => {
   const kv: Record<string, string> = {};
   for (const line of text.replace(/^\uFEFF/, "").replace(/\r/g, "").split("\n")) {
     const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
     if (m && m[1] !== undefined && m[2] !== undefined) kv[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
   }
-  const to = kv["MAIL_TO"] ?? "", from = kv["MAIL_FROM"] ?? "", prefix = kv["MAIL_SUBJECT_PREFIX"] ?? "[device-oat]";
+  const to = kv["MAIL_TO"] ?? "", from = kv["MAIL_FROM"] ?? "", rawPrefix = kv["MAIL_SUBJECT_PREFIX"] ?? DEFAULT_PREFIX;
   if (to === "" || from === "") return err({ tag: "not-configured", why: "mail.conf needs MAIL_TO and MAIL_FROM" });
+  const id = senderIdentity(from, rawPrefix); const prefix = id.prefix;
   const placeholder = (v: string): boolean => /CHANGE-ME|\.invalid$|@example\.|your-/i.test(v);
   if ([to, from, kv["CF_API_TOKEN"] ?? "", kv["CF_ACCOUNT_ID"] ?? "", kv["SMTP_URL"] ?? ""].some(placeholder)) return err({ tag: "not-configured", why: "mail.conf still holds example values" });
   if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to.replace(/^.*<|>$/g, ""))) return err({ tag: "not-configured", why: "MAIL_TO is not an email address" });
@@ -26,11 +39,11 @@ export const parseMailConf = (text: string): Result<MailConfig, MailError> => {
   if (token !== "") {
     const accountId = kv["CF_ACCOUNT_ID"] ?? "";
     if (accountId === "") return err({ tag: "not-configured", why: "CF_API_TOKEN set but CF_ACCOUNT_ID missing" });
-    return ok({ tag: "cloudflare", accountId, token, apiBase: (kv["CF_API_BASE"] ?? "") !== "" && /^https:\/\//.test(kv["CF_API_BASE"] ?? "") || /^http:\/\/(127\.0\.0\.1|localhost)/.test(kv["CF_API_BASE"] ?? "") ? (kv["CF_API_BASE"] ?? "") : "https://api.cloudflare.com", from, to, prefix });
+    return ok({ tag: "cloudflare", accountId, token, apiBase: (kv["CF_API_BASE"] ?? "") !== "" && /^https:\/\//.test(kv["CF_API_BASE"] ?? "") || /^http:\/\/(127\.0\.0\.1|localhost)/.test(kv["CF_API_BASE"] ?? "") ? (kv["CF_API_BASE"] ?? "") : "https://api.cloudflare.com", from: id.from, to, prefix });
   }
   const url = kv["SMTP_URL"] ?? "";
   if (url === "") return err({ tag: "not-configured", why: "mail.conf has neither CF_API_TOKEN nor SMTP_URL" });
-  return ok({ tag: "smtp", url, user: kv["SMTP_USER"] ?? "", pass: kv["SMTP_PASS"] ?? "", from, to, prefix });
+  return ok({ tag: "smtp", url, user: kv["SMTP_USER"] ?? "", pass: kv["SMTP_PASS"] ?? "", from: id.from, to, prefix });
 };
 
 export interface Attachment { readonly filename: string; readonly contentType: string; readonly contentBase64: string }
@@ -71,7 +84,7 @@ export const send = async (cfg: MailConfig, subject: string, text: string, attac
       writeFileSync(tmp, msg, { mode: 0o600 });
       // credentials go to curl on stdin (-K -), never on its command line where `ps` would show them
       const conf = cfg.user !== "" ? `user = "${`${cfg.user}:${cfg.pass}`.replace(/["\\]/g, "\\$&")}"\n` : "";
-      const args = ["--silent", "--show-error", "--max-time", "60", ...smtpTlsArgs(cfg.url, cfg.user), "--url", cfg.url, "--mail-from", cfg.from, "--mail-rcpt", cfg.to, "--upload-file", tmp, ...(conf !== "" ? ["-K", "-"] : [])];
+      const args = ["--silent", "--show-error", "--max-time", "60", ...smtpTlsArgs(cfg.url, cfg.user), "--url", cfg.url, "--mail-from", bareAddress(cfg.from), "--mail-rcpt", cfg.to, "--upload-file", tmp, ...(conf !== "" ? ["-K", "-"] : [])];
       const r = await run("curl", args, { timeoutMs: 70_000, stdin: conf });
       rmSync(dir, { recursive: true, force: true });
       if (r.tag === "err") return err({ tag: "send-failed", why: describeExecError(r.error), permanent: false });

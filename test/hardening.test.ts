@@ -242,3 +242,14 @@ test("mail: DETAILS heading is a table row with the same 24px left padding as th
   const lefts = [...r.html.matchAll(/<td[^>]*padding:\d+px (\d+)px \d+px (\d+)px;[^>]*>(DETAILS|HOW TO REACH IT)/g)];
   expect(lefts.length).toBe(2); expect(lefts.every((x) => x[2] === "24")).toBe(true);
 });
+
+import { senderIdentity, bareAddress, buildMessage as bm2 } from "../src/mail/mail.ts";
+test("mail identity: new sender name and prefix, old sticks are mapped, envelope address is bare", () => {
+  expect(senderIdentity("device-oat@erga.fyi", "[device-oat]")).toEqual({ from: "Device OAT Service <s-device-oat@erga.fyi>", prefix: "[Device OAT]" });
+  expect(senderIdentity("Device OAT Service <s-device-oat@erga.fyi>", "[Device OAT]")).toEqual({ from: "Device OAT Service <s-device-oat@erga.fyi>", prefix: "[Device OAT]" });
+  expect(senderIdentity("ops@corp.org", "[mine]")).toEqual({ from: "Device OAT Service <ops@corp.org>", prefix: "[mine]" });
+  expect(bareAddress("Device OAT Service <s-device-oat@erga.fyi>")).toBe("s-device-oat@erga.fyi");
+  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=device-oat@erga.fyi\nSMTP_URL=smtp://relay.corp.org:25\nMAIL_SUBJECT_PREFIX=[device-oat]");
+  expect(c.tag === "ok" && c.value.tag === "smtp" && c.value.from === "Device OAT Service <s-device-oat@erga.fyi>" && c.value.prefix === "[Device OAT]").toBe(true);
+  expect(bm2({ from: "Device OAT Service <s-device-oat@erga.fyi>", to: "a@b.org" }, "S", "t", [], "id", "d")).toContain("From: Device OAT Service <s-device-oat@erga.fyi>");
+});
