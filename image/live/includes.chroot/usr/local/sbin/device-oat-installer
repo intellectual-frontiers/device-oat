@@ -80,10 +80,15 @@ WHAT HAPPENS NEXT: when the install is finished the computer either restarts or 
 IF NO FINISHED EMAIL ARRIVES WITHIN 30 MINUTES: look at the screen. It says what went wrong, and a failure email is also sent." &
 NOTIFY_PID=$!
 
-fail() { bad "INSTALL FAILED: $*"; notify "$HOST: INSTALL FAILED" "$*
+diag() { echo "--- free"; free -m; echo "--- lsblk"; lsblk -o NAME,SIZE,TYPE,MOUNTPOINT,MODEL; echo "--- thermal"; cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | head; echo "--- dmesg (last 40)"; dmesg | tail -40; }
+fail() { bad "INSTALL FAILED: $*"; diag >>"$LOG" 2>&1; { diag; tail -40 "$LOG"; } >>"$SLOG" 2>/dev/null; sync; notify "$HOST: INSTALL FAILED" "$*
 
 Last lines of the installer log:
 $(tail -25 "$LOG")" ; umount -R "$T" 2>/dev/null; echo; warn "Press any key to keep this screen (otherwise the computer switches off in 10 minutes so it can be photographed first)."; read -rsn1 -t 600 _ && { tail -40 "$LOG"; read -rsn1 -t 3600 _; }; poweroff_after "powering off." 5; }
+sq0=$STICK/live/filesystem.squashfs; [ -r "$sq0" ] || sq0=$(ls /run/live/medium/live/*.squashfs 2>/dev/null | head -1)
+log "checking that the whole system image on the stick can be read (nothing is erased yet)"
+{ [ -r "$sq0" ] && unsquashfs -s "$sq0" >/dev/null 2>&1 && cat "$sq0" >/dev/null 2>>"$LOG"; } || { bad "The USB stick cannot be read completely (bad stick or loose port). NOTHING WAS ERASED."; notify "$HOST: INSTALL NOT STARTED, STICK UNREADABLE" "WHAT HAPPENED: the USB stick could not be read to the end, so nothing was erased.
+WHAT TO DO: try another USB port (a back port is best) or another stick, then start again."; poweroff_after "nothing erased; powering off in 120 s." 120; }
 log "partitioning $disk"
 for p in $(lsblk -lnpo NAME "$disk" | tail -n +2 | tac); do umount -f "$p" 2>/dev/null; done
 command -v mdadm >/dev/null && mdadm --stop --scan >/dev/null 2>&1; command -v vgchange >/dev/null && vgchange -an >/dev/null 2>&1
