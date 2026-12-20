@@ -62,10 +62,10 @@ case $existing in
     typed_erase 90 || poweroff_after "powering off in 30 s so you can remove the stick." 30 ;;
   foreign)
     warn "$disk already holds data (partitions or a filesystem, listed above). It will be ERASED."
-    if [ "$others" -gt 0 ]; then warn "There are $others other internal disk(s); the target is the FIRST one, which may not be the one you expect."; typed_erase 120 || abort_interrogate
+    if [ "$others" -gt 0 ]; then warn "There are $others other internal disk(s). The target is the first one large enough (shown above); check it is the right disk."; typed_erase 120 || abort_interrogate
     else countdown 60 "ERASING $disk" || abort_interrogate; fi ;;
   *)
-    if [ "$others" -gt 0 ]; then warn "There are $others other internal disk(s); the target is the FIRST one."; typed_erase 120 || abort_interrogate
+    if [ "$others" -gt 0 ]; then warn "There are $others other internal disk(s). The target is the first one large enough (shown above)."; typed_erase 120 || abort_interrogate
     else ok "The disk is empty."; countdown 15 "Installing onto $disk" || abort_interrogate; fi ;;
 esac
 # the plan was made a minute ago: make sure nothing changed (hot-plug, renumbering) before the first write
