@@ -253,3 +253,13 @@ test("mail identity: new sender name and prefix, old sticks are mapped, envelope
   expect(c.tag === "ok" && c.value.tag === "smtp" && c.value.from === "Device OAT Service <s-device-oat@erga.fyi>" && c.value.prefix === "[Device OAT]").toBe(true);
   expect(bm2({ from: "Device OAT Service <s-device-oat@erga.fyi>", to: "a@b.org" }, "S", "t", [], "id", "d")).toContain("From: Device OAT Service <s-device-oat@erga.fyi>");
 });
+
+import { plan as otelPlan, FILES as OTEL_FILES } from "../src/commands/otel.ts";
+import { pathsFor as pf2 } from "../src/core/paths.ts";
+test("otel browser: follows the three collector files, listens on spare ports, tells how in the mails", () => {
+  const p = otelPlan(pf2("/"), "/tmp/v.jsonl");
+  expect(p.follow.filter((a) => a.endsWith(".jsonl")).length).toBe(OTEL_FILES.length);
+  expect(p.tui).toContain("14318"); expect(p.tui).not.toContain("4318"); expect(p.tui).toContain("--from-json-file");
+  const r = renderMail2("PROGRESS", "x", { host: "h", at: "n", model: "m", serial: "s", mac: "x", fingerprint: "" } as never, ["10.0.0.1"]) as { html: string; text: string };
+  expect(r.html).toContain("device-oat otel"); expect(r.text).toContain("device-oat otel");
+});

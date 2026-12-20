@@ -19,6 +19,11 @@ OQV=${OSQUERY_VERSION:-5.19.0}; OQSHA=${OSQUERY_SHA256:-b97b1fdc717c7aa6afad0e5a
 OQ=$OUT/osquery_${OQV}-1.linux_amd64.deb
 [ -f "$OQ" ] || curl -fsSL -o "$OQ" "https://github.com/osquery/osquery/releases/download/$OQV/osquery_${OQV}-1.linux_amd64.deb"
 echo "$OQSHA  $OQ" | sha256sum -c - || { echo "osquery package hash mismatch: refusing to build" >&2; exit 1; }
+# 4. otel-tui (terminal viewer for OpenTelemetry data, Apache-2.0), pinned by version and sha256
+OTV=${OTELTUI_VERSION:-0.7.6}; OTSHA=${OTELTUI_SHA256:-1fffba2004cc079e53ed30cf7f45103db0b498f46776233877b02ce85d2f5f0d}
+OTT=$OUT/otel-tui_${OTV}_Linux_x86_64.tar.gz
+[ -f "$OTT" ] || curl -fsSL -o "$OTT" "https://github.com/ymtdzzz/otel-tui/releases/download/v$OTV/otel-tui_Linux_x86_64.tar.gz"
+echo "$OTSHA  $OTT" | sha256sum -c - || { echo "otel-tui hash mismatch: refusing to build" >&2; exit 1; }
 cd "$B"
 lb config --distribution trixie --architectures amd64 --linux-flavours amd64 \
   --archive-areas "main contrib non-free non-free-firmware" --parent-archive-areas "main contrib non-free non-free-firmware" \
@@ -32,6 +37,7 @@ C=config/includes.chroot
 install -d "$C/opt/device-oat/bin" "$C/opt/device-oat/otelcol" "$C/etc/device-oat"
 install -m 0755 "$ROOT/dist/device-oat" "$C/opt/device-oat/bin/device-oat"
 install -m 0755 "$OC" "$C/opt/device-oat/otelcol/otelcol-contrib"
+install -d "$C/opt/device-oat/otel-tui"; tar -xzf "$OTT" -C "$C/opt/device-oat/otel-tui" otel-tui LICENSE; chmod 0755 "$C/opt/device-oat/otel-tui/otel-tui"
 install -m 0644 "$ROOT/deploy/otelcol/config.yaml" "$C/etc/device-oat/otelcol.yaml"
 install -d "$C/etc/osquery" config/packages.chroot
 install -m 0644 "$ROOT/deploy/osquery/osquery.conf" "$C/etc/osquery/osquery.conf"
