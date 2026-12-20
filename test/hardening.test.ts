@@ -80,14 +80,26 @@ test("every SQL string sent to osquery runs on the real osqueryi (skipped where 
 
 import { readyText, WATCH_COMMANDS } from "../src/commands/firstboot.ts";
 describe("ready email", () => {
-  const base = { host: "oat-abc", serial: "SN1", mac: "aa:bb:cc:dd:ee:ff", ips: ["192.168.1.50"], user: "snshah" };
+  const base = { host: "oat-abc", serial: "SN1", mac: "aa:bb:cc:dd:ee:ff", ips: ["192.168.1.50"], user: "snshah", fingerprint: "SHA256:abc" };
   test("tells the owner what to do and carries the AI block", () => {
     const t = readyText({ ...base, watchKey: true });
-    expect(t).toContain("Pull the USB stick"); expect(t).toContain("Press the power button"); expect(t).toContain("ssh oatwatch@192.168.1.50");
+    expect(t).toContain("Pull the USB stick"); expect(t).toContain("Press the power button"); expect(t).toContain("ssh s-device-oat@192.168.1.50");
     expect(t).toContain("oat-abc"); expect(t).toContain("aa:bb:cc:dd:ee:ff"); for (const c of WATCH_COMMANDS) expect(t).toContain(c);
   });
   test("never contains a password or key, and says so when there is no watch key", () => {
     const t = readyText({ ...base, watchKey: false });
-    expect(t).toContain("no AI-watch key"); expect(t).not.toContain("ssh oatwatch@"); expect(t).not.toMatch(/token|BEGIN|ssh-ed25519/i);
+    expect(t).toContain("no AI-watch key"); expect(t).not.toContain("ssh s-device-oat@"); expect(t).not.toMatch(/token|BEGIN|ssh-ed25519/i);
+  });
+});
+
+import { assessRemote, type RemoteFacts } from "../src/collect/remote.ts";
+describe("remote manageability gate", () => {
+  const good: RemoteFacts = { sshListening: true, hasAddress: true, hasRoute: true, dnsWorks: true, firewallAllowsSsh: true, mailDelivered: true, clockSynced: true, collectorUp: true, metricsUp: true, watchAccount: true, remoteLoginSeen: true, hardwareWatchdog: true };
+  test("a fully reachable machine has no findings", () => expect(assessRemote(good)).toEqual([]));
+  test("no ssh, no mail or no address fails", () => {
+    for (const bad of [{ sshListening: false }, { mailDelivered: false }, { hasAddress: false }, { dnsWorks: false }]) expect(assessRemote({ ...good, ...bad }).some((f) => f.severity === "fail" && f.code === "not-remotely-manageable")).toBe(true);
+  });
+  test("nobody ever logged in is flagged as not proven, not as a hardware failure", () => {
+    const f = assessRemote({ ...good, remoteLoginSeen: false }); expect(f.length).toBe(1); expect(f[0]?.severity).toBe("warn"); expect(f[0]?.message).toContain("REMOTE ACCESS NOT PROVEN");
   });
 });

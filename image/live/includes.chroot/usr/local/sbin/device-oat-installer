@@ -110,22 +110,22 @@ ch passwd -l root >/dev/null 2>&1
 mkdir -p $T/etc/ssh/sshd_config.d; printf 'PermitRootLogin no\nPasswordAuthentication yes\nKbdInteractiveAuthentication yes\nPubkeyAuthentication yes\n' > $T/etc/ssh/sshd_config.d/10-device-oat.conf
 # a separate look-only account for an AI assistant that watches the tests: key login only, no sudo, may run only the read-only commands in oat-watch
 if [ -r $STICK/device-oat/watch.pub ] && ssh-keygen -l -f $STICK/device-oat/watch.pub >/dev/null 2>&1; then
-  ch useradd -m -s /bin/bash -G adm,systemd-journal oatwatch >>"$LOG" 2>&1 && ch usermod -p '*' oatwatch >>"$LOG" 2>&1 || fail "could not create the oatwatch account"
-  install -d -m 0700 -o 0 -g 0 $T/home/oatwatch/.ssh; cp $STICK/device-oat/watch.pub $T/home/oatwatch/.ssh/authorized_keys
-  ch chown -R oatwatch:oatwatch /home/oatwatch/.ssh; chmod 600 $T/home/oatwatch/.ssh/authorized_keys; chmod 700 $T/home/oatwatch/.ssh
+  ch useradd -m -s /bin/bash -G adm,systemd-journal s-device-oat >>"$LOG" 2>&1 && ch usermod -p '*' s-device-oat >>"$LOG" 2>&1 || fail "could not create the s-device-oat account"
+  install -d -m 0700 -o 0 -g 0 $T/home/s-device-oat/.ssh; cp $STICK/device-oat/watch.pub $T/home/s-device-oat/.ssh/authorized_keys
+  ch chown -R s-device-oat:s-device-oat /home/s-device-oat/.ssh; chmod 600 $T/home/s-device-oat/.ssh/authorized_keys; chmod 700 $T/home/s-device-oat/.ssh
   cat > $T/opt/device-oat/bin/oat-watch <<'WATCH'
 #!/bin/bash
-# forced command for the oatwatch account: only these read-only commands, no shell, no arguments beyond one plain word
+# forced command for the s-device-oat account: only these read-only commands, no shell, no arguments beyond one plain word
 c="${SSH_ORIGINAL_COMMAND:-}"
 case "$c" in
-  "device-oat status"|"device-oat logs"|"device-oat report"|"device-oat rules"|"uptime") exec $c ;;
+  "device-oat status"|"device-oat status --json"|"device-oat bundle"|"device-oat logs"|"device-oat report"|"device-oat rules"|"uptime") exec $c ;;
   "device-oat report "[A-Za-z0-9_.-]*|"device-oat rules "[A-Za-z0-9_.-]*) [[ "$c" =~ ^device-oat\ (report|rules)\ [A-Za-z0-9_.-]+$ ]] && exec $c ;;
 esac
-echo "oatwatch may only run: device-oat status | logs | report | rules, uptime" >&2; exit 126
+echo "s-device-oat may only run: device-oat status [--json] | bundle | logs | report | rules, uptime" >&2; exit 126
 WATCH
   chmod 755 $T/opt/device-oat/bin/oat-watch
-  printf 'Match User oatwatch\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-watch\n' > $T/etc/ssh/sshd_config.d/99-oatwatch.conf
-  ok "AI watch account oatwatch installed (key from the stick)."
+  printf 'Match User s-device-oat\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-watch\n' > $T/etc/ssh/sshd_config.d/99-s-device-oat.conf
+  ok "AI watch account s-device-oat installed (key from the stick)."
 else
   warn "no valid device-oat/watch.pub on the stick: no AI watch account (the human login still works)."
 fi
@@ -145,10 +145,13 @@ table inet oat {
     ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10 } tcp dport 9464 accept
     ip6 saddr { fe80::/10, fc00::/7 } tcp dport 9464 accept
     udp dport { 68, 546 } accept
+    ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16 } udp dport 5353 accept
   }
 }
 NFT
 ch nft -c -f /etc/nftables.conf >>"$LOG" 2>&1 || fail "the firewall rules do not load"
+mkdir -p $T/etc/sysctl.d; printf 'kernel.panic = 20\nkernel.panic_on_oops = 1\nkernel.softlockup_panic = 1\n' > $T/etc/sysctl.d/90-device-oat.conf   # a crashed kernel restarts itself and the next mail says so
+ch systemctl enable avahi-daemon >>"$LOG" 2>&1 || warn "avahi (name.local) not enabled"
 ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl enable nftables ssh >>"$LOG" 2>&1 || fail "could not enable the firewall and ssh"
 ch dpkg --purge --force-depends live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >>"$LOG" 2>&1
 ch update-initramfs -u -k all >>"$LOG" 2>&1 || fail "initramfs build failed"
@@ -163,7 +166,7 @@ fi
 ch update-grub >>"$LOG" 2>&1 || fail "update-grub failed"
 install -d -m 0755 $T/etc/device-oat; [ -r /etc/device-oat/mail.conf ] && install -m 0600 /etc/device-oat/mail.conf $T/etc/device-oat/mail.conf
 # self-check of what was just built
-okk=1; ls $T/boot/vmlinuz-* >/dev/null 2>&1 || okk=0; ch getent passwd snshah >/dev/null || okk=0; [ ! -e $T/etc/ssh/sshd_config.d/99-oatwatch.conf ] || ch getent passwd oatwatch >/dev/null || okk=0; ch sshd -t 2>>"$LOG" || okk=0
+okk=1; ls $T/boot/vmlinuz-* >/dev/null 2>&1 || okk=0; ch getent passwd snshah >/dev/null || okk=0; [ ! -e $T/etc/ssh/sshd_config.d/99-s-device-oat.conf ] || ch getent passwd s-device-oat >/dev/null || okk=0; ch sshd -t 2>>"$LOG" || okk=0
 [ $efi = 1 ] && { [ -e $T/boot/efi/EFI/BOOT/BOOTX64.EFI ] || okk=0; }
 [ -x $T/opt/device-oat/bin/device-oat ] || okk=0
 ls $T/boot/initrd.img-* >/dev/null 2>&1 || okk=0

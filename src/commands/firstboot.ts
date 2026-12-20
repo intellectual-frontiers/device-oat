@@ -37,17 +37,17 @@ export const connectText = (host: string, addrs: readonly string[], user = "snsh
   `  Metrics (Prometheus format): http://${addrs[0] ?? "<address>"}:9464/metrics   (private networks only)`,
 ].join("\n");
 
-export interface ReadyFacts { readonly host: string; readonly serial: string; readonly mac: string; readonly ips: readonly string[]; readonly watchKey: boolean; readonly user: string }
+export interface ReadyFacts { readonly host: string; readonly serial: string; readonly mac: string; readonly ips: readonly string[]; readonly watchKey: boolean; readonly user: string; readonly fingerprint: string }
 
 /** The only commands the watching AI account may run (enforced on the machine by /opt/device-oat/bin/oat-watch). */
-export const WATCH_COMMANDS: readonly string[] = ["device-oat status", "device-oat logs", "device-oat report", "device-oat rules", "uptime"];
+export const WATCH_COMMANDS: readonly string[] = ["device-oat status", "device-oat status --json", "device-oat bundle", "device-oat logs", "device-oat report", "device-oat rules", "uptime"];
 
 /** Email sent after the installed system booted once and powered itself off: what happened, what to do, a paste-able block for an AI, the human commands, what later emails mean. Pure, so it is unit-tested. */
 export const readyText = (f: ReadyFacts): string => {
   const ip = f.ips[0] ?? "(none seen)";
-  const find = `If the address changed: the machine's name on the network is ${f.host}${f.mac !== "" ? ` and its MAC address is ${f.mac}` : ""}; look for it in the router's client list, or wait for the TRIAGE STARTED email, which states the current address.`;
+  const find = `If the address changed: the machine's name on the network is ${f.host}${f.mac !== "" ? ` and its MAC address is ${f.mac}` : ""}; try ${f.host}.local, look for it in the router's client list, or wait for the TRIAGE STARTED email, which states the current address.`;
   const watch = f.watchKey
-    ? `ssh oatwatch@${ip}`
+    ? `ssh s-device-oat@${ip}`
     : "(this machine has no AI-watch key, so the AI cannot log in: put a public key in device-oat/watch.pub on the stick and redo the install; the human steps below still work)";
   return [
     `1. WHAT HAPPENED`,
@@ -64,14 +64,17 @@ export const readyText = (f: ReadyFacts): string => {
     `  Watch a machine that is running a hardware acceptance test (device-oat). Do not change anything on it.`,
     `  Machine: ${f.host}, serial ${f.serial || "unknown"}, MAC ${f.mac || "unknown"}, last known address ${ip}.`,
     `  ${find}`,
+    `  The SSH host key fingerprint of this machine is ${f.fingerprint || "(unavailable)"}. When you first connect, check it matches before you continue; stop if it differs. Never turn host-key checking off.`,
     `  Connect: ${watch}   (key login only; the account can only run these read-only commands: ${WATCH_COMMANDS.join(", ")}).`,
     `  The machine is powered on by me, then needs about 3 minutes to boot. Every 5 minutes run: device-oat status   and   device-oat logs   (one command per ssh call; shorten the output on your side, not with a pipe on the machine).`,
+    `  ${f.watchKey ? "Before the machine powers off at the end, pull everything with: ssh s-device-oat@<address> device-oat bundle > oat-bundle.tgz   (reports, logs, metrics, ledger, journal). To poll progress use: device-oat status --json." : ""}`,
     `  Tell me in plain words: which test step it is on, temperatures, anything failed or warned. Alert me at once if: temperatures stay above 90 C, a test fails, status says CRASHED, or ssh stops answering for 15 minutes (it may have frozen or lost power).`,
     `  It is finished when the machine powers off (ssh stops answering) or status shows a verdict. Then, if it answers, run device-oat report and device-oat rules, and tell me the verdict: ACCEPT, WARN or RETIRE, with the reasons.`,
     "  ----------------------------------------------------------------",
     "",
     "4. THE SAME BY HAND",
     `  ssh snshah@${ip}     first login password changeme; you must choose a new one. The tests keep running meanwhile.`,
+    "  device-oat bundle > x.tgz  everything (reports, logs, metrics, ledger, journal) in one file",
     "  device-oat status        where the run is, temperatures, unsent emails",
     "  device-oat logs -f       live messages",
     "  device-oat report        the verdict so far",
@@ -102,6 +105,8 @@ const evidence = async (): Promise<string> => {
   return [`Previous boot, last warnings:`, j.tag === "ok" ? (j.value.stdout.split("\n").filter((x) => !/SRSO|AF_VSOCK|regulatory\.db|systemd-ssh-generator/.test(x)).join("\n").trim() || "(nothing alarming recorded)") : "(journal unavailable)", "", "Recent boots/shutdowns:", l.tag === "ok" ? l.value.stdout.trim() : "(unavailable)",
     "", "A freeze with no kernel panic and a clean end of log usually means a hard reset or power cut; with errors above it, suspect the hardware named there."].join("\n");
 };
+
+const fingerprint = async (): Promise<string> => { const r = await run("ssh-keygen", ["-lf", "/etc/ssh/ssh_host_ed25519_key.pub"], { timeoutMs: 5000 }); return r.tag === "ok" ? (r.value.stdout.trim().split(" ")[1] ?? "") : ""; };
 
 export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promise<number> => {
   const cfg = loadConfig(paths.config);
@@ -145,7 +150,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   if (!existsSync(doneMarker)) {
     // first boot of the installed system: prove it boots and has a network, say READY, switch off. The tests start on the NEXT power-on.
     const nic = (() => { try { const n = Object.entries(networkInterfaces()).find(([, l]) => (l ?? []).some((a) => !a.internal && a.family === "IPv4")); return n?.[1]?.[0]?.mac ?? ""; } catch { return ""; } })();
-    const body = readyText({ host: hostname(), serial: inv.system.serial, mac: nic, ips: addrs(), watchKey: existsSync("/etc/device-oat/watch.pub") || existsSync("/home/oatwatch/.ssh/authorized_keys"), user: "snshah" });
+    const body = readyText({ host: hostname(), serial: inv.system.serial, mac: nic, ips: addrs(), fingerprint: await fingerprint(), watchKey: existsSync("/etc/device-oat/watch.pub") || existsSync("/home/s-device-oat/.ssh/authorized_keys"), user: "snshah" });
     sayOk("READY TO TRIAGE"); console.log(body);
     console.log("\n\n    >>>  REMOVE THE USB STICK, THEN PRESS THE POWER BUTTON.  <<<\n    The machine switches off in 60 seconds (waiting for the email to be sent).\n");
     await note("READY TO TRIAGE", body, 10 * 60_000);

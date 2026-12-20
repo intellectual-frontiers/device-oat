@@ -23,7 +23,8 @@ export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
   | { readonly tag: "test"; readonly depth: "quick" | "standard" | "thorough" }
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
-  | { readonly tag: "status" }
+  | { readonly tag: "status"; readonly json: boolean }
+  | { readonly tag: "bundle" }
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
   | { readonly tag: "plan-install" }
@@ -46,7 +47,8 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "interrogate": return { tag: "interrogate", email: !rest.includes("--no-email") };
     case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "thorough" ? d : "standard" }; }
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
-    case "status": return { tag: "status" };
+    case "status": return { tag: "status", json: rest.includes("--json") };
+    case "bundle": return { tag: "bundle" };
     case "plan-install": return { tag: "plan-install" };
     case "sql": return { tag: "sql", query: rest.join(" ") };
     case "drift": return { tag: "drift" };
@@ -118,10 +120,19 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       if (existsSync(fin)) { console.log(await Bun.file(fin).text()); return 0; }
       console.error(latest !== undefined ? `no finished report yet. Run ${latest}: ${stateLine(join(paths.runs, latest, "state.json"))}` : "no runs yet"); return 1;
     }
+    case "bundle": {   // everything an investigator needs, streamed as a tar.gz on stdout; no secrets (mail.conf lives in /etc and is never included)
+      const r = Bun.spawnSync(["sh", "-c", 'd=$(mktemp -d) && journalctl -b --no-pager > "$d/journal-this-boot.txt" 2>&1; journalctl -b -1 --no-pager > "$d/journal-previous-boot.txt" 2>&1; dmesg > "$d/dmesg.txt" 2>&1; hostname -I > "$d/addresses.txt"; curl -s --max-time 5 http://127.0.0.1:9464/metrics > "$d/metrics-now.txt" 2>&1; tar -czf - --exclude=outbox -C "$0" . -C "$d" . ; rm -rf "$d"', paths.var], { stdout: "inherit", stderr: "inherit" });
+      return r.exitCode ?? 1;
+    }
     case "status": {
       const sh = (c: string): string => { const r = Bun.spawnSync(["sh", "-c", c]); return r.stdout.toString().trim(); };
       const id = latestRun(paths.runs);
       const read = (f: string): string => { try { return readFileSync(join(paths.var, f), "utf8").trim(); } catch { return ""; } };
+      if (cmd.json) {
+        const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
+        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: existsSync(join(paths.var, "acceptance.done")), verdict: read("acceptance.done") || null, attempt: Number(read("attempts") || "0"), run: id, state: st, services: { collector: sh("systemctl is-active device-oat-otelcol"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, at: new Date().toISOString() }));
+        return 0;
+      }
       const lines = [
         `machine     ${sh("hostname")}   ${sh("uptime -p")}`,
         `addresses   ${sh("hostname -I") || "none (no network)"}`,

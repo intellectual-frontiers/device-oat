@@ -1,11 +1,11 @@
 /** `device-oat test`: memory, CPU and disk read tests with heat protection, live progress, telemetry and crash-safe state. Never writes to a disk. */
-import { mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bytes, celsius, newRunId, seconds, type RunId } from "../core/brand.ts";
 import { type Paths } from "../core/paths.ts";
 import { collectDisks, collectInventory } from "../collect/inventory.ts";
 import { readSmart } from "../collect/smart.ts";
-import type { CpuResult, DiskEvidence, DiskIdentity, Evidence, MemoryResult, Outcome, SurfaceResult, ThermalSummary } from "../domain/types.ts";
+import type { Finding, CpuResult, DiskEvidence, DiskIdentity, Evidence, MemoryResult, Outcome, SurfaceResult, ThermalSummary } from "../domain/types.ts";
 import { evaluate } from "../evaluate/verdict.ts";
 import { makeTelemetry, type Telemetry } from "../otel/emit.ts";
 import { send, parseMailConf, type MailConfig } from "../mail/mail.ts";
@@ -19,6 +19,8 @@ import { cpuSensors, cpuTjmax, driveSensors, hottest, throttleCount } from "../t
 import { endTick, mmss, sayAsk, sayBad, sayOk, step as banner, tick } from "../ui/screen.ts";
 import { renderReport } from "./render.ts";
 import { kernelHealth } from "./interrogate.ts";
+import { assessRemote, gatherRemote } from "../collect/remote.ts";
+import { querySql } from "../ledger/ledger.ts";
 
 export interface TestOptions { readonly depth: Depth; readonly telemetryEndpoint: string; readonly tjmax: number | null; readonly email: boolean; readonly note?: (subject: string, body: string) => Promise<void>; readonly tickMs?: number; readonly profile?: Profile }
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -87,6 +89,14 @@ const parseFio = (text: string): FioRead | null => {
     const job = j.jobs?.[0]; if (job === undefined) return null;
     return { bytesRead: job.read?.io_bytes ?? 0, errors: (job.error ?? 0) !== 0 || (job.total_err ?? 0) !== 0 ? 1 : 0 };
   } catch { return null; }
+};
+
+/** Installed machines only: one that cannot be managed over the network fails triage. */
+const remoteFindings = async (paths: Paths): Promise<readonly Finding[]> => {
+  if (!existsSync("/etc/device-oat/installed")) return [];
+  let sent = false;
+  try { sent = Number(querySql(join(paths.var, "ledger.db"), "select count(*) as n from oat_emails where status='sent'")[0]?.["n"] ?? 0) > 0; } catch { /* no ledger */ }
+  return assessRemote(await gatherRemote(sent));
 };
 
 export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly runId: RunId; readonly text: string; readonly verdict: string }> => {
@@ -226,7 +236,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
 
     setStep("verdict");
     banner(5, 6, "Working out the verdict");
-    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), installOk: null, vanished: [...new Map(missing.map((m) => [`${m.kind}|${m.id}`, m])).values()] };
+    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), installOk: null, remote: await remoteFindings(paths), vanished: [...new Map(missing.map((m) => [`${m.kind}|${m.id}`, m])).values()] };
     const report = evaluate(evidence);
     const text = renderReport(report);
     setStep("report");

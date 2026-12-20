@@ -109,6 +109,7 @@ export interface Evidence {
   readonly cpu: Outcome<CpuResult>;
   readonly thermal: ThermalSummary | null;
   readonly kernel: KernelHealth;
+  readonly remote?: readonly Finding[];   // remote-management findings (installed machines only)
   readonly installOk: boolean | null;   // null = not applicable
   readonly vanished?: readonly { readonly kind: string; readonly id: string; readonly detail: string }[];   // parts seen before the run and missing later
 }
@@ -117,7 +118,7 @@ export type FindingCode =
   | "smart-failed" | "selftest-failed" | "pending-sectors" | "uncorrectable-sectors" | "reallocated" | "nvme-critical" | "nvme-media-errors"
   | "wear-high" | "wear-moderate" | "surface-errors" | "disk-hot" | "disk-old" | "disk-crc" | "smart-missing" | "nvme-spare-low"
   | "memory-failed" | "cpu-failed" | "stopped-for-heat" | "hot-under-load" | "throttling" | "machine-check" | "kernel-errors"
-  | "no-network-link" | "no-wired-port" | "low-ram" | "no-sensors" | "install-failed" | "memory-not-tested" | "cpu-not-tested" | "disk-not-tested" | "no-disks" | "component-vanished";
+  | "no-network-link" | "no-wired-port" | "low-ram" | "no-sensors" | "install-failed" | "memory-not-tested" | "cpu-not-tested" | "disk-not-tested" | "no-disks" | "component-vanished" | "not-remotely-manageable" | "remote-degraded";
 
 export type Subject = { readonly tag: "machine" } | { readonly tag: "disk"; readonly name: string };
 export interface Finding { readonly severity: "fail" | "warn"; readonly code: FindingCode; readonly message: string; readonly subject: Subject }

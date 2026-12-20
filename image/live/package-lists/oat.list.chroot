@@ -24,6 +24,8 @@ grub2-common
 sudo
 openssh-server
 openssh-client
+avahi-daemon
+libnss-mdns
 systemd-resolved
 systemd-timesyncd
 iproute2

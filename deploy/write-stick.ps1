@@ -5,7 +5,7 @@
   Plan first, write only with -Apply. Refuses anything that is not a USB disk, is a boot/system disk, or is larger than
   256 GB. The ISO is a hybrid image: it is written raw (no format step needed) and boots on UEFI and legacy BIOS machines.
   After the write, the free space on the stick becomes a FAT32 volume labelled OAT, where reports are saved.
-  -WatchKey copies a PUBLIC ssh key to device-oat\watch.pub: it becomes the key-only, read-only 'oatwatch' account an AI assistant uses to watch the tests.
+  -WatchKey copies a PUBLIC ssh key to device-oat\watch.pub: it becomes the key-only, read-only 's-device-oat' account an AI assistant uses to watch the tests.
   -MailConf copies your filled-in mail.conf there (SMTP settings never go into the image).
 .EXAMPLE
   .\write-stick.ps1 -Image .\device-oat.img                              # lists USB disks, changes nothing
