@@ -67,3 +67,13 @@ test("a disk is identified by serial, so renaming sda to sdb is not a change", (
   const b = partsFromRows({ memory: [], pci: [], usb: [], nics: [], disks: [{ serial: "SER1", name: "sdb", model: "m", size: "1" }] });
   expect(vanished(a, b).length).toBe(0);
 });
+import { SQL } from "../src/osq/components.ts";
+test("every SQL string sent to osquery runs on the real osqueryi (skipped where osquery is not installed)", () => {
+  const bin = Bun.which("osqueryi");
+  if (bin === null) return;
+  for (const [name, q] of Object.entries(SQL)) {
+    const r = Bun.spawnSync([bin, "--json", q]);
+    expect(`${name}: ${r.stderr.toString()}`).not.toMatch(/^Error:|no such (column|table)|syntax error/im);
+    expect(r.exitCode).toBe(0);
+  }
+});

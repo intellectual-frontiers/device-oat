@@ -25,17 +25,23 @@ export const vanished = (before: readonly Part[], after: readonly Part[], onlyFi
   return before.filter((p) => (!onlyFixed || isFixed(p)) && !now.has(`${p.kind}|${p.id}`));
 };
 
-export const snapshot = async (): Promise<readonly Part[]> => {
-  const [memory, pci, usb, nics] = await Promise.all([
-    osq("select locator, size, serial_number, manufacturer, part_number from memory_devices"),
-    osq("select pci_slot, pci_class, vendor, model from pci_devices"),
-    osq("select vendor_id, model_id, serial, vendor, model, class from usb_devices"),
-    osq("select d.interface, d.mac from interface_details d"),
-  ]);
+/** Every SQL string device-oat sends to osquery, in one place so a test can run each against the real osqueryi. */
+export const SQL = {
+  memory: "select device_locator as locator, size, serial_number, manufacturer, part_number from memory_devices",
+  pci: "select pci_slot, pci_class, vendor, model from pci_devices",
+  usb: "select vendor_id, model_id, serial, vendor, model, class from usb_devices",
+  nics: "select d.interface, d.mac from interface_details d",
+} as const;
+
+/** Errors from osquery are returned, not swallowed: the caller logs them and the report says the parts list is incomplete. */
+export const snapshotWithErrors = async (): Promise<{ readonly parts: readonly Part[]; readonly errors: readonly string[] }> => {
+  const [memory, pci, usb, nics] = await Promise.all([osq(SQL.memory), osq(SQL.pci), osq(SQL.usb), osq(SQL.nics)]);
+  const errors = ([["memory", memory], ["pci", pci], ["usb", usb], ["nics", nics]] as const).flatMap(([n, r]) => (r.tag === "err" ? [`${n}: ${r.error.tag === "missing" ? "osquery not installed" : r.error.why}`] : []));
   const rows = (r: Awaited<typeof memory>): readonly Row[] => (r.tag === "ok" ? r.value : []);
   // disks come from the existing collector (it knows serials); osquery's block_devices has none
   const diskRows = (await collectDisks()).filter((d) => d.kind !== "usb" && d.role.tag !== "boot-media" && d.role.tag !== "removable-other").map((d) => ({ serial: d.serial !== "" ? d.serial : `${d.model}:${d.sizeBytes}`, name: d.name, model: d.model, size: String(d.sizeBytes) }));
-  return partsFromRows({ memory: rows(memory), pci: rows(pci), usb: rows(usb), nics: rows(nics), disks: diskRows });
+  return { parts: partsFromRows({ memory: rows(memory), pci: rows(pci), usb: rows(usb), nics: rows(nics), disks: diskRows }), errors };
 };
+export const snapshot = async (): Promise<readonly Part[]> => (await snapshotWithErrors()).parts;
 
 export const toRows = (runId: string, phase: ComponentRow["phase"], parts: readonly Part[]): readonly ComponentRow[] => parts.map((p) => ({ runId, phase, kind: p.kind, id: p.id, detail: p.detail }));
