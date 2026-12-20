@@ -3,6 +3,7 @@ Description=device-oat: install Debian 13 and device-oat on the first internal d
 After=local-fs.target live-config.service systemd-networkd.service
 ConditionKernelCommandLine=boot=live
 ConditionKernelCommandLine=!oat.mode=interrogate
+ConditionKernelCommandLine=!oat.mode=wipe
 Conflicts=getty@tty1.service
 After=getty@tty1.service
 

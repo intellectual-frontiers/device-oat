@@ -24,3 +24,7 @@ Unit test of the email text; wrapper rejects anything else; Hyper-V run followin
 - Freezes: `kernel.panic=20`, panic on oops and soft lockup, persistent journal, watchdog reported.
 - `device-oat bundle` streams reports, logs, ledger, journal, dmesg and a metrics snapshot as tar.gz (no mail.conf).
 - Deferred: NIC-link drop and SSH-under-load probes during burn-in, a self-performed warm reboot proof, Wake-on-LAN/BMC detection (information only until the owner says whether remote power-on is required).
+
+
+## Honesty about the install (owner, 2026-12-20)
+The install copies a prebuilt Debian 13 image from the stick and only quick-formats the disk; old data is not securely wiped. The installer screen, INSTALL STARTED, INSTALL FINISHED and READY TO TRIAGE must say so in plain words, so nobody assumes a from-scratch install or a secure erase. A complete wipe is spec 010 (stick entry WIPE).

@@ -33,3 +33,7 @@ No network at install: install from the image's own root filesystem (no download
 - **SC-001**: Following the README, a person produces a stick and installs a Hyper-V VM end to end without other help.
 - **SC-002**: The final shutdown powers the VM off (Hyper-V state Off) without forcing.
 - **SC-003**: The installer never writes to a disk the operator did not see listed in the countdown screen.
+
+
+## Honesty about the install (owner, 2026-12-20)
+The install copies a prebuilt Debian 13 image from the stick and only quick-formats the disk; old data is not securely wiped. The installer screen, INSTALL STARTED, INSTALL FINISHED and READY TO TRIAGE must say so in plain words, so nobody assumes a from-scratch install or a secure erase. A complete wipe is spec 010 (stick entry WIPE).

@@ -14,6 +14,7 @@ import { defaultPaths } from "./core/paths.ts";
 import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
+import { wipeDisks } from "./commands/wipe-disks.ts";
 import { wipeTest } from "./commands/wipe-test.ts";
 import { RULES } from "./evaluate/rules.ts";
 import { querySql } from "./ledger/ledger.ts";
@@ -28,6 +29,7 @@ export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
   | { readonly tag: "test"; readonly depth: "quick" | "moderate" | "standard" | "thorough"; readonly full: boolean }
   | { readonly tag: "simtemp"; readonly value: string }
+  | { readonly tag: "wipe-disks" }
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
   | { readonly tag: "status"; readonly json: boolean }
   | { readonly tag: "bundle" }
@@ -57,6 +59,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "interrogate": return { tag: "interrogate", email: !rest.includes("--no-email") };
     case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "moderate" || d === "thorough" ? d : "standard", full: flag("--load") === "full" }; }
     case "simtemp": return { tag: "simtemp", value: rest[0] ?? "off" };
+    case "wipe-disks": return { tag: "wipe-disks" };
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status", json: rest.includes("--json") };
     case "bundle": return { tag: "bundle" };
@@ -81,6 +84,7 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
 
   device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
   device-oat test [--depth quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
+  device-oat wipe-disks                 from the stick only (boot entry WIPE): erase EVERY internal disk completely, typed ERASE, certificate + email
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
   device-oat simtemp <C|off>            TEST ONLY: simulate a CPU temperature to exercise the heat governor
   device-oat acceptance-vm [--json]     FAST functional check of the software on a VM (not a hardware verdict; refuses on physical machines)
@@ -186,6 +190,11 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       console.log(lines.join("\n")); return 0;
     }
     case "test": { const r = await runTests(paths, { depth: cmd.depth, telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, fullLoad: cmd.full }); return r.verdict === "retire" ? 1 : 0; }
+    case "wipe-disks": {   // only from the stick (live system): a running installed system never wipes its own disks
+      if (!readFileSync("/proc/cmdline", "utf8").includes("boot=live") || existsSync("/etc/device-oat/installed")) { console.log("wipe-disks only runs from the device-oat stick (boot entry WIPE), never from an installed system"); return 2; }
+      const code = await wipeDisks(paths, async (subject, body) => { await Bun.spawn([process.argv[0] ?? "device-oat", "notify", `${subject}`, body], { stdout: "inherit", stderr: "inherit" }).exited; });
+      await Bun.sleep(30_000); Bun.spawnSync(["systemctl", "poweroff"]); return code;
+    }
     case "wipe-test": return wipeTest(paths, cmd.disk, cmd.confirmSerial, "standard");
     case "firstboot": return firstboot(paths, "http://127.0.0.1:4318");
     case "notify": {

@@ -171,3 +171,28 @@ test("otel overlay without an endpoint has no forward exporter; bad endpoints ar
   expect(validEndpoint("http://a b")).toBeNull();
   expect(validEndpoint("https://m.example.org:4318/")).toBe("https://m.example.org:4318");
 });
+
+import { methodChain, sampleOffsets, isAllZero, wipeTargets } from "../src/commands/wipe-disks.ts";
+test("wipe: method order per drive type, overwrite always last", () => {
+  expect(methodChain("nvme", { nvmeSanitize: true, ataSecureErase: false })).toEqual(["nvme-sanitize", "nvme-format", "blkdiscard-secure", "blkdiscard", "overwrite"]);
+  expect(methodChain("nvme", { nvmeSanitize: false, ataSecureErase: false })[0]).toBe("nvme-format");
+  expect(methodChain("hdd", { nvmeSanitize: false, ataSecureErase: false })).toEqual(["overwrite"]);
+  expect(methodChain("ssd", { nvmeSanitize: false, ataSecureErase: true })[0]).toBe("ata-secure-erase");
+});
+test("wipe: sample offsets cover first and last MiB, are unique and inside the disk", () => {
+  const size = 1_000_000_000_000; const o = sampleOffsets(size);
+  expect(o[0]).toBe(0); expect(o.at(-1)).toBe(size - 1024 * 1024); expect(new Set(o).size).toBe(o.length);
+  expect(o.every((x) => x >= 0 && x + 1024 * 1024 <= size)).toBe(true);
+  expect(sampleOffsets(3 * 1024 * 1024).length).toBeGreaterThan(0);
+});
+test("wipe: zero check and target selection", () => {
+  expect(isAllZero(new Uint8Array(100))).toBe(true);
+  const b = new Uint8Array(100); b[99] = 1; expect(isAllZero(b)).toBe(false);
+  expect(wipeTargets([])).toEqual([]);
+});
+
+test("ready mail says the install copied an image and did not securely wipe", () => {
+  const t = readyText({ host: "h", serial: "s", mac: "m", ips: ["10.0.0.5"], fingerprint: "SHA256:x", watchKey: true, user: "snshah" });
+  expect(t).toContain("COPIED from the stick");
+  expect(t).toContain("NOT securely wiped");
+});

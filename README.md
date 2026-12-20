@@ -59,6 +59,10 @@ You need: a USB stick of 8 GB or more (use a known brand; cheap unbranded sticks
    - Linux: `sudo ./deploy/write-stick.sh out/device-oat.img /dev/sdX --apply --mail-conf mail.conf`
 4. Check that the stick has a folder `device-oat` containing `mail.conf`.
 
+## What the install does and does not do
+
+The install is **not** a from-scratch Debian installer run. It copies a ready-made Debian 13 image (the stick's own system) onto the first internal disk and **quick-formats** the disk: a new partition table, a FAT32 EFI partition and an ext4 system partition. Everything else on the disk is **not** overwritten, so old data outside the new file systems may still be recoverable. This is stated on the installer screen and in the INSTALL STARTED, INSTALL FINISHED and READY TO TRIAGE emails. To erase a disk completely, boot the stick's **WIPE** entry (spec 010): typed `ERASE`, then NVMe sanitize / ATA secure erase / discard with a zero-overwrite fallback, a read-back check of 64 sample areas, a certificate on the stick and an email.
+
 ## Using the stick on a machine
 
 1. Plug the stick into the machine, connect the network cable (DHCP), and power on. Open the boot menu (usually F12, F10 or Esc) and pick the USB stick (UEFI entry preferred).

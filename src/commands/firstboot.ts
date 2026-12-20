@@ -54,6 +54,8 @@ export const readyText = (f: ReadyFacts): string => {
     `1. WHAT HAPPENED`,
     `${f.host} (serial ${f.serial || "unknown"}) has Debian 13 and device-oat installed on its internal disk, started once from that disk, found its network and has switched itself off. Nothing has been tested yet.`,
     "",
+    "HOW IT WAS INSTALLED: a ready-made Debian 13 image was COPIED from the stick (this is not a from-scratch Debian installer run). The disk was only quick-formatted: old data elsewhere on it was NOT securely wiped and may still be recoverable. A full wipe is a separate step (stick menu entry WIPE).",
+    "",
     "2. DO THIS NOW",
     "  a. Pull the USB stick out of the machine.",
     "  b. Keep the network cable plugged in.",
