@@ -85,7 +85,7 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
   const findings: FindingRow[] = (() => {
     try { return querySql(join(paths.var, "ledger.db"), "select severity, code, message from oat_findings where run_id=(select run_id from oat_runs order by started_at desc limit 1) order by id desc limit 50").map((r) => ({ severity: r["severity"] === "fail" ? "fail" as const : "warn" as const, code: String(r["code"]), message: String(r["message"]) })); } catch { return []; }
   })();
-  const log = sh(["journalctl", "-n", "40", "--no-pager", "-o", "short-iso", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "-u", "ssh"]).split("\n").filter((l) => l !== "").map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T/, "").replace(/\+0000|\+\d{4}/, "").replace(/ [\w.-]+ /, " "));
+  const log = sh(["journalctl", "-b", "-n", "40", "--no-pager", "-o", "short-iso", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "-u", "ssh"]).split("\n").filter((l) => l !== "").map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T/, "").replace(/\+0000|\+\d{4}/, "").replace(/ [\w.-]+ /, " "));
   const flog = read(join(paths.var, "firstboot.log")).split("\n").slice(-20).map((l) => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r/g, "").trim()).filter((l) => l !== "");
   return {
     at: now, host: hostname(), addrs: nics.filter((n) => n.addr !== "").map((n) => n.addr), uptime: sh(["uptime", "-p"]),

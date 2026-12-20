@@ -12,7 +12,7 @@ export const HISTORY_LINES = 20000;
 /** Pure: the commands, so the wiring is unit-tested without a terminal. */
 export const plan = (paths: Paths, view: string): { readonly follow: readonly string[]; readonly tui: readonly string[] } => ({
   follow: ["tail", "-q", "-n", String(HISTORY_LINES), "-F", ...FILES.map((f) => join(paths.otel, f))],
-  tui: [OTEL_TUI, "--from-json-file", view, "--host", "127.0.0.1", "--http", "14318", "--grpc", "14317"],
+  tui: [OTEL_TUI, "--from-json-file", view, "--host", "127.0.0.1", "--http", "14318", "--grpc", "14317", "--disable-internal-metrics"],
 });
 
 export const otelBrowser = async (paths: Paths): Promise<number> => {

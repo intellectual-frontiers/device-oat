@@ -263,3 +263,7 @@ test("otel browser: follows the three collector files, listens on spare ports, t
   const r = renderMail2("PROGRESS", "x", { host: "h", at: "n", model: "m", serial: "s", mac: "x", fingerprint: "" } as never, ["10.0.0.1"]) as { html: string; text: string };
   expect(r.html).toContain("device-oat otel"); expect(r.text).toContain("device-oat otel");
 });
+
+test("otel browser: does not start its own self-metrics server (port 8888 clashes with the running collector)", () => {
+  expect(otelPlan(pf2("/"), "/tmp/v.jsonl").tui).toContain("--disable-internal-metrics");
+});
