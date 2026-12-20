@@ -1,0 +1,68 @@
+/** The ledger: one SQLite file that holds the machine's medical record. osquery's ATC reads it as tables (oat_*); device-oat reads it too.
+ *  Never holds secrets. WAL mode so osquery can read while a run writes. */
+import { Database } from "bun:sqlite";
+import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+
+export const SCHEMA_VERSION = 1;
+
+export type Severity = "fail" | "warn";
+export interface FlightRow { readonly at: string; readonly runId: string; readonly step: string; readonly load1: number; readonly cpuC: number | null; readonly memFreeMiB: number; readonly devices: number }
+export interface FindingRow { readonly runId: string; readonly severity: Severity; readonly code: string; readonly subject: string; readonly message: string; readonly traceId: string }
+export interface ComponentRow { readonly runId: string; readonly phase: "before" | "during" | "after" | "accepted"; readonly kind: string; readonly id: string; readonly detail: string }
+
+export type Ledger = {
+  readonly db: Database;
+  startRun(runId: string, depth: string, machineId: string): void;
+  finishRun(runId: string, verdict: string): void;
+  addFinding(f: FindingRow): void;
+  addComponents(rows: readonly ComponentRow[]): void;
+  addEmail(subject: string, status: "queued" | "sent" | "rejected"): void;
+  flight(row: FlightRow, keepRows?: number): void;
+  close(): void;
+};
+
+const DDL = `
+CREATE TABLE IF NOT EXISTS oat_runs (run_id TEXT PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT, depth TEXT NOT NULL, machine_id TEXT NOT NULL, verdict TEXT);
+CREATE TABLE IF NOT EXISTS oat_findings (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, severity TEXT NOT NULL CHECK (severity IN ('fail','warn')), code TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, trace_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oat_components (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, phase TEXT NOT NULL CHECK (phase IN ('before','during','after','accepted')), kind TEXT NOT NULL, component_id TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oat_emails (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, subject TEXT NOT NULL, status TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oat_flight (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run_id TEXT NOT NULL, step TEXT NOT NULL, load1 REAL NOT NULL, cpu_c REAL, mem_free_mib INTEGER NOT NULL, devices INTEGER NOT NULL);
+`;
+
+export const openLedger = (path: string): Ledger => {
+  mkdirSync(dirname(path), { recursive: true });
+  const fresh = !existsSync(path);
+  const db = new Database(path, { create: true });
+  db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
+  const v = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
+  if (v > SCHEMA_VERSION) throw new Error(`ledger schema ${v} is newer than this device-oat (${SCHEMA_VERSION})`);
+  db.exec(DDL); db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
+  if (fresh) { try { chmodSync(path, 0o640); } catch { /* best effort */ } }
+  const now = (): string => new Date().toISOString();
+  return {
+    db,
+    startRun: (runId, depth, machineId) => { db.query("INSERT OR REPLACE INTO oat_runs (run_id, started_at, depth, machine_id) VALUES (?, ?, ?, ?)").run(runId, now(), depth, machineId); },
+    finishRun: (runId, verdict) => { db.query("UPDATE oat_runs SET finished_at=?, verdict=? WHERE run_id=?").run(now(), verdict, runId); },
+    addFinding: (f) => { db.query("INSERT INTO oat_findings (run_id, severity, code, subject, message, trace_id) VALUES (?, ?, ?, ?, ?, ?)").run(f.runId, f.severity, f.code, f.subject, f.message, f.traceId); },
+    addComponents: (rows) => { const ins = db.query("INSERT INTO oat_components (run_id, phase, kind, component_id, detail) VALUES (?, ?, ?, ?, ?)"); db.transaction(() => { for (const r of rows) ins.run(r.runId, r.phase, r.kind, r.id, r.detail); })(); },
+    addEmail: (subject, status) => { db.query("INSERT INTO oat_emails (at, subject, status) VALUES (?, ?, ?)").run(now(), subject, status); },
+    flight: (r, keepRows = 2160) => {   // 6 h at one row per 10 s
+      db.query("INSERT INTO oat_flight (at, run_id, step, load1, cpu_c, mem_free_mib, devices) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.at, r.runId, r.step, r.load1, r.cpuC, r.memFreeMiB, r.devices);
+      db.query("DELETE FROM oat_flight WHERE id <= (SELECT MAX(id) FROM oat_flight) - ?").run(keepRows);
+    },
+    close: () => db.close(),
+  };
+};
+
+/** Read-only query helper for `device-oat sql`: refuses anything that is not a single SELECT/PRAGMA-free statement. */
+export const isReadOnlySql = (sql: string): boolean => {
+  const s = sql.trim().replace(/;+\s*$/, "");
+  return /^(select|with)\b/i.test(s) && !s.includes(";") && !/\b(insert|update|delete|drop|alter|create|attach|pragma|replace|vacuum)\b/i.test(s);
+};
+
+export const querySql = (path: string, sql: string): readonly Record<string, unknown>[] => {
+  if (!isReadOnlySql(sql)) throw new Error("only a single read-only SELECT is allowed");
+  const db = new Database(path, { readonly: true });
+  try { return db.query(sql).all() as Record<string, unknown>[]; } finally { db.close(); }
+};
