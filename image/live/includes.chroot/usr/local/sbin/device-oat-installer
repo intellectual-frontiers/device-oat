@@ -49,6 +49,13 @@ Not a verdict. Check the cable / BIOS storage mode, then boot the stick again. I
 fi
 disk=$(echo "$plan" | jq -r .disk.path); model=$(echo "$plan" | jq -r '.disk.model'); serial=$(echo "$plan" | jq -r '.disk.serial'); size=$(echo "$plan" | jq -r '.disk.sizeBytes')
 existing=$(echo "$plan" | jq -r .existing); others=$(echo "$plan" | jq -r '.otherDisks | length')
+if [ ! -d /sys/firmware/efi ] && [[ $disk == /dev/nvme* ]]; then   # legacy-BIOS start onto an NVMe drive: such an install usually cannot boot, so nothing is erased
+  bad "STOPPED: the stick started in LEGACY BIOS mode, but this computer's disk is NVMe. NOTHING WAS ERASED."
+  echo "Restart, open the boot menu (F10 on an Intel NUC) and choose the entry that starts with UEFI, for the USB stick."
+  notify "$HOST: INSTALL NOT STARTED, WRONG BOOT MODE" "WHAT HAPPENED: the computer started the USB stick in the old BIOS mode. Its disk needs UEFI mode, so nothing was erased.
+WHAT TO DO: switch the computer off, switch it on and tap F10 (Intel NUC; other brands use F12 or Esc) to open the boot menu, then pick the USB stick entry that starts with UEFI."
+  poweroff_after "nothing erased; powering off in 120 s." 120
+fi
 [[ $disk =~ ^/dev/(sd[a-z]+|vd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$ ]] || { bad "unexpected disk name: $disk"; poweroff_after "powering off." 30; }
 case $disk in *nvme*|*mmcblk*) P=${disk}p;; *) P=$disk;; esac
 SUMMARY="$disk  $model  serial ${serial:-none}  $((size/1024/1024/1024)) GiB"
