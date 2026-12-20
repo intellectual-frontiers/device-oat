@@ -8,7 +8,8 @@ export interface Part { readonly kind: string; readonly id: string; readonly det
 /** Only fixed hardware can fail a machine by disappearing. A stick, a keyboard or a USB NIC being pulled is normal operator behaviour. */
 export const isFixed = (p: Part): boolean => p.kind === "memory" || p.kind === "pci" || p.kind === "disk" || (p.kind === "nic" && !/^(enx|wl|usb)/.test(p.detail));
 
-const clean = (s: string | undefined): string => (s ?? "").trim();
+const JUNK = /^(none|not specified|unknown|n\/a|to be filled by o\.e\.m\.|default string|0)$/i;
+const clean = (s: string | undefined): string => { const t = (s ?? "").trim(); return JUNK.test(t) ? "" : t; };
 
 /** Pure: turn osquery rows into parts. Exported for tests. */
 export const partsFromRows = (q: { memory: readonly Row[]; pci: readonly Row[]; usb: readonly Row[]; nics: readonly Row[]; disks: readonly Row[] }): readonly Part[] => [
