@@ -133,3 +133,8 @@ describe("email composition", () => {
   });
   test("no address yet is said in words, not left blank", () => { expect(renderMail("PROGRESS | x", "b", ctx, []).text).toContain("no address yet"); });
 });
+
+describe("email tone and headings", () => {
+  test("a faulty drive is amber, brand names with OK inside are not green", () => { expect(toneOf("REUSE NEW DISK | x")).toBe("warn"); expect(toneOf("READY TO TRIAGE | HP ProBook | SN")).toBe("info"); });
+  test("a numbered caps lead-in becomes a heading", () => { const h = bodyToHtml("3. LET AN AI WATCH IT. Paste this into Claude."); expect(h).toContain("3. LET AN AI WATCH IT"); expect(h).toContain("Paste this into Claude."); expect(h.indexOf("LET AN AI")).toBeLessThan(h.indexOf("Paste this")); });
+});

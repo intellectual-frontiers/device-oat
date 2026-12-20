@@ -21,9 +21,9 @@ export const liveAddresses = (): readonly string[] => Object.values(networkInter
 export const toneOf = (subject: string): Tone => {
   const s = subject.toUpperCase();
   if (/RETIRE|CRASH|FAIL|STOPPED|PAUSED|NOT RECEIVING|REJECTED|NOT POSSIBLE|UNSTABLE|ERROR/.test(s)) return "bad";
-  if (/CAUTION|WARN|EASING|HEAT|REDUCED|NOT PROVEN|COOLING/.test(s)) return "warn";
+  if (/CAUTION|WARN|EASING|HEAT|REDUCED|NOT PROVEN|COOLING|NEW DISK/.test(s)) return "warn";
   if (/READY|STARTED|FIRST BOOT|PROGRESS|START:|INSTALL STARTED|SIMULATED/.test(s)) return "info";
-  if (/REUSE|ACCEPT|PASSED|OK/.test(s)) return "ok";
+  if (/REUSE|ACCEPT|PASSED|\bOK\b/.test(s)) return "ok";
   return "info";
 };
 const COLOR: Record<Tone, { readonly band: string; readonly soft: string; readonly word: string }> = {
@@ -40,6 +40,8 @@ export const bodyToHtml = (body: string): string => {
   const blocks = body.replace(/\r/g, "").split(/\n{2,}/).map((b) => b.replace(/^\n+|\n+$/g, "")).filter((b) => b.trim() !== "");
   return blocks.map((b) => {
     const lines = b.split("\n");
+    const lead = /^(\d+\.\s+[A-Z][A-Z0-9 ]{3,}?)[.:]\s+(\S.*)$/.exec((lines[0] ?? "").trim());   // "3. LET AN AI WATCH IT. Paste ..." : heading, then the sentence
+    if (lead !== null) lines.splice(0, 1, lead[1] ?? "", lead[2] ?? "");
     const first = (lines[0] ?? "").trim();
     const isHeading = /^(\d+\.\s+)?[A-Z][A-Z0-9 .,'/():+-]{4,}$/.test(first) && first.length < 70;
     const rest = isHeading ? lines.slice(1) : lines;
