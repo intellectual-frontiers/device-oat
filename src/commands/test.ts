@@ -104,7 +104,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     const smartBefore = new Map<string, Awaited<ReturnType<typeof readSmart>>>();
     for (const d of ids) smartBefore.set(d.name, await t.span("disk.smart", { disk: d.name, when: "before" }, () => readSmart(d.path)));
 
-    banner(3, 6, "Testing memory, processor and disks", `This is the long part. Quick about ${Math.round(prof.burnSecs / 60)} min burn-in; it pauses by itself if the machine gets too hot.`);
+    banner(3, 6, "Testing memory, processor and disks", `This is the long part. The burn-in alone takes about ${Math.round(prof.burnSecs / 60)} min; it pauses by itself if the machine gets too hot.`);
     const wd = new Watchdog(inventory.cpu.model, o.tjmax, t, () => undefined, (m) => { endTick(); sayBad(m); void mail("HEAT", m); });
     const wdDone = wd.start();
     const started = Date.now();
