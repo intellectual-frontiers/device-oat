@@ -55,7 +55,7 @@ You need: a USB stick of 8 GB or more (use a known brand; cheap unbranded sticks
 ## Using the stick on a machine
 
 1. Plug the stick into the machine, connect the network cable (DHCP), and power on. Open the boot menu (usually F12, F10 or Esc) and pick the USB stick (UEFI entry preferred).
-2. In the menu, **do nothing**: in 10 seconds the first entry runs. If the screen stays blank or freezes, reboot and choose *SAFE GRAPHICS*; if the box hangs when idle on an AMD CPU, choose *AMD FREEZE WORKAROUND*; if the keyboard does not respond, *COMPATIBILITY*.
+2. In the menu, **do nothing** (on some legacy-BIOS machines the stick sits on a plain boot splash for 2 to 3 minutes before the installer screen appears; this is normal, wait): in 10 seconds the first entry runs. If the screen stays blank or freezes, reboot and choose *SAFE GRAPHICS*; if the box hangs when idle on an AMD CPU, choose *AMD FREEZE WORKAROUND*; if the keyboard does not respond, *COMPATIBILITY*.
    *INTERROGATE only* reads the machine and emails the result without installing or erasing anything.
 3. The installer picks the **first internal disk** (never the stick, never a USB disk). If that disk already holds an installation it shows a **60 second countdown; press any key to cancel**, otherwise it erases the disk and installs. If there is no usable internal disk it says why (cable, BIOS storage mode, too small) and emails you; this is not yet a hardware verdict.
 4. The machine reboots into the installed system (UEFI: automatically from the new disk; legacy BIOS: if it shows "installed N minutes ago, remove the stick", unplug the stick and power on). **No login is needed.**

@@ -171,8 +171,8 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       let i = 0;
       while (!finished) {
         const el = Math.floor((Date.now() - started) / 1000);
-        tick(`working: ${mmss(el)} so far${wd.paused ? "  (PAUSED: too hot, waiting to cool)" : ""}. CPU peak ${wd.current.peak} C. Nothing for you to do. `);
-        if (i > 0 && i % 20 === 0) { endTick(); console.log(`   [${now()}] ${mmss(el)} elapsed; CPU peak ${wd.current.peak} C (pauses at ${wd.current.limit} C); load ${readFileSync("/proc/loadavg", "utf8").split(" ")[0]}`); await t.gauge("run.elapsed", el, {}, "s"); }
+        tick(`working: ${mmss(el)} so far${wd.paused ? "  (PAUSED: too hot, waiting to cool)" : ""}. ${Number(wd.current.peak) > 0 ? `CPU peak ${wd.current.peak} C` : "no temperature sensor"}. Nothing for you to do. `);
+        if (i > 0 && i % 20 === 0) { endTick(); console.log(`   [${now()}] ${mmss(el)} elapsed; ${Number(wd.current.peak) > 0 ? `CPU peak ${wd.current.peak} C (pauses at ${wd.current.limit} C)` : "no CPU temperature sensor, heat protection inactive"}; load ${readFileSync("/proc/loadavg", "utf8").split(" ")[0]}`); await t.gauge("run.elapsed", el, {}, "s"); }
         i++; await sleep(tick1);
       }
       endTick();

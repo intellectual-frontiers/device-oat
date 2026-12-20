@@ -140,7 +140,7 @@ else
   ch grub-install --target=i386-pc "$disk" >>"$LOG" 2>&1 || fail "grub-install (BIOS) failed"
 fi
 ch update-grub >>"$LOG" 2>&1 || fail "update-grub failed"
-install -d -m 0750 $T/etc/device-oat; [ -r /etc/device-oat/mail.conf ] && install -m 0600 /etc/device-oat/mail.conf $T/etc/device-oat/mail.conf
+install -d -m 0755 $T/etc/device-oat; [ -r /etc/device-oat/mail.conf ] && install -m 0600 /etc/device-oat/mail.conf $T/etc/device-oat/mail.conf
 # self-check of what was just built
 okk=1; ls $T/boot/vmlinuz-* >/dev/null 2>&1 || okk=0; ch getent passwd snshah >/dev/null || okk=0; ch sshd -t 2>>"$LOG" || okk=0
 [ $efi = 1 ] && { [ -e $T/boot/efi/EFI/BOOT/BOOTX64.EFI ] || okk=0; }
@@ -150,7 +150,7 @@ grep -q "$uuid_root" $T/boot/grub/grub.cfg || okk=0
 [ $okk = 1 ] || fail "installed, but a self-check failed (kernel, user, sshd or boot loader): see the log"
 date -u +%FT%TZ > $T/etc/device-oat/installed          # written last: only a verified install carries the marker
 cp "$LOG" $T/var/device-oat/installer.log 2>/dev/null
-wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chmod -R go-rwx $T/var/device-oat
+wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chown -R root:adm $T/var/device-oat 2>/dev/null; ch chown -R root:adm /var/device-oat; chmod 2750 $T/var/device-oat; chmod -R g+rX,o-rwx $T/var/device-oat   # adm (snshah) may read state and verdicts; the mail key stays root-only 0600
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
 ok "INSTALLED. Rebooting into the new system in 10 s."

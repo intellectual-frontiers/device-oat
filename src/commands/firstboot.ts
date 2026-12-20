@@ -59,7 +59,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   const inv = await collectInventory();
   const addrs = (): readonly string[] => addresses();
   const subj = (label: string): string => subjectFor(label, inv.system.product, inv.system.serial || String(inv.machineId), addrs());
-  const note = (label: string, body: string, patienceMs = 0): Promise<Delivery> => deliver(paths.var, mail, subj(label), body, sayAsk, patienceMs);
+  const note = (label: string, body: string, patienceMs = 0): Promise<Delivery> => deliver(paths.var, mail, subj(label), body, (m) => (m.startsWith("email sent") ? sayOk(m) : sayAsk(m)), patienceMs);
   const removeKey = (): void => { try { rmSync(paths.mailConf, { force: true }); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } };
   const finishedMarker = join(paths.var, "acceptance.done");
   await replaySpool(telemetryEndpoint, join(paths.otel, "spool.jsonl"));

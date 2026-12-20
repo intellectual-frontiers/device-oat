@@ -76,6 +76,7 @@ const latestRun = (runs: string): string | null => { try { return readdirSync(ru
 export const main = async (argv: readonly string[]): Promise<number> => {
   const cmd = parseArgs(argv);
   const paths = defaultPaths();
+  if ((cmd.tag === "status" || cmd.tag === "report" || cmd.tag === "logs") && existsSync(paths.var)) { try { readdirSync(paths.var); } catch { console.error("device-oat: cannot read /var/device-oat as this user. Use: sudo device-oat " + cmd.tag + "  (or join the adm group)"); return 3; } }
   switch (cmd.tag) {
     case "help": console.log(HELP); return 0;
     case "version": console.log("device-oat 0.1.0"); return 0;
@@ -117,7 +118,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
         `services    firstboot=${sh("systemctl is-active device-oat-firstboot")}  collector=${sh("systemctl is-active device-oat-otelcol")}  ssh=${sh("systemctl is-active ssh")}`,
         `email       ${existsSync(paths.mailConf) ? "mail.conf present" : "NO mail.conf (key removed or never installed)"}; waiting to send: ${pending(paths.var).length}`,
         `final       ${existsSync(join(paths.var, "final.txt")) ? "saved: run device-oat report" : "not yet"}`,
-        `screen      ${sh("tail -c 300 /var/device-oat/firstboot.log 2>/dev/null | tr '\\r' '\\n' | tail -1")}`,
+        `screen      ${sh("tail -c 600 /var/device-oat/firstboot.log 2>/dev/null | tr '\\r' '\\n' | sed 's/\\x1b\\[[0-9;?]*[A-Za-z]//g' | tail -1")}`,
       ];
       console.log(lines.join("\n")); return 0;
     }
@@ -145,7 +146,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return 0;
     }
     case "logs": {
-      const p = Bun.spawn(["journalctl", "-k", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "-u", "device-oat-installer", "-u", "ssh", "-p", "info", "--no-pager", ...(cmd.follow ? ["-f", "-n", "50"] : ["-n", "200"])], { stdout: "inherit", stderr: "inherit" });
+      const p = Bun.spawn(["journalctl", "-b", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "-u", "device-oat-installer", "-u", "ssh", "+", "_TRANSPORT=kernel", "-p", "info", "--no-pager", ...(cmd.follow ? ["-f", "-n", "50"] : ["-n", "200"])], { stdout: "inherit", stderr: "inherit" });
       return p.exited;
     }
     default: return assertNever(cmd, "Command");
