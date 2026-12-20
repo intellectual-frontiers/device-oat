@@ -55,7 +55,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   const confText = await Bun.file(paths.mailConf).text().catch(() => null);
   const parsed = confText === null ? null : parseMailConf(confText);
   const mail: MailConfig | null = parsed !== null && parsed.tag === "ok" ? parsed.value : null;
-  if (mail === null) sayBad(confText === null ? "NO mail.conf on this machine: no email can be sent. Results stay on this disk." : `mail.conf unusable: ${parsed !== null && parsed.tag === "err" ? parsed.error.why : ""}`);
+  if (mail === null && !existsSync(join(paths.var, "acceptance.done"))) sayBad(confText === null ? "NO mail.conf on this machine: no email can be sent. Results stay on this disk." : `mail.conf unusable: ${parsed !== null && parsed.tag === "err" ? parsed.error.why : ""}`);
   const inv = await collectInventory();
   const addrs = (): readonly string[] => addresses();
   const subj = (label: string): string => subjectFor(label, inv.system.product, inv.system.serial || String(inv.machineId), addrs());
@@ -125,13 +125,21 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
     const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
     void note("PROGRESS", `Still running after ${Math.round((Date.now() - t0) / 60000)} min. Step: ${st !== null && st.tag === "running" ? `${st.step} (since ${st.since}, last sign of life ${st.heartbeat})` : "unknown"}.\nIf this email stops arriving, the machine has frozen or lost power.`);
   }, 30 * 60_000);
-  let res: Awaited<ReturnType<typeof runTests>>;
-  try {
-    res = await runTests(paths, { depth: cfg.depth, telemetryEndpoint, tjmax: cfg.tjmax, email: false, note: async (s, b) => { await note(s.replace(/:.*/, ""), b); } });
-  } catch (e: unknown) {
+  let res: Awaited<ReturnType<typeof runTests>> | null = null;
+  let lastErr = "";
+  for (let attempt = 1; attempt <= 2 && res === null; attempt++) {   // a software error gets one retry before it is reported
+    try {
+      res = await runTests(paths, { depth: cfg.depth, telemetryEndpoint, tjmax: cfg.tjmax, email: false, note: async (s, b) => { await note(s.replace(/:.*/, ""), b); } });
+    } catch (e: unknown) {
+      lastErr = e instanceof Error ? (e.stack ?? e.message) : String(e);
+      sayBad(`controller error (try ${attempt} of 2): ${lastErr.split("\n")[0]}`);
+      if (attempt < 2) await Bun.sleep(30_000);
+    }
+  }
+  if (res === null) {
     clearInterval(flusher); clearInterval(heart);
     writeAtomic(attemptsFile, String(attempts - 1));    // a software error is not evidence of unstable hardware
-    const msg = `The controller itself failed (a software or environment error, not a verdict on the hardware):\n${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n\nRun: ssh in and use device-oat logs; fix, then run: device-oat test`;
+    const msg = `The controller itself failed twice (a software or environment error, not a verdict on the hardware):\n${lastErr}\n\nssh in, use device-oat logs, then run: device-oat test`;
     sayBad(msg); return finish("CONTROLLER ERROR (inconclusive)", msg, "error");
   }
   clearInterval(flusher); clearInterval(heart);

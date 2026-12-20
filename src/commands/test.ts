@@ -78,8 +78,14 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
   const prof: Profile = o.profile ?? profileFor(o.depth);
   // one test run at a time: an SSH `device-oat test` must not overlap the first-boot run
   const lock = join(paths.var, "test.lock"); mkdirSync(paths.var, { recursive: true });
-  try { const pid = Number(readFileSync(lock, "utf8")); if (pid > 0 && pid !== process.pid && (() => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("device-oat"); } catch { return false; } })()) throw new Error(`another test run is already in progress (pid ${pid}); watch it with: device-oat status`); } catch (e: unknown) { if (e instanceof Error && e.message.startsWith("another")) throw e; }
-  writeFileSync(lock, String(process.pid));
+  const bootId = (() => { try { return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(); } catch { return "noboot"; } })();
+  try {
+    const [lockBoot, lockPid] = readFileSync(lock, "utf8").trim().split(" ");
+    const pid = Number(lockPid);
+    // a lock from an earlier boot is stale whatever its pid (pids repeat across boots); within this boot the pid must be a live device-oat
+    if (lockBoot === bootId && pid > 0 && pid !== process.pid && (() => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("device-oat"); } catch { return false; } })()) throw new Error(`another test run is already in progress (pid ${pid}); watch it with: device-oat status`);
+  } catch (e: unknown) { if (e instanceof Error && e.message.startsWith("another")) throw e; }
+  writeFileSync(lock, `${bootId} ${process.pid}`);
   const runId = newRunId();
   const dir = join(paths.runs, runId); mkdirSync(dir, { recursive: true });
   const logs = join(dir, "logs"); mkdirSync(logs, { recursive: true });
