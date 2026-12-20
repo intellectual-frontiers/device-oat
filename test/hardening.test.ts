@@ -44,3 +44,15 @@ test("the journalctl query is accepted by the real journalctl", () => {
   expect(r.stderr.toString()).not.toContain("can only be used");
   expect(r.stderr.toString()).not.toContain("Failed to");
 });
+import { partsFromRows, vanished } from "../src/osq/components.ts";
+import { evaluate } from "../src/evaluate/verdict.ts";
+import { evidence } from "./fixtures.ts";
+test("a part that disappears during the run is a failure even if all tests passed", () => {
+  const before = partsFromRows({ memory: [], pci: [{ pci_slot: "0000:00:1f.6", vendor: "Intel", model: "NIC", pci_class: "Ethernet" }], usb: [], nics: [], disks: [{ serial: "S1", name: "sda", model: "m", size: "1" }] });
+  const after = before.filter((p) => p.kind !== "disk");
+  const gone = vanished(before, after);
+  expect(gone.map((g) => g.kind)).toEqual(["disk"]);
+  const r = evaluate({ ...evidence(), vanished: gone });
+  expect(r.verdict.tag).toBe("retire");
+  expect(r.machineFindings.some((f) => f.code === "component-vanished")).toBe(true);
+});

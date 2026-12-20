@@ -14,6 +14,11 @@ mkdir -p "$OUT"; rm -rf "$B"; mkdir -p "$B"
 # 2. the collector (cached in out/)
 OC=$OUT/otelcol-contrib-$OV
 [ -x "$OC" ] || { curl -fsSL "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v$OV/otelcol-contrib_${OV}_linux_amd64.tar.gz" | tar -xz -C "$OUT" otelcol-contrib && mv "$OUT/otelcol-contrib" "$OC"; }
+# 3. osquery, pinned by version and sha256 (the build stops if the hash differs)
+OQV=${OSQUERY_VERSION:-5.19.0}; OQSHA=${OSQUERY_SHA256:-b97b1fdc717c7aa6afad0e5af991e555d1316a65bcb79224549d8ac29b05af5f}
+OQ=$OUT/osquery_${OQV}-1.linux_amd64.deb
+[ -f "$OQ" ] || curl -fsSL -o "$OQ" "https://github.com/osquery/osquery/releases/download/$OQV/osquery_${OQV}-1.linux_amd64.deb"
+echo "$OQSHA  $OQ" | sha256sum -c - || { echo "osquery package hash mismatch: refusing to build" >&2; exit 1; }
 cd "$B"
 lb config --distribution trixie --architectures amd64 --linux-flavours amd64 \
   --archive-areas "main contrib non-free non-free-firmware" --parent-archive-areas "main contrib non-free non-free-firmware" \
@@ -28,6 +33,10 @@ install -d "$C/opt/device-oat/bin" "$C/opt/device-oat/otelcol" "$C/etc/device-oa
 install -m 0755 "$ROOT/dist/device-oat" "$C/opt/device-oat/bin/device-oat"
 install -m 0755 "$OC" "$C/opt/device-oat/otelcol/otelcol-contrib"
 install -m 0644 "$ROOT/deploy/otelcol/config.yaml" "$C/etc/device-oat/otelcol.yaml"
+install -d "$C/etc/osquery" config/packages.chroot
+install -m 0644 "$ROOT/deploy/osquery/osquery.conf" "$C/etc/osquery/osquery.conf"
+install -m 0644 "$ROOT/deploy/osquery/osquery.flags" "$C/etc/osquery/osquery.flags"
+cp "$OQ" config/packages.chroot/
 date +%s > "$C/etc/device-oat/build-epoch"   # lower bound for the clock: some machines boot with a clock in 2009
 
 lb build 2>&1 | tee "$OUT/build.log"

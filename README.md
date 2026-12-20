@@ -12,6 +12,8 @@
 | `device-oat interrogate` | Read-only inventory and health check: machine, CPU, RAM, network, temperatures, every disk with its role and SMART health, kernel errors. Prints a verdict and can email it. | never |
 | `device-oat test [--depth quick\|standard\|thorough]` | Memory, CPU and disk read tests with heat protection and live progress.  | never |
 | `device-oat wipe-test <disk> --confirm <serial>` | Erase and write-verify a **spare** disk. Refuses the disk the system runs from and the installer stick.  | only that disk |
+| `device-oat sql "select ..."` | Query the ledger (`oat_runs`, `oat_findings`, `oat_components`, `oat_emails`, `oat_flight`) as JSON. One read-only SELECT. | no |
+| `device-oat drift` | Compare the machine's parts now with the list accepted at the last good verdict (memory modules, PCI, USB, network, disks). | no |
 | `device-oat status` | The latest run, in brief. | no |
 | `device-oat report [run-id]` | Print a saved report. | no |
 | `device-oat paths` | Where configuration, code and state live. | no |
@@ -93,6 +95,19 @@ sudo device-oat interrogate --no-email
 ## Email
 
 Copy `deploy/mail.conf.example` to `/etc/device-oat/mail.conf`, fill in your values, and run `chmod 600` on it. Two transports are supported: the Cloudflare Email Service (`CF_ACCOUNT_ID`, `CF_API_TOKEN`) or SMTP (`SMTP_URL`, `SMTP_USER`, `SMTP_PASS`). **Never commit this file**; it is ignored by git. The key is never written to logs or telemetry.
+
+## osquery
+
+osquery 5.19 is installed on the stick and on every installed machine (pinned by version and sha256 in `image/build.sh`; the build stops if the hash differs). It is local only: no fleet, no extensions, no listening port. device-oat uses it for the parts list (memory modules, PCI, USB, network interfaces), and the old collectors remain as fallback. Everything osquery does not cover (SMART, memtester, fio, stress-ng, heat, wiping, email) stays with the dedicated tools.
+
+Every run writes `/var/device-oat/ledger.db` (SQLite). osquery exposes it as tables, so on the machine you can ask questions in plain SQL:
+```sh
+osqueryi "select code, message from oat_findings where severity='fail'"
+osqueryi "select at, step, load1, mem_free_mib from oat_flight order by at desc limit 6"   # the last minute before a freeze
+device-oat sql "select verdict, started_at from oat_runs"
+device-oat drift                                                                              # has anyone changed the parts since acceptance?
+```
+Parts are recorded before, during and after the burn-in; a part that disappears is a `component-vanished` failure even if every stress tool passed. `osqueryd` writes its scheduled results to `/var/log/osquery/`, and the collector ingests them, so they appear in the same telemetry as everything else.
 
 ## Telemetry
 

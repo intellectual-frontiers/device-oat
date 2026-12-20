@@ -10,6 +10,8 @@ import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
 import { wipeTest } from "./commands/wipe-test.ts";
+import { querySql } from "./ledger/ledger.ts";
+import { snapshot, vanished } from "./osq/components.ts";
 import { logsArgs } from "./commands/logs.ts";
 import { firstboot } from "./commands/firstboot.ts";
 import { deliver } from "./mail/outbox.ts";
@@ -24,6 +26,8 @@ export type Command =
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
   | { readonly tag: "plan-install" }
+  | { readonly tag: "sql"; readonly query: string }
+  | { readonly tag: "drift" }
   | { readonly tag: "notify"; readonly subject: string; readonly body: string }
   | { readonly tag: "report"; readonly runId: string | null }
   | { readonly tag: "paths" }
@@ -42,6 +46,8 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status" };
     case "plan-install": return { tag: "plan-install" };
+    case "sql": return { tag: "sql", query: rest.join(" ") };
+    case "drift": return { tag: "drift" };
     case "notify": return { tag: "notify", subject: rest[0] ?? "(no subject)", body: rest[1] ?? "" };
     case "logs": return { tag: "logs", follow: rest.includes("-f") };
     case "firstboot": return { tag: "firstboot" };
@@ -58,6 +64,8 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
   device-oat status                     the latest run, in brief
   device-oat logs [-f]                  messages from the controller and collector (live with -f)
+  device-oat sql "<select ...>"         query the ledger (runs, findings, components, emails, flight) as JSON
+  device-oat drift                      compare the parts now with the accepted parts list
   device-oat report [run-id]            print a saved report
   device-oat paths                      where configuration, code and state live
 `;
@@ -130,6 +138,21 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       const mail = await Bun.file(paths.mailConf).text().then((t) => { const c = parseMailConf(t); return c.tag === "ok" ? c.value : null; }).catch(() => null);
       const sent = await deliver(paths.var, mail, cmd.subject, cmd.body, (() => { let last = ""; return (m: string): void => { const k = m.replace(/\d+/g, "#"); if (k !== last) { console.log(m); last = k; } }; })(), 600_000);
       return sent === "sent" ? 0 : 1;
+    }
+    case "sql": {
+      try { console.log(JSON.stringify(querySql(join(paths.var, "ledger.db"), cmd.query), null, 2)); return 0; } catch (e: unknown) { console.error(existsSync(join(paths.var, "ledger.db")) ? `device-oat sql: ${e instanceof Error ? e.message : String(e)}` : "device-oat sql: no ledger yet (it is created by the first test run)"); return 2; }
+    }
+    case "drift": {
+      let accepted: readonly Record<string, unknown>[] = [];
+      try { accepted = querySql(join(paths.var, "ledger.db"), "select kind, component_id, detail from oat_components where phase='accepted' and run_id=(select max(run_id) from oat_components where phase='accepted')"); } catch { /* no ledger */ }
+      if (accepted.length === 0) { console.log("no accepted parts list yet: it is recorded when a test run ends in a reuse verdict"); return 1; }
+      const now = await snapshot();
+      const acc = accepted.map((r) => ({ kind: String(r["kind"]), id: String(r["component_id"]), detail: String(r["detail"]) }));
+      const missing = vanished(acc, now), added = vanished(now, acc);
+      for (const p of missing) console.log(`MISSING  ${p.kind} ${p.detail || p.id}`);
+      for (const p of added) console.log(`NEW      ${p.kind} ${p.detail || p.id}`);
+      console.log(missing.length + added.length === 0 ? "no drift: the parts match the accepted list" : `${missing.length} missing, ${added.length} new since acceptance`);
+      return missing.length + added.length === 0 ? 0 : 1;
     }
     case "plan-install": {
       const disks = await collectDisks();

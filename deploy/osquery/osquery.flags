@@ -1,0 +1,15 @@
+--config_plugin=filesystem
+--config_path=/etc/osquery/osquery.conf
+--logger_plugin=filesystem
+--logger_path=/var/log/osquery
+--disable_extensions=true
+--disable_watchdog=false
+--watchdog_memory_limit=200
+--watchdog_utilization_limit=30
+--watchdog_delay=60
+--database_path=/var/osquery/osquery.db
+--pidfile=/var/osquery/osqueryd.pidfile
+--host_identifier=hostname
+--disable_events=false
+--enable_file_events=false
+--disable_logging=false

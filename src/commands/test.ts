@@ -11,6 +11,8 @@ import { makeTelemetry, type Telemetry } from "../otel/emit.ts";
 import { send, parseMailConf, type MailConfig } from "../mail/mail.ts";
 import { freezeAll, killAll, resumeAll, startJob, type Job } from "../run/proc.ts";
 import { profileFor, type Depth, type Profile } from "../run/profile.ts";
+import { openLedger } from "../ledger/ledger.ts";
+import { snapshot, toRows, vanished, type Part } from "../osq/components.ts";
 import { saveState, type Step } from "../run/state.ts";
 import { defaultTiming, initial, limitsFromTjmax, step as thermalStep, type State as ThermalState } from "../thermal/policy.ts";
 import { cpuSensors, cpuTjmax, driveSensors, hottest, throttleCount } from "../thermal/sensors.ts";
@@ -104,6 +106,11 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
   const mailCfg: MailConfig | null = await (async () => { try { const c = parseMailConf(await Bun.file(paths.mailConf).text()); return c.tag === "ok" ? c.value : null; } catch { return null; } })();
   const mail = async (subject: string, body: string): Promise<void> => { if (o.note !== undefined) { if (!subject.startsWith("DONE")) await o.note(subject, body); return; } if (o.email && mailCfg !== null) { const r = await send(mailCfg, `${inventory.machineId}: ${subject}`, body); await t.log(r.tag === "ok" ? "INFO" : "WARN", `email ${subject}: ${r.tag === "ok" ? "sent" : r.error.why}`); } };
 
+  const ledger = (() => { try { return openLedger(join(paths.var, "ledger.db")); } catch { return null; } })();   // the ledger must never stop a run
+  ledger?.startRun(runId, o.depth, String(inventory.machineId));
+  let partsBefore: readonly Part[] = []; const gone: Part[] = [];
+  let devicesNow = 0;
+  const flightTimer = setInterval(() => { try { ledger?.flight({ at: now(), runId, step: curStep, load1: Number(readFileSync("/proc/loadavg", "utf8").split(" ")[0]), cpuC: null, memFreeMiB: memAvailMiB(), devices: devicesNow }); } catch { /* ignore */ } }, 10_000);
   return t.span("test", { "device.oat.depth": o.depth }, async () => {
     await t.log("INFO", "test run started", { depth: o.depth, cpu: inventory.cpu.model });
     await mail("START: test run", `device-oat test (${o.depth}) started ${now()}\n${inventory.system.manufacturer} ${inventory.system.product}, ${inventory.cpu.model}, ${inventory.memory.totalMiB} MiB RAM`);
@@ -114,6 +121,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     const smartBefore = new Map<string, Awaited<ReturnType<typeof readSmart>>>();
     for (const d of ids) smartBefore.set(d.name, await t.span("disk.smart", { disk: d.name, when: "before" }, () => readSmart(d.path)));
 
+    partsBefore = await snapshot(); devicesNow = partsBefore.length; ledger?.addComponents(toRows(runId, "before", partsBefore));
     banner(3, 6, "Testing memory, processor and disks", `This is the long part. The burn-in alone takes about ${Math.round(prof.burnSecs / 60)} min; it pauses by itself if the machine gets too hot.`);
     const wd = new Watchdog(inventory.cpu.model, o.tjmax, t, () => undefined, (m) => { endTick(); sayBad(m); void mail("HEAT", m); });
     const wdDone = wd.start();
@@ -178,7 +186,8 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       while (!finished) {
         const el = Math.floor((Date.now() - started) / 1000);
         tick(`working: ${mmss(el)} so far${wd.paused ? "  (PAUSED: too hot, waiting to cool)" : ""}. ${Number(wd.current.peak) > 0 ? `CPU peak ${wd.current.peak} C` : "no temperature sensor"}. Nothing for you to do. `);
-        if (i > 0 && i % 20 === 0) { endTick(); console.log(`   [${now()}] ${mmss(el)} elapsed; ${Number(wd.current.peak) > 0 ? `CPU peak ${wd.current.peak} C (pauses at ${wd.current.limit} C)` : "no CPU temperature sensor, heat protection inactive"}; load ${readFileSync("/proc/loadavg", "utf8").split(" ")[0]}`); await t.gauge("run.elapsed", el, {}, "s"); }
+        if (i > 0 && i % 20 === 0) { await t.log("INFO", `${mmss(el)} elapsed; cpu peak ${wd.current.peak} C; load ${readFileSync("/proc/loadavg", "utf8").split(" ")[0]}`); await t.gauge("run.elapsed", el, {}, "s"); }
+        if (i > 0 && i % 180 === 0) { try { gone.push(...vanished(partsBefore, await snapshot())); } catch { /* a failed snapshot is not a verdict */ } }   // hardware that drops out mid-run
         i++; await sleep(tick1);
       }
       endTick();
@@ -192,6 +201,8 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     await t.log("INFO", "tests finished", { aborted: wd.aborted });
     await mail("MIDDLE: tests finished", `Memory: ${memory.tag}. Burn-in: ${cpu.tag}. Disks scanned: ${scans.length}.`);
 
+    const partsAfter = await snapshot(); ledger?.addComponents(toRows(runId, "after", partsAfter));
+    const missing = [...vanished(partsBefore, partsAfter), ...gone.filter((g) => !partsAfter.some((p) => p.kind === g.kind && p.id === g.id))];
     setStep("smart-after");
     banner(4, 6, "Checking the disks again", "Nearly there.");
     const disks: DiskEvidence[] = [];
@@ -200,13 +211,16 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
 
     setStep("verdict");
     banner(5, 6, "Working out the verdict");
-    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), installOk: null };
+    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), installOk: null, vanished: [...new Map(missing.map((m) => [`${m.kind}|${m.id}`, m])).values()] };
     const report = evaluate(evidence);
     const text = renderReport(report);
     setStep("report");
     banner(6, 6, "Saving the report");
     await Bun.write(join(dir, "report.json"), JSON.stringify(report, null, 2));
     await Bun.write(join(dir, "report.txt"), `${text}\n`);
+    for (const f of [...report.machineFindings, ...report.disks.flatMap((d) => d.findings)]) ledger?.addFinding({ runId, severity: f.severity, code: f.code, subject: f.subject.tag === "disk" ? f.subject.name : "machine", message: f.message, traceId: t.traceId });
+    ledger?.finishRun(runId, report.verdict.tag);
+    if (report.verdict.tag.startsWith("reuse")) ledger?.addComponents(toRows(runId, "accepted", partsAfter));   // the accepted parts list that `device-oat drift` compares against
     finishedFlag = true;
     saveState(statePath, { tag: "finished", runId, at: now(), verdict: report.verdict.tag });
     await mail(`DONE: ${report.verdict.tag}`, text);
@@ -218,6 +232,6 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       default: sayAsk(`DONE. RESULT: ${report.verdict.tag.replaceAll("-", " ").toUpperCase()}. Read the notes above.`);
     }
     return { runId, text, verdict: report.verdict.tag };
-  }).finally(() => { clearInterval(hb); try { rmSync(lock, { force: true }); } catch { /* ignore */ } });
+  }).finally(() => { clearInterval(hb); clearInterval(flightTimer); try { ledger?.close(); } catch { /* ignore */ } try { rmSync(lock, { force: true }); } catch { /* ignore */ } });
 };
 

@@ -11,6 +11,10 @@ receivers:
   journald:
     dmesg: true                      # kernel messages: machine checks, I/O errors, NVMe resets, thermal
     priority: info
+  filelog/osquery:                    # osquery results (scheduled checks, differential changes) join the same telemetry
+    include: [/var/log/osquery/osqueryd.results.log]
+    start_at: beginning
+    storage: file_storage
 extensions:
   file_storage:
     directory: /var/device-oat/otel/state
@@ -28,6 +32,6 @@ exporters:
 service:
   extensions: [file_storage]
   pipelines:
-    logs:    { receivers: [otlp, journald], processors: [resourcedetection, batch], exporters: [file/logs] }
+    logs:    { receivers: [otlp, journald, filelog/osquery], processors: [resourcedetection, batch], exporters: [file/logs] }
     metrics: { receivers: [otlp, hostmetrics],             processors: [resourcedetection, batch], exporters: [file/metrics, prometheus] }
     traces:  { receivers: [otlp],                           processors: [resourcedetection, batch], exporters: [file/traces] }

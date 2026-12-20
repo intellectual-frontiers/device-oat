@@ -1,8 +1,9 @@
 /** The ledger: one SQLite file that holds the machine's medical record. osquery's ATC reads it as tables (oat_*); device-oat reads it too.
  *  Never holds secrets. WAL mode so osquery can read while a run writes. */
 import { Database } from "bun:sqlite";
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 export const SCHEMA_VERSION = 1;
 
@@ -63,6 +64,10 @@ export const isReadOnlySql = (sql: string): boolean => {
 
 export const querySql = (path: string, sql: string): readonly Record<string, unknown>[] => {
   if (!isReadOnlySql(sql)) throw new Error("only a single read-only SELECT is allowed");
-  const db = new Database(path, { readonly: true });
-  try { return db.query(sql).all() as Record<string, unknown>[]; } finally { db.close(); }
+  const read = (file: string): Record<string, unknown>[] => { const db = new Database(file, { readonly: true }); try { return db.query(sql).all() as Record<string, unknown>[]; } finally { db.close(); } };
+  try { return read(path); } catch {
+    // a reader without write access to the -wal/-shm files (group adm) works on a private copy
+    const dir = mkdtempSync(join(tmpdir(), "oat-sql-"));
+    try { for (const ext of ["", "-wal", "-shm"]) { try { copyFileSync(path + ext, join(dir, `l.db${ext}`)); } catch { /* absent */ } } return read(join(dir, "l.db")); } finally { rmSync(dir, { recursive: true, force: true }); }
+  }
 };
