@@ -11,6 +11,7 @@
 |---|---|---|
 | `device-oat interrogate` | Read-only inventory and health check: machine, CPU, RAM, network, temperatures, every disk with its role and SMART health, kernel errors. Prints a verdict and can email it. | never |
 | `device-oat test [--depth quick\|standard\|thorough]` | Memory, CPU and disk read tests with heat protection and live progress.  | never |
+| `device-oat firmware check` / `ensure [--flash]` | Finds BIOS and device firmware that is behind (fwupd/LVFS, plus a BIOS-age and vendor-link fallback). `check` only reads. `ensure` installs only through safety gates (config `firmwareAutoUpdate: "install"` or `--flash`, AC power, ESP mounted, no test running) and otherwise emails FIRMWARE MAY BE BEHIND with exact steps. Never reboots. Real flashing is untested. |
 | `device-oat wipe-test <disk> --confirm <serial>` | Erase and write-verify a **spare** disk. Refuses the disk the system runs from and the installer stick.  | only that disk |
 | `device-oat sql "select ..."` | Query the ledger (`oat_runs`, `oat_findings`, `oat_components`, `oat_emails`, `oat_flight`) as JSON. One read-only SELECT. | no |
 | `device-oat rules` | Verdict rules as SQL; rows appear only for what is wrong. | no |

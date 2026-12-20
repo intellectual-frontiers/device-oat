@@ -196,3 +196,38 @@ test("ready mail says the install copied an image and did not securely wipe", ()
   expect(t).toContain("COPIED from the stick");
   expect(t).toContain("NOT securely wiped");
 });
+
+import { parseFwupd, behind, flashGate, biosAgeYears, emailBody, vendorLink } from "../src/commands/firmware.ts";
+const DEVS = JSON.stringify({ Devices: [
+  { Name: "System Firmware", DeviceId: "aa", Vendor: "Intel", Version: "0.0.80", Flags: ["updatable", "internal"] },
+  { Name: "WDS100T2X0C", DeviceId: "bb", Vendor: "WD", Version: "111110WD", Flags: ["updatable"] },
+  { Name: "No version", DeviceId: "cc", Version: "" },
+] });
+const UPS = JSON.stringify({ Devices: [{ DeviceId: "aa", Releases: [{ Version: "0.0.84", Summary: "Security fixes" }] }] });
+test("firmware: parse fwupd output, find what is behind", () => {
+  const d = parseFwupd(DEVS, UPS);
+  expect(d.length).toBe(2);
+  expect(behind(d).map((x) => x.id)).toEqual(["aa"]);
+  expect(parseFwupd("garbage", "")).toEqual([]);
+});
+test("firmware: every safety gate blocks a flash", () => {
+  const dev = parseFwupd(DEVS, UPS)[0]!;
+  const ok = { mode: "install" as const, typedFlash: false, acOnline: true, batteryPct: null, espMounted: true, testActive: false, device: dev };
+  expect(flashGate(ok).tag).toBe("pass");
+  expect(flashGate({ ...ok, mode: "report" }).tag).toBe("blocked");
+  expect(flashGate({ ...ok, mode: "report", typedFlash: true }).tag).toBe("pass");
+  expect(flashGate({ ...ok, acOnline: false }).tag).toBe("blocked");
+  expect(flashGate({ ...ok, espMounted: false }).tag).toBe("blocked");
+  expect(flashGate({ ...ok, testActive: true }).tag).toBe("blocked");
+  expect(flashGate({ ...ok, device: { ...dev, updatable: false } }).tag).toBe("blocked");
+  expect(flashGate({ ...ok, device: { ...dev, newest: null } }).tag).toBe("blocked");
+});
+test("firmware: bios age, vendor link and the email say what to do", () => {
+  expect(biosAgeYears("2019-05-01", new Date("2021-05-01"))).toBeCloseTo(2, 0);
+  expect(biosAgeYears("05/01/2019", new Date("2021-05-01"))).toBeCloseTo(2, 0);
+  expect(biosAgeYears("unknown")).toBeNull();
+  expect(vendorLink("Intel Corporation", "NUC8i7BEB")).toContain("intel.com");
+  expect(vendorLink("Obscure Inc", "X1")).toContain("duckduckgo");
+  const b = emailBody("h", { vendor: "Intel", board: "NUC", version: "1", date: "2019-05-01" }, behind(parseFwupd(DEVS, UPS)), [], null);
+  expect(b).toContain("HOW TO UPDATE"); expect(b).toContain("sudo fwupdmgr update"); expect(b).toContain("0.0.84");
+});
