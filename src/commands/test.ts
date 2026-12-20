@@ -8,7 +8,9 @@ import { readSmart } from "../collect/smart.ts";
 import type { Finding, CpuResult, DiskEvidence, DiskIdentity, Evidence, MemoryResult, Outcome, SurfaceResult, ThermalSummary } from "../domain/types.ts";
 import { evaluate } from "../evaluate/verdict.ts";
 import { makeTelemetry, type Telemetry } from "../otel/emit.ts";
-import { send, parseMailConf, type MailConfig } from "../mail/mail.ts";
+import { parseMailConf, type MailConfig } from "../mail/mail.ts";
+import { deliver } from "../mail/outbox.ts";
+import { liveAddresses } from "../mail/compose.ts";
 import { freezeAll, killAll, resumeAll, startJob, type Job } from "../run/proc.ts";
 import { profileFor, type Depth, type Profile } from "../run/profile.ts";
 import { openLedger } from "../ledger/ledger.ts";
@@ -178,7 +180,16 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
   const inventory = await collectInventory();
   const t = makeTelemetry({ endpoint: o.telemetryEndpoint, spoolPath: join(paths.otel, "spool.jsonl"), machineId: inventory.machineId, runId });
   const mailCfg: MailConfig | null = await (async () => { try { const c = parseMailConf(await Bun.file(paths.mailConf).text()); return c.tag === "ok" ? c.value : null; } catch { return null; } })();
-  const mail = async (subject: string, body: string): Promise<void> => { if (o.note !== undefined) { if (!subject.startsWith("DONE")) await o.note(subject, body); return; } if (o.email && mailCfg !== null) { const r = await send(mailCfg, `${inventory.machineId}: ${subject}`, body); await t.log(r.tag === "ok" ? "INFO" : "WARN", `email ${subject}: ${r.tag === "ok" ? "sent" : r.error.why}`); } };
+  const mail = async (subject: string, body: string): Promise<void> => {
+    if (o.note !== undefined) { if (!subject.startsWith("DONE")) await o.note(subject, body); return; }
+    if (!o.email || /^(START|MIDDLE):/.test(subject)) return;   // a manual or weekly run sends the verdict and any heat alerts, not a mail per step
+    const label = subject.startsWith("DONE: ") ? subject.slice(6).replaceAll("-", " ").toUpperCase() : subject;
+    const subj = `${label} | ${`${inventory.system.manufacturer} ${inventory.system.product}`.trim() || "unknown model"} | ${(inventory.system.serial || String(inventory.machineId)).slice(0, 16)} | {ip}`;
+    const d = await deliver(paths.var, mailCfg, subj, body, () => undefined, 0, 30_000, { ephemeral: !subject.startsWith("DONE"), expand: (x) => x.replace("{ip}", liveAddresses()[0] ?? "no network") });
+    const say = d === "sent" ? "sent" : d === "no-mail-config" ? "NOT sent: no usable /etc/device-oat/mail.conf (kept in the outbox)" : d === "rejected" ? "REJECTED by the mail service" : "queued: the mail service is unreachable, it will be retried";
+    await t.log(d === "sent" ? "INFO" : "WARN", `email ${label}: ${say}`);
+    if (subject.startsWith("DONE")) { endTick(); (d === "sent" ? sayOk : sayAsk)(`email: ${say}`); }
+  };
 
   const ledger = (() => { try { return openLedger(join(paths.var, "ledger.db")); } catch { return null; } })();   // the ledger must never stop a run
   ledger?.startRun(runId, o.depth, String(inventory.machineId));
