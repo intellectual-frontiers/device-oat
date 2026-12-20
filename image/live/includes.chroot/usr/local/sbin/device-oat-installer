@@ -10,6 +10,7 @@ c() { printf '\033[%sm%s\033[0m\n' "$1" "$2"; }
 ok() { c "1;32" "$*"; }; warn() { c "1;33" "$*"; }; bad() { c "1;37;41" " $* "; }
 # evidence that survives a sudden power loss: every step is also written to the stick itself (best effort)
 mount -o remount,rw "$STICK" 2>/dev/null; SLOG=$STICK/device-oat/installer-last.log
+( while :; do cp "$LOG" "$STICK/device-oat/installer-full.log" 2>/dev/null && sync -f "$STICK/device-oat/installer-full.log" 2>/dev/null; sleep 3; done ) &   # the whole screen log, also after "copying the system"
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >>"$SLOG" && sync -f "$SLOG"; } 2>/dev/null || true; }
 have_tty() { [ "$HAVE_TTY" = 1 ]; }
 countdown() { # countdown SECONDS "message": any key cancels (returns 1). Without a console it never proceeds.
