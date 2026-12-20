@@ -1,0 +1,43 @@
+/** Plain-text rendering of a Report, for the terminal and email. */
+import { toGiB } from "../core/brand.ts";
+import { assertNever } from "../core/result.ts";
+import type { Finding, Outcome, Report } from "../domain/types.ts";
+import { verdictLabel } from "../domain/types.ts";
+
+const lines = (title: string, fs: readonly Finding[]): string[] => fs.map((x) => `  - ${title}: ${x.message}`);
+const outcome = <T>(label: string, o: Outcome<T>): string => {
+  switch (o.tag) {
+    case "passed": return `  ${label}: passed`;
+    case "failed": return `  ${label}: FAILED (${o.why})`;
+    case "not-run": return `  ${label}: not run (${o.why})`;
+    case "aborted": return o.why === "overheated" ? `  ${label}: NOT TESTED (stopped for heat)` : `  ${label}: aborted (${o.why})`;
+    default: return assertNever(o, "Outcome");
+  }
+};
+
+export const renderReport = (r: Report): string => {
+  const e = r.evidence, i = e.inventory;
+  const out: string[] = [
+    `DEVICE-OAT REPORT  ${r.machineId}    ${verdictLabel(r.verdict)}`,
+    `Finished ${r.finishedAt}   run ${r.runId}`, "",
+    `RECOMMENDATION: ${verdictLabel(r.verdict)}  (suggested role: ${r.roleHint})`,
+    ...lines("HARDWARE FAIL", r.machineFindings.filter((x) => x.severity === "fail")),
+    ...lines("hardware warning", r.machineFindings.filter((x) => x.severity === "warn")),
+    ...r.disks.flatMap((d) => lines(`disk ${d.disk.name} ${d.verdict.toUpperCase()}`, d.findings)), "",
+    "MACHINE",
+    `  ${i.system.manufacturer} ${i.system.product} ${i.system.version}   serial ${i.system.serial}`,
+    `  board ${i.board.manufacturer} ${i.board.product}   BIOS ${i.firmware.biosVersion} (${i.firmware.biosDate})   ${i.firmware.uefi ? "UEFI" : "legacy BIOS"}   TPM ${i.firmware.tpm}`,
+    `  CPU  ${i.cpu.model}   ${i.cpu.threads} threads   virtualization ${i.cpu.virtualization}`,
+    `  RAM  ${i.memory.totalMiB} MiB: ${i.memory.dimms.filter((d) => !/No Module/.test(d.size) && d.size !== "").map((d) => `${d.slot} ${d.size} ${d.type} ${d.speed}`).join("; ")}`,
+    `  NICs ${i.network.map((n) => `${n.name} ${n.mac} ${n.kind} ${n.link ? `link ${n.speedMbps ?? "?"} Mb/s` : "no link"}`).join("; ")}`,
+    `  GPU  ${i.graphics.join("; ")}`, "", "TESTS",
+    outcome("memory", e.memory), outcome("burn-in", e.cpu),
+    e.thermal === null ? "  temperature: not monitored" : `  temperature: peak ${e.thermal.peak} C (${e.thermal.peakSensor}), chip limit ${e.thermal.tjmax} C (${e.thermal.tjmaxSource}), paused ${e.thermal.pauses}x${e.thermal.aborted ? ", STOPPED FOR HEAT" : ""}`,
+    `  kernel log: ${e.kernel.errorLines} hardware/storage error lines, ${e.kernel.machineChecks} machine checks`, "", "DISKS",
+    ...r.disks.flatMap((d) => [
+      `  ${d.disk.name}  ${d.verdict.toUpperCase()}  ${d.disk.kind.toUpperCase()}  ${toGiB(d.disk.sizeBytes).toFixed(1)} GiB  ${d.disk.model} ${d.disk.serial}  role ${d.disk.role.tag}`,
+    ]),
+    ...(r.disks.length === 0 ? ["  (no disks found)"] : []),
+  ];
+  return out.join("\n");
+};

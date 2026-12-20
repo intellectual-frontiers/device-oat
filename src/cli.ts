@@ -1,0 +1,82 @@
+#!/usr/bin/env bun
+/** device-oat: device/hardware operational acceptance test controller. */
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { assertNever } from "./core/result.ts";
+import { defaultPaths } from "./core/paths.ts";
+import { interrogate } from "./commands/interrogate.ts";
+import { parseMailConf, send } from "./mail/mail.ts";
+
+export type Command =
+  | { readonly tag: "interrogate"; readonly email: boolean }
+  | { readonly tag: "test"; readonly depth: "quick" | "standard" | "thorough" }
+  | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
+  | { readonly tag: "status" }
+  | { readonly tag: "report"; readonly runId: string | null }
+  | { readonly tag: "paths" }
+  | { readonly tag: "version" }
+  | { readonly tag: "help" }
+  | { readonly tag: "unknown"; readonly given: string };
+
+export const parseArgs = (argv: readonly string[]): Command => {
+  const [cmd, ...rest] = argv;
+  const flag = (name: string): string | null => { const i = rest.indexOf(name); return i >= 0 ? (rest[i + 1] ?? null) : null; };
+  switch (cmd) {
+    case undefined: case "help": case "--help": case "-h": return { tag: "help" };
+    case "version": case "--version": return { tag: "version" };
+    case "interrogate": return { tag: "interrogate", email: !rest.includes("--no-email") };
+    case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "thorough" ? d : "standard" }; }
+    case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
+    case "status": return { tag: "status" };
+    case "report": return { tag: "report", runId: rest[0] ?? null };
+    case "paths": return { tag: "paths" };
+    default: return { tag: "unknown", given: cmd };
+  }
+};
+
+const HELP = `device-oat: device/hardware operational acceptance test controller
+
+  device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
+  device-oat test [--depth quick|standard|thorough]   memory, CPU and disk read tests with heat protection   (in progress)
+  device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
+  device-oat status                     the latest run, in brief
+  device-oat report [run-id]            print a saved report
+  device-oat paths                      where configuration, code and state live
+`;
+
+const latestRun = (runs: string): string | null => { try { return readdirSync(runs).sort().at(-1) ?? null; } catch { return null; } };
+
+export const main = async (argv: readonly string[]): Promise<number> => {
+  const cmd = parseArgs(argv);
+  const paths = defaultPaths();
+  switch (cmd.tag) {
+    case "help": console.log(HELP); return 0;
+    case "version": console.log("device-oat 0.1.0"); return 0;
+    case "unknown": console.error(`unknown command: ${cmd.given}\n\n${HELP}`); return 2;
+    case "paths": console.log(JSON.stringify(paths, null, 2)); return 0;
+    case "interrogate": {
+      const res = await interrogate(paths, { telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null });
+      console.log(res.text);
+      if (cmd.email && existsSync(paths.mailConf)) {
+        const cfg = parseMailConf(await Bun.file(paths.mailConf).text());
+        if (cfg.tag === "ok") { const s = await send(cfg.value, `interrogation ${res.runId}`, res.text); console.log(s.tag === "ok" ? s.value : `email failed: ${s.error.why}`); }
+        else console.log(`email not sent: ${cfg.error.why}`);
+      }
+      return 0;
+    }
+    case "report": {
+      const id = cmd.runId ?? latestRun(paths.runs);
+      const f = id === null ? null : join(paths.runs, id, "report.txt");
+      if (f === null || !existsSync(f)) { console.error("no report found"); return 1; }
+      console.log(await Bun.file(f).text()); return 0;
+    }
+    case "status": {
+      const id = latestRun(paths.runs);
+      console.log(id === null ? "no runs yet" : `latest run: ${id}  (device-oat report ${id})`); return 0;
+    }
+    case "test": case "wipe-test": console.error(`'${cmd.tag}' is not implemented in this build yet (see docs/roadmap.md)`); return 3;
+    default: return assertNever(cmd, "Command");
+  }
+};
+
+if (import.meta.main) process.exit(await main(process.argv.slice(2)));

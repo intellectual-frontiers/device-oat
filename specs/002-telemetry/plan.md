@@ -1,0 +1,2 @@
+# Plan: Telemetry
+Controller side: `src/otel/emit.ts` (OTLP/HTTP JSON, spool fallback). Device side: `deploy/otelcol/config.yaml` (receivers: otlp, hostmetrics, journald, filelog on the spool; processors: batch, resourcedetection; exporters: file with rotation, prometheus on :9464, optional otlphttp forward; extension: file_storage for the persistent queue) and `deploy/systemd/device-oat-otelcol.service`. Constitution check: IV, V, VII pass. Tests: unit tests for payload shape; Hyper-V test with the collector stopped, then started.

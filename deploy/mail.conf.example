@@ -1,0 +1,11 @@
+# Copy to /etc/device-oat/mail.conf, edit, then: chmod 600 /etc/device-oat/mail.conf   (never commit the real file)
+MAIL_TO=you@your-domain.invalid
+MAIL_FROM=device-oat@your-domain.invalid
+MAIL_SUBJECT_PREFIX=[device-oat]
+# Option 1: Cloudflare Email Service (send-only API token)
+#CF_ACCOUNT_ID=
+#CF_API_TOKEN=
+# Option 2: SMTP
+#SMTP_URL=smtp://smtp.your-domain.invalid:587
+#SMTP_USER=
+#SMTP_PASS=
