@@ -3,7 +3,7 @@
 **Device / hardware operational acceptance test controller.**
 `device-oat` interrogates a machine, tests it, and certifies it for service (or says why not). It is meant to live **permanently on the device**, so you can ask a machine "are you healthy?" at any time, not just once when it is new.
 
-> **Status: v0.2 (first complete cycle).** Installer stick, first-boot email, tests, verdict email, shutdown, and the local OpenTelemetry collector are implemented and tested in a Hyper-V virtual machine (see below). Real-hardware behaviour (temperatures, USB boot quirks) is still being validated.
+> **Status: v0.10.** The whole cycle (installer stick, first-boot email, tests, verdict email, shutdown, local OpenTelemetry collector, osquery with ATC tables over the ledger, verdict rules as SQL) passed in Hyper-V (Gen 1 and Gen 2): power cuts, a 55-minute network cut, pulled disks and NICs, and reinstall safety cases. **Not yet proven on real hardware:** writing a physical stick, USB boot, temperature sensors, SMART, real DIMM/PCI loss detection, Secure Boot (turn it **off** for now), the AMD freeze workaround, and mail reaching an inbox. The stick carries your mail key in `device-oat/mail.conf`; the installed machine removes it when the run ends.
 
 ## What it does
 
@@ -13,7 +13,8 @@
 | `device-oat test [--depth quick\|standard\|thorough]` | Memory, CPU and disk read tests with heat protection and live progress.  | never |
 | `device-oat wipe-test <disk> --confirm <serial>` | Erase and write-verify a **spare** disk. Refuses the disk the system runs from and the installer stick.  | only that disk |
 | `device-oat sql "select ..."` | Query the ledger (`oat_runs`, `oat_findings`, `oat_components`, `oat_emails`, `oat_flight`) as JSON. One read-only SELECT. | no |
-| `device-oat drift` | Compare the machine's parts now with the list accepted at the last good verdict (memory modules, PCI, USB, network, disks). | no |
+| `device-oat rules` | Verdict rules as SQL; rows appear only for what is wrong. | no |
+| `sudo device-oat drift` | Compare the machine's parts now with the list accepted at the last good verdict (memory modules, PCI, USB, network, disks). | no |
 | `device-oat status` | The latest run, in brief. | no |
 | `device-oat report [run-id]` | Print a saved report. | no |
 | `device-oat paths` | Where configuration, code and state live. | no |
@@ -59,7 +60,7 @@ You need: a USB stick of 8 GB or more (use a known brand; cheap unbranded sticks
 1. Plug the stick into the machine, connect the network cable (DHCP), and power on. Open the boot menu (usually F12, F10 or Esc) and pick the USB stick (UEFI entry preferred).
 2. In the menu, **do nothing** (on some legacy-BIOS machines the stick sits on a plain boot splash for 2 to 3 minutes before the installer screen appears; this is normal, wait): in 10 seconds the first entry runs. If the screen stays blank or freezes, reboot and choose *SAFE GRAPHICS*; if the box hangs when idle on an AMD CPU, choose *AMD FREEZE WORKAROUND*; if the keyboard does not respond, *COMPATIBILITY*.
    *INTERROGATE only* reads the machine and emails the result without installing or erasing anything.
-3. The installer picks the **first internal disk** (never the stick, never a USB disk). If that disk already holds an installation it shows a **60 second countdown; press any key to cancel**, otherwise it erases the disk and installs. If there is no usable internal disk it says why (cable, BIOS storage mode, too small) and emails you; this is not yet a hardware verdict.
+3. The installer picks the **first internal disk** (never the stick, never a USB disk). A disk holding a finished device-oat install, or a machine with several internal disks, needs you to **type ERASE**. A disk with other data gets a **60 second countdown (any key cancels and runs a read-only interrogate)**; an empty disk gets 15 seconds. With no console it never erases. If there is no usable internal disk it says why (cable, BIOS storage mode, too small) and emails you; this is not yet a hardware verdict.
 4. The machine reboots into the installed system (UEFI: automatically from the new disk; legacy BIOS: if it shows "installed N minutes ago, remove the stick", unplug the stick and power on). **No login is needed.**
 5. First boot emails `FIRST BOOT OK` with the system information and how to connect. If this email never arrives, the machine did not get that far: look at the screen, or see [Troubleshooting](#troubleshooting).
 6. The tests run (standard depth is about an hour) and the screen shows progress and temperatures. You can watch over SSH from any computer on a private network:
@@ -131,7 +132,7 @@ The code is strictly typed: sum types for the domain, branded primitives, exhaus
 
 ## Roadmap
 
-Real-hardware validation (temperatures, USB boot quirks, the 4X4 freeze), `wipe-test` verified wipes with nwipe-class tools, forwarding telemetry to a central collector.
+Done: osquery integration, verdict rules as SQL, ledger and flight recorder. Next: real-hardware validation (temperatures, USB boot, the 4X4 freeze), Secure Boot support, `wipe-test` verified wipes with nwipe-class tools, forwarding telemetry to a central collector.
 
 Default first-login account on installed machines (spec 003): user `snshah`, password `changeme`, expired so it must be changed at first login.
 
