@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -137,4 +138,21 @@ describe("email composition", () => {
 describe("email tone and headings", () => {
   test("a faulty drive is amber, brand names with OK inside are not green", () => { expect(toneOf("REUSE NEW DISK | x")).toBe("warn"); expect(toneOf("READY TO TRIAGE | HP ProBook | SN")).toBe("info"); });
   test("a numbered caps lead-in becomes a heading", () => { const h = bodyToHtml("3. LET AN AI WATCH IT. Paste this into Claude."); expect(h).toContain("3. LET AN AI WATCH IT"); expect(h).toContain("Paste this into Claude."); expect(h.indexOf("LET AN AI")).toBeLessThan(h.indexOf("Paste this")); });
+});
+
+import { normaliseBody } from "../src/mail/compose.ts";
+import { parseArgs } from "../src/cli.ts";
+describe("no literal backslash-n in mail", () => {
+  const ctx = { host: "h", model: "m", serial: "s", mac: "a", fingerprint: "f", at: "t" };
+  test("a body typed on a command line gets real line breaks", () => {
+    expect(normaliseBody("WHAT THIS IS\\nOne test mail")).toBe("WHAT THIS IS\nOne test mail");
+    const c = parseArgs(["notify", "S", "a\\nb"]); expect(c.tag === "notify" && c.body).toBe("a\nb");
+  });
+  test("rendered text and html never show a literal backslash-n", () => {
+    const r = renderMail("PROGRESS | x", normaliseBody("one\\ntwo\\n\\nTHREE HEADING\\n  code"), ctx, ["1.2.3.4"]);
+    expect(r.text).not.toContain("\\n"); expect(r.html).not.toContain("\\n");
+  });
+  test("bodies composed in the code use real newlines", () => {
+    for (const f of ["src/commands/firstboot.ts", "src/commands/test.ts"]) expect(readFileSync(f, "utf8")).not.toMatch(/note\("[A-Z ]+", `[^`]*\\\\n/);
+  });
 });

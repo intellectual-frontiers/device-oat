@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
 import { acceptanceVm } from "./commands/acceptance-vm.ts";
+import { normaliseBody } from "./mail/compose.ts";
 import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
 import { join } from "node:path";
@@ -63,7 +64,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "sql": return { tag: "sql", query: rest.join(" ") };
     case "drift": return { tag: "drift" };
     case "rules": return { tag: "rules", runId: rest[0] ?? null };
-    case "notify": return { tag: "notify", subject: rest[0] ?? "(no subject)", body: rest[1] ?? "" };
+    case "notify": return { tag: "notify", subject: rest[0] ?? "(no subject)", body: normaliseBody(rest[1] ?? "") };
     case "logs": return { tag: "logs", follow: rest.includes("-f") };
     case "firstboot": return { tag: "firstboot" };
     case "report": return { tag: "report", runId: rest[0] ?? null };

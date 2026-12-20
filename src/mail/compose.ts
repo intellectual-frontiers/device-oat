@@ -31,6 +31,9 @@ const COLOR: Record<Tone, { readonly band: string; readonly soft: string; readon
   bad: { band: "#c5221f", soft: "#fce8e6", word: "PROBLEM" }, info: { band: "#1a73e8", soft: "#e8f0fe", word: "INFO" },
 };
 
+/** A body typed on a command line often carries a literal backslash-n (shells do not expand it): turn it into a real line break. */
+export const normaliseBody = (b: string): string => b.replace(/\\r\\n|\\n/g, "\n").replace(/\\t/g, "  ");
+
 export const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const MONO = "font-family:Consolas,'Courier New',monospace;font-size:13px;";
 const SANS = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
