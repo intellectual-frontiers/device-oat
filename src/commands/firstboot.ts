@@ -1,7 +1,7 @@
 /** `device-oat firstboot`: run by a systemd service on every boot of an installed machine. Needs no login.
  *  1. recover: if the last run died, say where. 2. first time only: email the system information and how to connect.
  *  3. run the tests. 4. email the verdict, remove the mail key, power off. */
-import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { networkInterfaces, hostname } from "node:os";
 import { join } from "node:path";
 import { type Paths } from "../core/paths.ts";
@@ -13,6 +13,8 @@ import { deliver, flush } from "../mail/outbox.ts";
 import { loadState, recover } from "../run/state.ts";
 import { sayAsk, sayBad, sayOk } from "../ui/screen.ts";
 import { runTests } from "./test.ts";
+
+const MAX_ATTEMPTS = 3;
 
 export const addresses = (): readonly string[] =>
   Object.values(networkInterfaces()).flatMap((l) => l ?? []).filter((a) => !a.internal && a.family === "IPv4").map((a) => a.address);
@@ -58,9 +60,23 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
     writeFileSync(doneMarker, new Date().toISOString());
   }
 
+  // 2b. acceptance already finished on an earlier boot: a machine in service is never re-tested at boot
+  const finished = join(paths.var, "acceptance.done");
+  if (existsSync(finished)) { sayOk("acceptance already finished on this machine; run `device-oat test` to repeat it"); return 0; }
+  // 2c. a box that keeps dying during the tests is itself the finding: stop after MAX_ATTEMPTS instead of looping forever
+  const attemptsFile = join(paths.var, "attempts");
+  const attempts = (() => { try { return Number(readFileSync(attemptsFile, "utf8")) || 0; } catch { return 0; } })() + 1;
+  writeFileSync(attemptsFile, String(attempts));
+  if (attempts > MAX_ATTEMPTS) {
+    const msg = `The tests were started ${attempts - 1} times and the machine stopped each time before they finished (power loss, freeze or crash). Treat it as unstable: RETIRE, or retest on other power/cooling. Evidence: ${paths.runs} and \`journalctl -b -1\`.`;
+    sayBad(msg); await note(`${tag}: FINAL: RETIRE (unstable, ${attempts - 1} crashed attempts)`, msg, true); writeFileSync(finished, "unstable");
+    return 0;
+  }
+
   // 3. tests
   const res = await runTests(paths, { depth: cfg.depth, telemetryEndpoint, tjmax: cfg.tjmax, email: false });
-  await note(`${tag}: FINAL: ${res.verdict}`, res.text, true);   // blocks until the service accepted it: never power off first
+  await note(`${tag}: FINAL: ${res.verdict}`, res.text, true);
+  writeFileSync(finished, res.verdict);   // blocks until the service accepted it: never power off first
 
   // 4. finish: the mail key must not stay on a machine that is going into service
   if (cfg.removeMailKeyAtEnd) { try { rmSync(paths.mailConf); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } }

@@ -3,15 +3,15 @@
 **Device / hardware operational acceptance test controller.**
 `device-oat` interrogates a machine, tests it, and certifies it for service (or says why not). It is meant to live **permanently on the device**, so you can ask a machine "are you healthy?" at any time, not just once when it is new.
 
-> **Status: early (v0.1.0).** `interrogate`, `report`, `status` and the whole evaluation core work and are tested. The `test` and `wipe-test` runners, the OpenTelemetry collector packaging and the installer stick are being built; see [Roadmap](#roadmap). Nothing here has been run on real hardware yet.
+> **Status: v0.2 (first complete cycle).** Installer stick, first-boot email, tests, verdict email, shutdown, and the local OpenTelemetry collector are implemented and tested in a Hyper-V virtual machine (see below). Real-hardware behaviour (temperatures, USB boot quirks) is still being validated.
 
 ## What it does
 
 | Command | What it does | Writes to disks? |
 |---|---|---|
 | `device-oat interrogate` | Read-only inventory and health check: machine, CPU, RAM, network, temperatures, every disk with its role and SMART health, kernel errors. Prints a verdict and can email it. | never |
-| `device-oat test [--depth quick\|standard\|thorough]` | Memory, CPU and disk read tests with heat protection and live progress. *(in progress)* | never |
-| `device-oat wipe-test <disk> --confirm <serial>` | Erase and write-verify a **spare** disk. Refuses the disk the system runs from and the installer stick. *(in progress)* | only that disk |
+| `device-oat test [--depth quick\|standard\|thorough]` | Memory, CPU and disk read tests with heat protection and live progress.  | never |
+| `device-oat wipe-test <disk> --confirm <serial>` | Erase and write-verify a **spare** disk. Refuses the disk the system runs from and the installer stick.  | only that disk |
 | `device-oat status` | The latest run, in brief. | no |
 | `device-oat report [run-id]` | Print a saved report. | no |
 | `device-oat paths` | Where configuration, code and state live. | no |
@@ -35,7 +35,50 @@ The tests freeze when the CPU stays at or above Tjmax-10 for 10 seconds, resume 
 ```
 Set `DEVICE_OAT_ROOT=/some/dir` to re-root all of these (used by the tests).
 
-## Install on a machine you already have
+## Making the stick (the normal way)
+
+You need: a USB stick of 8 GB or more (use a known brand; cheap unbranded sticks fail), a Linux machine to build the image (Debian 13 or Ubuntu 24.04+, 8 GB free, internet), and either Windows 10/11 or Linux to write it.
+
+1. **Get a mail key** (optional but strongly recommended; without it nothing can email you): copy `deploy/mail.conf.example` to `mail.conf` and fill it in (see [Email](#email)).
+2. **Build the image** on Linux:
+   ```sh
+   sudo apt install live-build xorriso squashfs-tools mtools syslinux dosfstools curl unzip
+   curl -fsSL https://bun.sh/install | bash        # Bun 1.4+
+   git clone https://github.com/intellectual-frontiers/device-oat && cd device-oat
+   sudo -E env PATH="$PATH" ./image/build.sh        # about 20 minutes; writes out/device-oat.img and its .sha256
+   ```
+3. **Write the stick** (this ERASES the stick). Both scripts list the USB disks and change nothing until you add `-Apply` / `--apply`; they refuse anything that is not a single USB disk of 4 to 256 GB.
+   - Windows, elevated PowerShell: `.\deploy\write-stick.ps1 -Image .\out\device-oat.img` (look at the list), then `.\deploy\write-stick.ps1 -Image .\out\device-oat.img -DiskNumber N -Apply -MailConf .\mail.conf`
+   - Linux: `sudo ./deploy/write-stick.sh out/device-oat.img /dev/sdX --apply --mail-conf mail.conf`
+4. Check that the stick has a folder `device-oat` containing `mail.conf`.
+
+## Using the stick on a machine
+
+1. Plug the stick into the machine, connect the network cable (DHCP), and power on. Open the boot menu (usually F12, F10 or Esc) and pick the USB stick (UEFI entry preferred).
+2. In the menu, **do nothing**: in 10 seconds the first entry runs. If the screen stays blank or freezes, reboot and choose *SAFE GRAPHICS*; if the box hangs when idle on an AMD CPU, choose *AMD FREEZE WORKAROUND*; if the keyboard does not respond, *COMPATIBILITY*.
+   *INTERROGATE only* reads the machine and emails the result without installing or erasing anything.
+3. The installer picks the **first internal disk** (never the stick, never a USB disk). If that disk already holds an installation it shows a **60 second countdown; press any key to cancel**, otherwise it erases the disk and installs. If there is no usable internal disk it says why (cable, BIOS storage mode, too small) and emails you; this is not yet a hardware verdict.
+4. The machine reboots into the installed system (UEFI: automatically from the new disk; legacy BIOS: if it shows "installed N minutes ago, remove the stick", unplug the stick and power on). **No login is needed.**
+5. First boot emails `FIRST BOOT OK` with the system information and how to connect. If this email never arrives, the machine did not get that far: look at the screen, or see [Troubleshooting](#troubleshooting).
+6. The tests run (standard depth is about an hour) and the screen shows progress and temperatures. You can watch over SSH from any computer on a private network:
+   ```sh
+   ssh snshah@<address from the email>      # first password: changeme; you must change it, the tests keep running
+   device-oat status        # where the run is
+   device-oat logs -f       # live messages (collector and controller)
+   device-oat report        # the verdict so far
+   curl http://<address>:9464/metrics   # Prometheus metrics
+   ```
+7. At the end the verdict is emailed (the email is retried until the mail service accepts it), the mail key is deleted from the machine, and it **powers off**. A power-off means done; the verdict is in the email and in `/var/device-oat/runs/<run-id>/report.txt` on the machine.
+
+Default account on every installed machine: user `snshah`, password `changeme`, expired (must be changed at first login). SSH accepts only private-network addresses (10/8, 172.16/12, 192.168/16, link-local); everything else is dropped by the firewall. **Change the password when you first log in.**
+
+### Troubleshooting
+
+- **No first email**: no network address (cable, DHCP), no `mail.conf`, or the machine froze before the first boot finished. The screen shows the last state; after a crash the next boot emails `CRASHED during <step>` with the last heartbeat time.
+- **Rerunning later**: log in and run `sudo device-oat interrogate` (read-only, safe in service) or `sudo device-oat test` at any time. Evidence from every run stays in `/var/device-oat/runs`; the collector keeps logs, metrics and traces in `/var/device-oat/otel` (`logs.jsonl`, `metrics.jsonl`, `traces.jsonl`).
+- **Machine freezes under load**: boot the stick with the *AMD FREEZE WORKAROUND* entry; check `device-oat logs` and `journalctl -b -1` after the reboot for what was last written.
+
+## Install on a machine you already have (no stick)
 
 You need Debian 13 (amd64), root, and [Bun](https://bun.sh) 1.4 or later to build.
 
@@ -72,10 +115,7 @@ The code is strictly typed: sum types for the domain, branded primitives, exhaus
 
 ## Roadmap
 
-1. `test` and `wipe-test` runners (spec 001).
-2. OpenTelemetry collector packaging and `logs -f` (spec 002).
-3. Install-first installer stick: boots, installs Debian 13 and device-oat on the first internal disk, emails on first boot with SSH instructions, tests, emails the verdict and shuts down (spec 003).
-4. Crash evidence, hardware watchdog and resume (spec 004).
+Real-hardware validation (temperatures, USB boot quirks, the 4X4 freeze), `wipe-test` verified wipes with nwipe-class tools, forwarding telemetry to a central collector.
 
 Default first-login account on installed machines (spec 003): user `snshah`, password `changeme`, expired so it must be changed at first login.
 
