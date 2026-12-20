@@ -2,6 +2,7 @@
 /** device-oat: device/hardware operational acceptance test controller. */
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
+import { acceptanceVm } from "./commands/acceptance-vm.ts";
 import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
 import { join } from "node:path";
@@ -27,6 +28,7 @@ export type Command =
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
   | { readonly tag: "status"; readonly json: boolean }
   | { readonly tag: "bundle" }
+  | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
   | { readonly tag: "top"; readonly once: boolean; readonly kiosk: boolean; readonly ascii: boolean }
   | { readonly tag: "logs"; readonly follow: boolean }
@@ -54,6 +56,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status", json: rest.includes("--json") };
     case "bundle": return { tag: "bundle" };
+    case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "plan-install": return { tag: "plan-install" };
@@ -75,6 +78,7 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat test [--depth quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
   device-oat simtemp <C|off>            TEST ONLY: simulate a CPU temperature to exercise the heat governor
+  device-oat acceptance-vm [--json]     FAST functional check of the software on a VM (not a hardware verdict; refuses on physical machines)
   device-oat weekly                     the moderate read-only check that cron runs every week and emails
   device-oat top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
   device-oat status [--json]            the latest run, in brief (JSON for scripts and AI assistants)
@@ -145,6 +149,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       writeFileSync(f, cmd.value); console.log(`simulated CPU temperature ${cmd.value} C (TEST ONLY; reports will say SIMULATED)`); return 0;
     }
     case "top": return runTop({ once: cmd.once, kiosk: cmd.kiosk, ascii: cmd.ascii, view: "main" });
+    case "acceptance-vm": return acceptanceVm(paths, { json: cmd.json, systemFaults: cmd.systemFaults, force: cmd.force, clock: 4 });
     case "bundle": {   // everything an investigator needs, streamed as a tar.gz on stdout; no secrets (mail.conf lives in /etc and is never included)
       const r = Bun.spawnSync(["sh", "-c", 'd=$(mktemp -d) && journalctl -b --no-pager > "$d/journal-this-boot.txt" 2>&1; journalctl -b -1 --no-pager > "$d/journal-previous-boot.txt" 2>&1; dmesg > "$d/dmesg.txt" 2>&1; hostname -I > "$d/addresses.txt"; curl -s --max-time 5 http://127.0.0.1:9464/metrics > "$d/metrics-now.txt" 2>&1; tar -czf - --exclude=outbox -C "$0" . -C "$d" . ; rm -rf "$d"', paths.var], { stdout: "inherit", stderr: "inherit" });
       return r.exitCode ?? 1;

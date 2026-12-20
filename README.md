@@ -18,6 +18,7 @@
 | `device-oat top` | Live btop-style screen (console and SSH). | no |
 | `device-oat status [--json]` | The latest run, in brief; JSON for scripts and AI assistants. | no |
 | `device-oat bundle` | tar.gz on stdout: reports, logs, ledger, journal, metrics. | no |
+| `device-oat acceptance-vm` | FAST functional check of the software on a virtual machine (OpenTelemetry end to end, mail durability against a built-in SMTP sink, rules, governor against a software cooler, screens, allow-list, no secrets in the bundle). Refuses on physical machines and never gives a hardware verdict. | no |
 | `device-oat weekly` | The moderate read-only check that cron runs every week and emails. | no |
 | `device-oat report [run-id]` | Print a saved report. | no |
 | `device-oat paths` | Where configuration, code and state live. | no |
@@ -189,3 +190,9 @@ MIT
 ## Weekly check
 
 Every installed machine runs `device-oat weekly` from `/etc/cron.weekly/device-oat` (anacron: a machine that was off runs it at the next boot). It is a *moderate* test (about 15 to 20 minutes): memory, a CPU burn with heat protection, a bounded disk read sample, and the remote-manageability checks. It never writes to disks, never powers the machine off, skips itself while a run is active or before the first acceptance has finished, and emails the report. Disable it with `sudo chmod -x /etc/cron.weekly/device-oat`. Run it by hand with `sudo device-oat test --depth moderate`.
+
+## Fast development cycle
+
+Physical behaviour (temperatures, SMART, memory modules, vanishing parts, throttling) can only be tested on a physical server. Everything else is software and is tested in seconds on a virtual machine with `sudo device-oat acceptance-vm` (about a minute). It runs the real pipeline with stand-ins instead of burn-in, injects faults in software (SSH stopped, mail relay down then back, a failing run, a broken cooler), and prints what it did **not** test. It is never a hardware verdict.
+
+On Hyper-V, `test/hyperv/acceptance.ps1` keeps one golden VM with a checkpoint: revert, copy the freshly built binary over SSH, run `acceptance-vm`, power off. A new stick image is only needed when the installer or the image changes.
