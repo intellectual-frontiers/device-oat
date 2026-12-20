@@ -186,7 +186,7 @@ The code is strictly typed: sum types for the domain, branded primitives, exhaus
 
 ## Roadmap
 
-Done: osquery integration, verdict rules as SQL, ledger and flight recorder. Next: real-hardware validation (temperatures, USB boot, the 4X4 freeze), Secure Boot support, `wipe-test` verified wipes with nwipe-class tools, forwarding telemetry to a central collector.
+Done: osquery integration, verdict rules as SQL, ledger and flight recorder. Next: real-hardware validation (temperatures, USB boot, the 4X4 freeze), Secure Boot support, `wipe-test` verified wipes with nwipe-class tools.
 
 Default first-login account on installed machines (spec 003): user `snshah`, password `changeme`, expired so it must be changed at first login.
 
@@ -202,3 +202,7 @@ Every installed machine runs `device-oat weekly` from `/etc/cron.weekly/device-o
 Physical behaviour (temperatures, SMART, memory modules, vanishing parts, throttling) can only be tested on a physical server. Everything else is software and is tested in seconds on a virtual machine with `sudo device-oat acceptance-vm` (about a minute). It runs the real pipeline with stand-ins instead of burn-in, injects faults in software (SSH stopped, mail relay down then back, a failing run, a broken cooler), and prints what it did **not** test. It is never a hardware verdict.
 
 On Hyper-V, `test/hyperv/acceptance.ps1` keeps one golden VM with a checkpoint: revert, copy the freshly built binary over SSH, run `acceptance-vm`, power off. A new stick image is only needed when the installer or the image changes.
+
+## Forwarding telemetry
+
+The collector keeps everything on the machine and also forwards metrics, logs and traces over OTLP/HTTP to `http://monitor.fcr.erga.fyi:4318` (resource `service.name=device-oat`). Change or disable it with `otlpForward` in `/etc/device-oat/device-oat.json` (`null` turns it off). The forward queue is stored on disk, so an unreachable monitor loses nothing. `device-oat otel-config` regenerates the overlay; the collector service runs it on every start.

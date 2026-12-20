@@ -7,6 +7,8 @@ import { normaliseBody } from "./mail/compose.ts";
 import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
 import { join } from "node:path";
+import { loadConfig } from "./core/config.ts";
+import { overlayYaml } from "./otel/forward.ts";
 import { assertNever } from "./core/result.ts";
 import { defaultPaths } from "./core/paths.ts";
 import { interrogate } from "./commands/interrogate.ts";
@@ -31,6 +33,7 @@ export type Command =
   | { readonly tag: "bundle" }
   | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
+  | { readonly tag: "otel-config" }
   | { readonly tag: "top"; readonly once: boolean; readonly kiosk: boolean; readonly ascii: boolean }
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
@@ -59,6 +62,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "bundle": return { tag: "bundle" };
     case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
+    case "otel-config": return { tag: "otel-config" };
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "plan-install": return { tag: "plan-install" };
     case "sql": return { tag: "sql", query: rest.join(" ") };
@@ -135,6 +139,10 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       const fin = join(paths.var, "final.txt");
       if (existsSync(fin)) { console.log(await Bun.file(fin).text()); return 0; }
       console.error(latest !== undefined ? `no finished report yet. Run ${latest}: ${stateLine(join(paths.runs, latest, "state.json"))}` : "no runs yet"); return 1;
+    }
+    case "otel-config": {   // run by the collector unit before start: writes the forwarding overlay
+      writeFileSync(join(paths.var, "otel-overlay.yaml"), overlayYaml(loadConfig(paths.config).otlpForward));
+      return 0;
     }
     case "weekly": {   // run by cron/anacron: a moderate, read-only check that emails its report; never powers off, never overlaps a run, waits until the first acceptance is finished
       if (!existsSync(join(paths.var, "acceptance.done"))) { console.log("weekly: the first acceptance run is not finished; nothing to do"); return 0; }

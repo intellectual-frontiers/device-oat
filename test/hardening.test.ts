@@ -156,3 +156,18 @@ describe("no literal backslash-n in mail", () => {
     for (const f of ["src/commands/firstboot.ts", "src/commands/test.ts"]) expect(readFileSync(f, "utf8")).not.toMatch(/note\("[A-Z ]+", `[^`]*\\\\n/);
   });
 });
+
+import { overlayYaml, validEndpoint, DEFAULT_FORWARD } from "../src/otel/forward.ts";
+test("otel overlay forwards all three signals and names the service", () => {
+  const y = overlayYaml(DEFAULT_FORWARD);
+  expect(y).toContain("service.name");
+  expect(y).toContain("device-oat");
+  expect((y.match(/otlphttp\/forward\]/g) ?? []).length).toBe(3);
+  expect(y).toContain("http://monitor.fcr.erga.fyi:4318");
+});
+test("otel overlay without an endpoint has no forward exporter; bad endpoints are refused", () => {
+  expect(overlayYaml(null)).not.toContain("otlphttp");
+  expect(validEndpoint("ftp://x")).toBeNull();
+  expect(validEndpoint("http://a b")).toBeNull();
+  expect(validEndpoint("https://m.example.org:4318/")).toBe("https://m.example.org:4318");
+});

@@ -6,7 +6,8 @@ ConditionPathExists=/etc/device-oat/installed
 [Service]
 UMask=0027
 ExecStartPre=-/bin/sh -c 'install -d -m 2750 -o root -g adm /var/device-oat/otel; chgrp -R adm /var/device-oat/otel; chmod -R g+rX /var/device-oat/otel'
-ExecStart=/opt/device-oat/otelcol/otelcol-contrib --config=/etc/device-oat/otelcol.yaml
+ExecStartPre=-/opt/device-oat/bin/device-oat otel-config
+ExecStart=/opt/device-oat/otelcol/otelcol-contrib --config=/etc/device-oat/otelcol.yaml --config=/var/device-oat/otel-overlay.yaml
 Restart=always
 RestartSec=5
 MemoryMax=400M
