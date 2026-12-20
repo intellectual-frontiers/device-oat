@@ -1,5 +1,5 @@
 /** `device-oat test`: memory, CPU and disk read tests with heat protection, live progress, telemetry and crash-safe state. Never writes to a disk. */
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bytes, celsius, newRunId, seconds, type RunId } from "../core/brand.ts";
 import { type Paths } from "../core/paths.ts";
@@ -68,7 +68,16 @@ class Watchdog {
 }
 
 /** Cheap proof that hardware is still there: block devices plus PCI functions. Read every 10 s for the flight recorder. */
-const liveDeviceCount = (): number => { try { return readdirSync("/sys/block").filter((n) => !/^(loop|ram|zram|fd|sr)/.test(n)).length * 1000 + readdirSync("/sys/bus/pci/devices").length; } catch { return 0; } };
+const liveDeviceCount = (): number => {
+  try {
+    const fixed = readdirSync("/sys/block").filter((n) => {
+      if (/^(loop|ram|zram|fd|sr|nbd)/.test(n)) return false;
+      try { if (readFileSync(`/sys/block/${n}/removable`, "utf8").trim() === "1") return false; if (readlinkSync(`/sys/block/${n}`).includes("/usb")) return false; } catch { /* keep it */ }
+      return true;
+    });
+    return fixed.length * 1000 + readdirSync("/sys/bus/pci/devices").length;   // only fixed hardware: pulling a stick must not look like a failure
+  } catch { return 0; }
+};
 const memAvailMiB = (): number => { try { return Math.floor(Number(/MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? 0) / 1024); } catch { return 0; } };
 
 interface FioRead { readonly bytesRead: number; readonly errors: number }

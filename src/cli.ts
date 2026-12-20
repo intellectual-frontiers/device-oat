@@ -161,6 +161,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return bad === 0 ? 0 : 1;
     }
     case "drift": {
+      if (process.getuid?.() !== 0) { console.error("device-oat drift needs root (memory modules are read from the firmware tables): run  sudo device-oat drift"); return 3; }
       let accepted: readonly Record<string, unknown>[] = [];
       try { accepted = querySql(join(paths.var, "ledger.db"), "select kind, component_id, detail from oat_components where phase='accepted' and run_id=(select max(run_id) from oat_components where phase='accepted')"); } catch { /* no ledger */ }
       if (accepted.length === 0) { console.log("no accepted parts list yet: it is recorded when a test run ends in a reuse verdict"); return 1; }
