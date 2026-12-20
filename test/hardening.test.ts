@@ -231,3 +231,14 @@ test("firmware: bios age, vendor link and the email say what to do", () => {
   const b = emailBody("h", { vendor: "Intel", board: "NUC", version: "1", date: "2019-05-01" }, behind(parseFwupd(DEVS, UPS)), [], null);
   expect(b).toContain("HOW TO UPDATE"); expect(b).toContain("sudo fwupdmgr update"); expect(b).toContain("0.0.84");
 });
+
+import { renderMail as renderMail2 } from "../src/mail/compose.ts";
+test("mail: DETAILS heading is a table row with the same 24px left padding as the other headings", () => {
+  const r = renderMail2("PROGRESS", "Still running after 30 min.", { host: "h", at: "now", model: "m", serial: "s", mac: "x", fingerprint: "" } as never, ["10.0.0.1"]) as { html: string };
+  const m = /<tr><td[^>]*padding:(\d+)px 24px (\d+)px 24px;[^>]*>DETAILS /.exec(r.html);
+  expect(m).not.toBeNull();
+  expect(r.html).toContain("HOW TO REACH IT");
+  // every heading row (DETAILS, THIS MACHINE card, HOW TO REACH IT) uses a 24px left gutter
+  const lefts = [...r.html.matchAll(/<td[^>]*padding:\d+px (\d+)px \d+px (\d+)px;[^>]*>(DETAILS|HOW TO REACH IT)/g)];
+  expect(lefts.length).toBe(2); expect(lefts.every((x) => x[2] === "24")).toBe(true);
+});
