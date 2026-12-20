@@ -3,7 +3,7 @@
 **Device / hardware operational acceptance test controller.**
 `device-oat` interrogates a machine, tests it, and certifies it for service (or says why not). It is meant to live **permanently on the device**, so you can ask a machine "are you healthy?" at any time, not just once when it is new.
 
-> **Status: v0.10.** The whole cycle (installer stick, first-boot email, tests, verdict email, shutdown, local OpenTelemetry collector, osquery with ATC tables over the ledger, verdict rules as SQL) passed in Hyper-V (Gen 1 and Gen 2): power cuts, a 55-minute network cut, pulled disks and NICs, and reinstall safety cases. **Not yet proven on real hardware:** writing a physical stick, USB boot, temperature sensors, SMART, real DIMM/PCI loss detection, Secure Boot (turn it **off** for now), the AMD freeze workaround, and mail reaching an inbox. The stick carries your mail key in `device-oat/mail.conf`; the installed machine removes it when the run ends.
+> **Status: v0.10.** The whole cycle (installer stick, first-boot email, tests, verdict email, shutdown, local OpenTelemetry collector, osquery with ATC tables over the ledger, verdict rules as SQL) passed in Hyper-V (Gen 1 and Gen 2): power cuts, a 55-minute network cut, pulled disks and NICs, and reinstall safety cases. A physical 8 GB SanDisk stick was written from Windows and read back correctly on 2026-12-20; booting it on a server is not yet proven. **Not yet proven on real hardware:** USB boot, temperature sensors, SMART, real DIMM/PCI loss detection, Secure Boot (turn it **off** for now), the AMD freeze workaround, and mail reaching an inbox. The stick keeps your mail key in `device-oat/mail.conf` until you erase it; the installed machine removes its own copy when the run ends.
 
 ## What it does
 
