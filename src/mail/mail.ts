@@ -35,6 +35,19 @@ export const parseMailConf = (text: string): Result<MailConfig, MailError> => {
 
 export interface Attachment { readonly filename: string; readonly contentType: string; readonly contentBase64: string }
 
+/** The RFC 5322 message sent over SMTP: plain text, or multipart/mixed with base64 attachments. Pure, so it is unit-tested. */
+export const buildMessage = (cfg: { readonly from: string; readonly to: string }, subject: string, text: string, attachments: readonly Attachment[], id: string, date: string): string => {
+  const head = `From: ${cfg.from}\r\nTo: ${cfg.to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <${id}>\r\nMIME-Version: 1.0\r\n`;
+  if (attachments.length === 0) return `${head}Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${text.replace(/\r?\n/g, "\r\n")}\r\n`;
+  const b = `oat-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24)}`;
+  const wrap = (s: string): string => s.replace(/(.{76})/g, "$1\r\n");
+  const parts = attachments.map((a) => `--${b}\r\nContent-Type: ${a.contentType}; name="${a.filename.replace(/"/g, "")}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${a.filename.replace(/"/g, "")}"\r\n\r\n${wrap(a.contentBase64)}\r\n`).join("");
+  return `${head}Content-Type: multipart/mixed; boundary="${b}"\r\n\r\n--${b}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${text.replace(/\r?\n/g, "\r\n")}\r\n${parts}--${b}--\r\n`;
+};
+
+/** TLS is required whenever credentials are sent; a no-auth relay on a private network may be plain smtp://. */
+export const smtpTlsArgs = (url: string, user: string): readonly string[] => (url.startsWith("smtps://") || user === "" ? [] : ["--ssl-reqd"]);
+
 export const send = async (cfg: MailConfig, subject: string, text: string, attachments: readonly Attachment[] = []): Promise<Result<string, MailError>> => {
   const subj = `${cfg.prefix} ${subject}`;
   switch (cfg.tag) {
@@ -50,13 +63,13 @@ export const send = async (cfg: MailConfig, subject: string, text: string, attac
     }
     case "smtp": {
       const id = `${crypto.randomUUID()}@device-oat`;
-      const msg = `From: ${cfg.from}\r\nTo: ${cfg.to}\r\nSubject: ${subj}\r\nDate: ${new Date().toUTCString().replace("GMT", "+0000")}\r\nMessage-ID: <${id}>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${text}\r\n`;
+      const msg = buildMessage(cfg, subj, text, attachments, id, new Date().toUTCString().replace("GMT", "+0000"));
       const dir = mkdtempSync(join(tmpdir(), "oat-mail-")); chmodSync(dir, 0o700);
       const tmp = join(dir, "msg.eml");
       writeFileSync(tmp, msg, { mode: 0o600 });
       // credentials go to curl on stdin (-K -), never on its command line where `ps` would show them
       const conf = cfg.user !== "" ? `user = "${`${cfg.user}:${cfg.pass}`.replace(/["\\]/g, "\\$&")}"\n` : "";
-      const args = ["--silent", "--show-error", "--max-time", "60", ...(cfg.url.startsWith("smtps://") ? [] : ["--ssl-reqd"]), "--url", cfg.url, "--mail-from", cfg.from, "--mail-rcpt", cfg.to, "--upload-file", tmp, ...(conf !== "" ? ["-K", "-"] : [])];
+      const args = ["--silent", "--show-error", "--max-time", "60", ...smtpTlsArgs(cfg.url, cfg.user), "--url", cfg.url, "--mail-from", cfg.from, "--mail-rcpt", cfg.to, "--upload-file", tmp, ...(conf !== "" ? ["-K", "-"] : [])];
       const r = await run("curl", args, { timeoutMs: 70_000, stdin: conf });
       rmSync(dir, { recursive: true, force: true });
       if (r.tag === "err") return err({ tag: "send-failed", why: describeExecError(r.error), permanent: false });

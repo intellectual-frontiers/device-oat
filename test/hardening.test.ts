@@ -103,3 +103,17 @@ describe("remote manageability gate", () => {
     const f = assessRemote({ ...good, remoteLoginSeen: false }); expect(f.length).toBe(1); expect(f[0]?.severity).toBe("warn"); expect(f[0]?.message).toContain("REMOTE ACCESS NOT PROVEN");
   });
 });
+
+import { buildMessage, smtpTlsArgs } from "../src/mail/mail.ts";
+describe("smtp relay", () => {
+  test("plain relay without credentials needs no TLS, credentials force it", () => {
+    expect(smtpTlsArgs("smtp://smtp.fcr.erga.fyi:25", "")).toEqual([]);
+    expect(smtpTlsArgs("smtp://mail.example.org:587", "bob")).toEqual(["--ssl-reqd"]);
+    expect(smtpTlsArgs("smtps://mail.example.org:465", "bob")).toEqual([]);
+  });
+  test("attachments become a MIME multipart message", () => {
+    const m = buildMessage({ from: "a@b.c", to: "d@e.f" }, "S", "hello\nworld", [{ filename: "r.txt", contentType: "text/plain", contentBase64: "aGk=" }], "id1@x", "Sun, 20 Dec 2026 00:00:00 +0000");
+    expect(m).toContain("multipart/mixed"); expect(m).toContain('filename="r.txt"'); expect(m).toContain("aGk="); expect(m).toContain("hello\r\nworld");
+    expect(buildMessage({ from: "a@b.c", to: "d@e.f" }, "S", "x", [], "id", "d")).toContain("text/plain");
+  });
+});

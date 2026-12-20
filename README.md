@@ -99,7 +99,7 @@ sudo device-oat interrogate --no-email
 
 ## Email
 
-Copy `deploy/mail.conf.example` to `/etc/device-oat/mail.conf`, fill in your values, and run `chmod 600` on it. Two transports are supported: the Cloudflare Email Service (`CF_ACCOUNT_ID`, `CF_API_TOKEN`) or SMTP (`SMTP_URL`, `SMTP_USER`, `SMTP_PASS`). **Never commit this file**; it is ignored by git. The key is never written to logs or telemetry.
+Copy `deploy/mail.conf.example` to `/etc/device-oat/mail.conf`, fill in your values, and run `chmod 600` on it. The default is a plain, unauthenticated SMTP relay on your private network (`SMTP_URL=smtp://smtp.fcr.erga.fyi:25`): no secret is stored on the machine, and the relay (not device-oat) decides who may send. TLS is required automatically when `SMTP_USER` is set. Also supported: authenticated SMTP (`SMTP_URL`, `SMTP_USER`, `SMTP_PASS`) and the Cloudflare Email Service (`CF_ACCOUNT_ID`, `CF_API_TOKEN`, a send-only token that is a secret on every machine holding it). Attachments are sent as MIME over SMTP. **Never commit this file**; it is ignored by git. Secrets are never written to logs or telemetry.
 
 ## osquery
 

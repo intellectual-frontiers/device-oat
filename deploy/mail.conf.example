@@ -2,10 +2,12 @@
 MAIL_TO=you@your-domain.invalid
 MAIL_FROM=device-oat@your-domain.invalid
 MAIL_SUBJECT_PREFIX=[device-oat]
-# Option 1: Cloudflare Email Service (send-only API token)
-#CF_ACCOUNT_ID=
-#CF_API_TOKEN=
-# Option 2: SMTP
+# Default: a plain, unauthenticated SMTP relay on your private network (no secret on the machine). TLS is required automatically if you set SMTP_USER.
+#SMTP_URL=smtp://smtp.fcr.erga.fyi:25
+# Authenticated SMTP (TLS is then required):
 #SMTP_URL=smtp://smtp.your-domain.invalid:587
 #SMTP_USER=
 #SMTP_PASS=
+# Alternative: Cloudflare Email Service (send-only API token; the token is a secret on every machine that has it)
+#CF_ACCOUNT_ID=
+#CF_API_TOKEN=
