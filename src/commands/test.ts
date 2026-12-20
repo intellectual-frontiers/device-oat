@@ -9,7 +9,7 @@ import type { Finding, CpuResult, DiskEvidence, DiskIdentity, Evidence, MemoryRe
 import { evaluate } from "../evaluate/verdict.ts";
 import { makeTelemetry, type Telemetry } from "../otel/emit.ts";
 import { parseMailConf, type MailConfig } from "../mail/mail.ts";
-import { deliver } from "../mail/outbox.ts";
+import { deliver, pending } from "../mail/outbox.ts";
 import { liveAddresses } from "../mail/compose.ts";
 import { freezeAll, killAll, resumeAll, startJob, type Job } from "../run/proc.ts";
 import { profileFor, type Depth, type Profile } from "../run/profile.ts";
@@ -99,7 +99,7 @@ class Watchdog {
           if (wantOff && !this.boostIsOff) this.boostIsOff = boostOff(join(this.h.stateDir, "boost.orig"));
           else if (!wantOff && this.boostIsOff) { boostRestore(join(this.h.stateDir, "boost.orig")); this.boostIsOff = false; }
         }
-        if (n++ % 5 === 0) { void this.t.gauge("cpu.temperature", cpu, { sensor: this.peakSensor }, "Cel"); void this.t.gauge("load.level", this.gov.level, {}, "%"); if (d !== null) void this.t.gauge("disk.temperature.max", d.value, {}, "Cel"); }
+        if (n++ % 5 === 0) { void this.t.gauge("cpu.temperature", cpu, { sensor: this.peakSensor }, "Cel"); void this.t.gauge("load.level", this.gov.level, {}, "%"); void this.t.gauge("load.cap", this.cap, {}, "%"); void this.t.gauge("turbo.off", this.boostIsOff ? 1 : 0, {}, "1"); { const th = throttleCount(); if (th !== null) void this.t.gauge("cpu.throttle.events", th, {}, "{events}"); } void this.t.gauge("mail.waiting", pending(this.h.stateDir).length, {}, "{messages}"); if (d !== null) void this.t.gauge("disk.temperature.max", d.value, {}, "Cel"); }
         this.publish(this.ts.phase === "paused" ? "paused" : this.ts.phase === "aborted" ? "stopped" : this.noSensor ? "no-sensor" : this.gov.level < this.cap && this.lastDir === "down" ? "easing" : this.gov.level < this.cap ? "ramping" : "full");
         switch (o.action.tag) {
           case "pause": freezeAll(); this.note(`TOO HOT: ${o.action.by === "cpu" ? `the CPU is at ${cpu} C even at ${this.gov.level}% load` : `a drive is at ${d?.value} C`}. Tests are paused until it cools.`); void this.t.log("WARN", "tests paused for heat", { cpu }); this.h.onEase("PAUSED FOR HEAT", `The CPU is still at ${cpu} C at ${this.gov.level}% load, so the test is paused until it cools.\n\n${advice}`); break;
