@@ -4,11 +4,12 @@
 # a missing disk is reported as what it is (cable / BIOS / dead drive), with the next step.
 set -u
 T=/mnt/target; STICK=/run/live/medium; LOG=/var/log/device-oat-installer.log; OAT=/opt/device-oat/bin/device-oat
+[ -t 0 ] && [ -t 1 ] && HAVE_TTY=1 || HAVE_TTY=0     # decided BEFORE stdout becomes a pipe to tee
 exec > >(tee -a "$LOG") 2>&1
 c() { printf '\033[%sm%s\033[0m\n' "$1" "$2"; }
 ok() { c "1;32" "$*"; }; warn() { c "1;33" "$*"; }; bad() { c "1;37;41" " $* "; }
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
-have_tty() { [ -t 0 ] && [ -t 1 ]; }
+have_tty() { [ "$HAVE_TTY" = 1 ]; }
 countdown() { # countdown SECONDS "message": any key cancels (returns 1). Without a console it never proceeds.
   have_tty || return 1
   local n=$1; while [ "$n" -gt 0 ]; do printf '\r\033[K%s  %ss  (press any key to CANCEL)' "$2" "$n"; if read -rsn1 -t1 _; then echo; return 1; fi; n=$((n-1)); done; echo; return 0; }
@@ -50,7 +51,7 @@ existing=$(echo "$plan" | jq -r .existing); others=$(echo "$plan" | jq -r '.othe
 case $disk in *nvme*|*mmcblk*) P=${disk}p;; *) P=$disk;; esac
 SUMMARY="$disk  $model  serial ${serial:-none}  $((size/1024/1024/1024)) GiB"
 echo; echo "Target: $SUMMARY"; echo "Everything on the disks as seen now:"; lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,TRAN,MODEL | head -30
-if ! have_tty; then bad "No console attached: refusing to erase anything without a person present."; poweroff_after "powering off." 20; fi
+if ! have_tty; then bad "No console attached: refusing to erase anything without a person present."; notify "$HOST: INSTALL REFUSED (no console)" "The installer found no console to confirm on, so it erased nothing. Target would have been: $SUMMARY"; poweroff_after "powering off." 20; fi
 
 abort_interrogate() { warn "cancelled: running a read-only interrogation instead (nothing is erased)."; "$OAT" interrogate; poweroff_after "done; powering off." 120; }
 case $existing in
