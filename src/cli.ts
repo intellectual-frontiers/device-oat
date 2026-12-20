@@ -10,6 +10,7 @@ import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
 import { wipeTest } from "./commands/wipe-test.ts";
+import { logsArgs } from "./commands/logs.ts";
 import { firstboot } from "./commands/firstboot.ts";
 import { deliver } from "./mail/outbox.ts";
 import { collectDisks } from "./collect/inventory.ts";
@@ -146,7 +147,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return 0;
     }
     case "logs": {
-      const p = Bun.spawn(["journalctl", "-b", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "-u", "device-oat-installer", "-u", "ssh", "+", "_TRANSPORT=kernel", "-p", "info", "--no-pager", ...(cmd.follow ? ["-f", "-n", "50"] : ["-n", "200"])], { stdout: "inherit", stderr: "inherit" });
+      const p = Bun.spawn(["journalctl", ...logsArgs(cmd.follow)], { stdout: "inherit", stderr: "inherit" });
       return p.exited;
     }
     default: return assertNever(cmd, "Command");

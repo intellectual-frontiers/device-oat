@@ -45,8 +45,8 @@ const waitForNetwork = async (secs: number): Promise<void> => { for (let i = 0; 
 
 const evidence = async (): Promise<string> => {
   const j = await run("journalctl", ["-b", "-1", "-p", "warning", "-n", "40", "--no-pager"], { timeoutMs: 15_000 });
-  const l = await run("last", ["-x", "-n", "6"], { timeoutMs: 5000 });
-  return [`Previous boot, last warnings:`, j.tag === "ok" ? j.value.stdout.trim() || "(none recorded)" : "(journal unavailable)", "", "Recent boots/shutdowns:", l.tag === "ok" ? l.value.stdout.trim() : "(unavailable)",
+  const l = await run("journalctl", ["--list-boots", "--no-pager"], { timeoutMs: 5000 });
+  return [`Previous boot, last warnings:`, j.tag === "ok" ? (j.value.stdout.split("\n").filter((x) => !/SRSO|AF_VSOCK|regulatory\.db|systemd-ssh-generator/.test(x)).join("\n").trim() || "(nothing alarming recorded)") : "(journal unavailable)", "", "Recent boots/shutdowns:", l.tag === "ok" ? l.value.stdout.trim() : "(unavailable)",
     "", "A freeze with no kernel panic and a clean end of log usually means a hard reset or power cut; with errors above it, suspect the hardware named there."].join("\n");
 };
 

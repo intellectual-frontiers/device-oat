@@ -37,3 +37,10 @@ test("first-boot text says when to expect the final email and what to do if SSH 
   expect(t).toContain("EXPECT the FINAL email");
   expect(t).toContain("If SSH does not answer");
 });
+import { logsArgs } from "../src/commands/logs.ts";
+test("the journalctl query is accepted by the real journalctl", () => {
+  if (Bun.which("journalctl") === null) return;
+  const r = Bun.spawnSync(["journalctl", ...logsArgs(false), "-n", "1"]);
+  expect(r.stderr.toString()).not.toContain("can only be used");
+  expect(r.stderr.toString()).not.toContain("Failed to");
+});
