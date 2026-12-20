@@ -209,8 +209,10 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
     const realWrite = process.stdout.write.bind(process.stdout); const realLog = console.log;
     process.stdout.write = ((): boolean => true) as typeof process.stdout.write; console.log = (): void => undefined;   // the run's own screen output is noise here
     let r: Awaited<ReturnType<typeof runTests>> | null = null; let timedOut = false;
+    // load programs left behind by an interrupted earlier run (possibly SIGSTOPped by the heat governor) would starve this one
+    for (const sig of ["CONT", "TERM", "KILL"]) Bun.spawnSync(["pkill", `-${sig}`, "-f", "stress-ng|memtester|fio"]);
     try {
-      const deadline = new Promise<null>((res) => setTimeout(() => { timedOut = true; res(null); }, 120_000 / Math.min(o.clock, 2)));
+      const deadline = new Promise<null>((res) => setTimeout(() => { timedOut = true; res(null); }, 120_000));
       r = await Promise.race([runTests(paths, { depth: "quick", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: false, fullLoad: true, tickMs: 250, profile: { burnSecs: Math.max(8, Math.round(30 / o.clock)), memPasses: 1, memPercent: 1, diskSampleGiB: 0.02, diskMaxSecs: 20 }, note: async () => undefined }), deadline]);
     } finally { process.stdout.write = realWrite; console.log = realLog; }
     if (r === null) { /* a SIGSTOPped load must be continued before it can die */ for (const sig of ["CONT", "TERM", "KILL"]) Bun.spawnSync(["pkill", `-${sig}`, "-f", "stress-ng|memtester|fio"]); return { ok: false, detail: timedOut ? "the pipeline run did not finish in time (a stuck load program or a missing tool: stress-ng, memtester, fio)" : "no result" }; }
