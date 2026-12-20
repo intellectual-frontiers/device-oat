@@ -10,10 +10,10 @@ import { loadConfig } from "../core/config.ts";
 import { run } from "../core/exec.ts";
 import { collectInventory } from "../collect/inventory.ts";
 import { parseMailConf, type MailConfig } from "../mail/mail.ts";
-import { deliver, flush, pending, type Delivery } from "../mail/outbox.ts";
+import { deliver, dropEphemeral, flush, pending, type Delivery } from "../mail/outbox.ts";
 import { loadState, recover, saveState, writeAtomic } from "../run/state.ts";
 import { replaySpool } from "../otel/emit.ts";
-import { sayAsk, sayBad, sayOk } from "../ui/screen.ts";
+import { endTick, sayAsk, sayBad, sayOk, tick } from "../ui/screen.ts";
 import { runTests } from "./test.ts";
 
 const MAX_ATTEMPTS = 3;
@@ -38,7 +38,9 @@ export const connectText = (host: string, addrs: readonly string[], user = "snsh
 
 /** Subject lines sort and scan in an inbox: verdict first, then which machine. */
 export const subjectFor = (label: string, product: string, serial: string, addrs: readonly string[]): string =>
-  `${label} | ${product.trim() || "unknown model"} | ${serial.trim() || "no serial"} | ${addrs[0] ?? "no network"}`;
+  `${label} | ${product.trim() || "unknown model"} | ${serial.trim().slice(0, 16) || "no serial"} | ${addrs[0] ?? "{ip}"}`;
+/** Subjects are composed while offline; the address is filled in when the mail is actually sent. */
+export const fillIp = (subject: string): string => subject.replace("{ip}", addresses()[0] ?? "no network");
 
 const clockOk = async (): Promise<boolean> => { const r = await run("timedatectl", ["show", "-p", "NTPSynchronized", "--value"], { timeoutMs: 5000 }); return r.tag === "ok" && r.value.stdout.trim() === "yes"; };
 const waitForNetwork = async (secs: number): Promise<void> => { for (let i = 0; i < secs; i++) { if (addresses().length > 0 && await clockOk()) return; await Bun.sleep(1000); } };
@@ -59,7 +61,8 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   const inv = await collectInventory();
   const addrs = (): readonly string[] => addresses();
   const subj = (label: string): string => subjectFor(label, inv.system.product, inv.system.serial || String(inv.machineId), addrs());
-  const note = (label: string, body: string, patienceMs = 0): Promise<Delivery> => deliver(paths.var, mail, subj(label), body, (m) => (m.startsWith("email sent") ? sayOk(m) : sayAsk(m)), patienceMs);
+  const mailLog = (m: string): void => { if (m.startsWith("email sent")) { endTick(); sayOk(m); } else tick(m.split("\n")[0] ?? m); };   // retries update one line instead of flooding the screen
+  const note = (label: string, body: string, patienceMs = 0, ephemeral = false): Promise<Delivery> => deliver(paths.var, mail, subj(label), body, mailLog, patienceMs, 30_000, { ephemeral, expand: fillIp });
   const removeKey = (): void => { try { rmSync(paths.mailConf, { force: true }); sayOk("removed the mail key from this disk"); } catch { /* already gone */ } };
   const finishedMarker = join(paths.var, "acceptance.done");
   await replaySpool(telemetryEndpoint, join(paths.otel, "spool.jsonl"));
@@ -67,7 +70,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   // acceptance already finished on an earlier boot: never re-test a machine at boot; just deliver anything still queued
   if (existsSync(finishedMarker)) {
     sayOk("acceptance already finished on this machine; run `device-oat test` to repeat it");
-    if (mail !== null && pending(paths.var).length > 0) { await waitForNetwork(60); await flush(paths.var, mail, sayAsk); }
+    if (mail !== null && pending(paths.var).length > 0) { await waitForNetwork(60); await flush(paths.var, mail, mailLog, fillIp); }
     return 0;
   }
 
@@ -102,6 +105,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   const finish = async (label: string, body: string, marker: string): Promise<number> => {
     writeAtomic(finishedMarker, marker);                 // the verdict is persisted BEFORE any delivery attempt: a power cut or a dead mail service can never cause a re-test
     writeAtomic(join(paths.var, "final.txt"), `${label}\n\n${body}\n`);
+    dropEphemeral(paths.var);
     const d = await note(label, body, 24 * 3600_000);
     switch (d) {
       case "sent": removeKey(); if (cfg.afterFirstRun === "poweroff") { sayOk("powering off now"); await run("systemctl", ["poweroff"], { timeoutMs: 30_000 }); } break;
@@ -119,17 +123,17 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
 
   // 3. tests, with a background flusher for the outbox and a heartbeat email every 30 minutes
   const t0 = Date.now();
-  const flusher = setInterval(() => { if (mail !== null) void flush(paths.var, mail, () => undefined); }, 60_000);
+  const flusher = setInterval(() => { if (mail !== null) void flush(paths.var, mail, () => undefined, fillIp); }, 60_000);
   const heart = setInterval(() => {
     const id = (() => { try { return readdirSync(paths.runs).sort().at(-1) ?? null; } catch { return null; } })();
     const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
-    void note("PROGRESS", `Still running after ${Math.round((Date.now() - t0) / 60000)} min. Step: ${st !== null && st.tag === "running" ? `${st.step} (since ${st.since}, last sign of life ${st.heartbeat})` : "unknown"}.\nIf this email stops arriving, the machine has frozen or lost power.`);
+    void note("PROGRESS", `Still running after ${Math.round((Date.now() - t0) / 60000)} min. Step: ${st !== null && st.tag === "running" ? `${st.step} (since ${st.since}, last sign of life ${st.heartbeat})` : "unknown"}.\nIf this email stops arriving, the machine has frozen or lost power.`, 0, true);
   }, 30 * 60_000);
   let res: Awaited<ReturnType<typeof runTests>> | null = null;
   let lastErr = "";
   for (let attempt = 1; attempt <= 2 && res === null; attempt++) {   // a software error gets one retry before it is reported
     try {
-      res = await runTests(paths, { depth: cfg.depth, telemetryEndpoint, tjmax: cfg.tjmax, email: false, note: async (s, b) => { await note(s.replace(/:.*/, ""), b); } });
+      res = await runTests(paths, { depth: cfg.depth, telemetryEndpoint, tjmax: cfg.tjmax, email: false, note: async (s, b) => { const l = s.replace(/:.*/, ""); await note(l, b, 0, l === "START" || l === "HEAT"); } });
     } catch (e: unknown) {
       lastErr = e instanceof Error ? (e.stack ?? e.message) : String(e);
       sayBad(`controller error (try ${attempt} of 2): ${lastErr.split("\n")[0]}`);

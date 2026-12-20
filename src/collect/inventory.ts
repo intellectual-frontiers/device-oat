@@ -69,16 +69,16 @@ export const collectInventory = async (): Promise<Inventory> => {
   };
 };
 
-interface LsblkNode { readonly name?: string; readonly path?: string; readonly type?: string; readonly size?: number | string; readonly model?: string | null; readonly serial?: string | null; readonly tran?: string | null; readonly rota?: boolean | string | number; readonly rm?: boolean | string | number; readonly hotplug?: boolean | string | number; readonly mountpoints?: readonly (string | null)[]; readonly children?: readonly LsblkNode[] }
+interface LsblkNode { readonly name?: string; readonly path?: string; readonly type?: string; readonly size?: number | string; readonly model?: string | null; readonly serial?: string | null; readonly tran?: string | null; readonly rota?: boolean | string | number; readonly rm?: boolean | string | number; readonly hotplug?: boolean | string | number; readonly label?: string | null; readonly mountpoints?: readonly (string | null)[]; readonly children?: readonly LsblkNode[] }
 
 const mountsRoot = (n: LsblkNode): boolean => (n.mountpoints ?? []).includes("/") || (n.children ?? []).some(mountsRoot);
 const mountsAnything = (n: LsblkNode): boolean => (n.mountpoints ?? []).some((m) => m !== null) || (n.children ?? []).some(mountsAnything);
 const truthy = (v: boolean | string | number | undefined): boolean => v === true || v === "1" || v === 1;
-const mountsStick = (n: LsblkNode): boolean => (n.mountpoints ?? []).some((m) => m !== null && /^\/(run|lib)\/live\/medium/.test(m)) || (n.children ?? []).some(mountsStick);
+const mountsStick = (n: LsblkNode): boolean => (n.mountpoints ?? []).some((m) => m !== null && /^\/(run|lib)\/live\/medium/.test(m)) || (n.children ?? []).some(mountsStick) || n.label === "OAT";   // the installer stick is labelled OAT even when it is not mounted (a stick left in after install)
 
 /** Disks and what each is to this run: the one holding `/` is `system`, the installer stick is `boot-media`, USB is `removable-other`. */
 export const collectDisks = async (): Promise<readonly DiskIdentity[]> => {
-  const r = await run("lsblk", ["-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,ROTA,RM,HOTPLUG,MOUNTPOINTS"], { timeoutMs: 10_000 });
+  const r = await run("lsblk", ["-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,ROTA,RM,HOTPLUG,LABEL,MOUNTPOINTS"], { timeoutMs: 10_000 });
   if (r.tag === "err") return [];
   let nodes: readonly LsblkNode[] = [];
   try { nodes = (JSON.parse(r.value.stdout) as { blockdevices: LsblkNode[] }).blockdevices; } catch { return []; }

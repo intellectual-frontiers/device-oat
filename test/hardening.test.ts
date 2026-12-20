@@ -30,7 +30,7 @@ test("an unreachable mail service gives up after the patience, message stays que
 });
 test("subjects lead with the verdict and identify the machine", () => {
   expect(subjectFor("RETIRE", "NUC8i5", "SN1", ["192.168.1.5"])).toBe("RETIRE | NUC8i5 | SN1 | 192.168.1.5");
-  expect(subjectFor("OK", "", "", [])).toBe("OK | unknown model | no serial | no network");
+  expect(subjectFor("OK", "", "", [])).toBe("OK | unknown model | no serial | {ip}");
 });
 test("first-boot text says when to expect the final email and what to do if SSH fails", () => {
   const t = connectText("h", ["10.0.0.2"], "snshah", "2026-12-20 04:00 UTC");
