@@ -4,6 +4,8 @@ After=network.target
 ConditionPathExists=/etc/device-oat/installed
 
 [Service]
+UMask=0027
+ExecStartPre=-/bin/sh -c 'install -d -m 2750 -o root -g adm /var/device-oat/otel; chgrp -R adm /var/device-oat/otel; chmod -R g+rX /var/device-oat/otel'
 ExecStart=/opt/device-oat/otelcol/otelcol-contrib --config=/etc/device-oat/otelcol.yaml
 Restart=always
 RestartSec=5

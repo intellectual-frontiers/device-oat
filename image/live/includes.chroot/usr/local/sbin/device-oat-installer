@@ -177,6 +177,10 @@ cp "$LOG" $T/var/device-oat/installer.log 2>/dev/null
 wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chown -R root:adm $T/var/device-oat 2>/dev/null; ch chown -R root:adm /var/device-oat; chmod 2750 $T/var/device-oat; chmod -R g+rX,o-rwx $T/var/device-oat   # adm (snshah) may read state and verdicts; the mail key stays root-only 0600
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
-ok "INSTALLED. Rebooting once into the new system to check it starts and has a network; it then emails READY TO TRIAGE and switches itself off. REMOVE THE STICK when it does."
+[ $efi = 1 ] && ok "INSTALLED. Rebooting once into the new system to check it starts and has a network; it then emails READY TO TRIAGE and switches itself off. REMOVE THE STICK when it does."
 [ $efi = 1 ] || warn "Legacy BIOS: if the stick is still first in the boot order, it will tell you to remove it."
-sleep 10; systemctl reboot
+if [ $efi = 1 ]; then sleep 10; systemctl reboot
+else   # legacy BIOS: the stick may stay first in the boot order and would start the installer again, so switch off instead
+  bad "INSTALLED.  NOW: 1) PULL OUT THE USB STICK   2) PRESS THE POWER BUTTON.  The machine then checks itself and emails READY TO TRIAGE."
+  sleep 30; systemctl poweroff
+fi

@@ -64,7 +64,7 @@ You need: a USB stick of 8 GB or more (use a known brand; cheap unbranded sticks
 2. In the menu, **do nothing** (on some legacy-BIOS machines the stick sits on a plain boot splash for 2 to 3 minutes before the installer screen appears; this is normal, wait): in 10 seconds the first entry runs. If the screen stays blank or freezes, reboot and choose *SAFE GRAPHICS*; if the box hangs when idle on an AMD CPU, choose *AMD FREEZE WORKAROUND*; if the keyboard does not respond, *COMPATIBILITY*.
    *INTERROGATE only* reads the machine and emails the result without installing or erasing anything.
 3. The installer picks the **first internal disk** (never the stick, never a USB disk). A disk holding a finished device-oat install, or a machine with several internal disks, needs you to **type ERASE**. A disk with other data gets a **60 second countdown (any key cancels and runs a read-only interrogate)**; an empty disk gets 15 seconds. With no console it never erases. If there is no usable internal disk it says why (cable, BIOS storage mode, too small) and emails you; this is not yet a hardware verdict.
-4. The machine reboots once into the installed system (UEFI: automatically from the new disk; legacy BIOS: if it shows "installed N minutes ago, remove the stick", unplug the stick). **No login is needed.** This first start proves the disk boots and the network works.
+4. The machine reboots once into the installed system (UEFI: automatically from the new disk). On **legacy BIOS** the stick may stay first in the boot order, so the installer switches the machine off instead: pull the stick and press power, and the machine then does this first start. **No login is needed.** This first start proves the disk boots and the network works.
 5. It emails **`READY TO TRIAGE`** and switches itself off. The screen says in large words: *remove the USB stick, then press the power button*. The email gives the same steps, a block to paste into Claude so an assistant can watch the tests over SSH, the same commands for a human, and what each later email means. If the email never arrives, the machine did not get that far: look at the screen, or see [Troubleshooting](#troubleshooting).
    Optional AI watch account: put a **public** key in `device-oat/watch.pub` on the stick (`write-stick.ps1 -WatchKey key.pub` or `write-stick.sh --watch-key key.pub`). The installed machine then has a key-only, no-sudo account `s-device-oat` that can run only `device-oat status|logs|report|rules` and `uptime`. Without the key the email says so and gives only the human steps.
 6. Pull the stick and press power. The tests start by themselves, a **`TRIAGE STARTED`** email states the current address, then `PROGRESS` every 30 minutes and finally the verdict, after which the machine powers off. The tests run (standard depth is about an hour) and the screen shows progress and temperatures. You can watch over SSH from any computer on a private network:
@@ -154,7 +154,13 @@ The graphs come from the OpenTelemetry pipeline: the screen scrapes the local co
  q quit  l logs  p problems  d disks  m main  ? help        updated 16:01:29 UTC   (quitting never s
 ```
 
-Photographs from a real run (installer, ready-to-triage, top on console, top over SSH, verdict) go in [`docs/screenshots/`](docs/screenshots/).
+Screenshots from a Hyper-V run of v0.12 (the machine's own console, and an SSH session):
+
+| Installer | Ready to triage |
+|---|---|
+| ![installer](docs/screenshots/installer.png) | ![ready to triage](docs/screenshots/ready-to-triage.png) |
+| **`device-oat top` on the console** | **`device-oat top` over SSH** |
+| ![top on the console](docs/screenshots/top-console.png) | ![top over SSH](docs/screenshots/top-ssh.png) |
 
 ## Safety rules
 

@@ -116,7 +116,7 @@ export const renderFrame = (s: Snapshot, term: Term): string[] => {
   const pct = s.stepTotal > 0 ? s.stepIndex / s.stepTotal : 0;
   const left = s.boundS !== null && s.elapsedS !== null ? `  up to ${hms(Math.max(0, s.boundS - s.elapsedS))} left` : "";
   const beat = s.heartbeatAgeS === null ? "" : `  heartbeat ${Math.round(s.heartbeatAgeS)}s`;
-  lines.push(fit(` ${s.phase === "testing" || s.phase === "finished" ? `step ${s.stepIndex}/${s.stepTotal} ${s.step}` : s.phase}  [${bar(pct, Math.max(6, Math.min(24, cols - 60)), g)}] ${Math.round(pct * 100)}%${s.elapsedS !== null ? `  ${hms(s.elapsedS)}` : ""}${left.replace("up to ", "<").replace(" left", "")}${beat}  try ${s.attempt}/3`, cols));
+  lines.push(fit(` ${s.phase === "testing" || s.phase === "finished" ? `step ${s.stepIndex}/${s.stepTotal} ${s.step}` : s.phase}  [${bar(pct, Math.max(6, Math.min(24, cols - 72)), g)}] ${Math.round(pct * 100)}%${s.elapsedS !== null ? `  ${hms(s.elapsedS)}` : ""}${left.replace("up to ", "<").replace(" left", "")}${beat}  try ${s.attempt}/3`, cols));
   const foot = fit(p("dim", ` q quit  l logs  p problems  d disks  m main  ? help        updated ${clock} UTC   (quitting never stops the test)`), cols);
   const room = rows - lines.length - 1;
   const full = (title: string, body: readonly string[]): string[] => panel(title, body.slice(0, room - 2), cols, Math.max(3, room), g, p);

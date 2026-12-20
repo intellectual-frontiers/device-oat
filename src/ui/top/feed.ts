@@ -37,7 +37,7 @@ export const gatherOtel = async (paths: Paths): Promise<OtelStats> => {
   return {
     up: text !== null, series: lines.length, names: new Set(lines.map((l) => l.replace(/[{ ].*/, ""))).size, scrapeMs: text === null ? null : Date.now() - t0,
     stored: { logs: count("logs"), metrics: count("metrics"), traces: count("traces") }, lastWriteAgeS: Number.isFinite(newest) && newest > 0 ? Math.max(0, Date.now() / 1000 - newest) : null,
-    loadFromProm: val(/^system_cpu_load_average_1m/), cpuTempFromProm: val(/^cpu_temperature/),
+    loadFromProm: val(/^system_cpu_load_average_1m/), cpuTempFromProm: ((): number | null => { const v = val(/^cpu_temperature/); return v !== null && v > 0 ? v : null; })(),
   };
 };
 
@@ -88,7 +88,7 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
     cpu: { tempC: tempNow, load1, threads, tempHist: [...hist.temp], loadHist: [...hist.load], throttle: throttleCount() },
     mem: { totalMiB: Math.round(totalmem() / 1048576), freeMiB: mi("MemAvailable"), freeHist: [...hist.free] },
     disks: slow.disks, nics, otel, mail: mailStats(paths, start),
-    remote: { ssh: sh(["systemctl", "is-active", "ssh"]) === "active", collector: listening(4318), metrics: listening(9464), watchAccount: existsSync("/home/s-device-oat/.ssh/authorized_keys"), loginSeen: slow.loginSeen, mailPending: (() => { try { return pending(paths.var).length; } catch { return 0; } })() },
+    remote: { ssh: sh(["systemctl", "is-active", "ssh"]) === "active", collector: listening(4318), metrics: listening(9464), watchAccount: /^s-device-oat:/m.test(read("/etc/passwd")), loginSeen: slow.loginSeen, mailPending: (() => { try { return pending(paths.var).length; } catch { return 0; } })() },
     findings, log: [...log.slice(-10), ...flog].slice(-40),
   };
 };
