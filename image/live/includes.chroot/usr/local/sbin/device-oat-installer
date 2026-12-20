@@ -195,6 +195,7 @@ cp "$LOG" $T/var/device-oat/installer.log 2>/dev/null
 wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chown -R root:adm $T/var/device-oat 2>/dev/null; ch chown -R root:adm /var/device-oat; chmod 2750 $T/var/device-oat; chmod -R g+rX,o-rwx $T/var/device-oat   # adm (snshah) may read state and verdicts; the mail key stays root-only 0600
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
+log "INSTALLED mode=$([ $efi = 1 ] && echo UEFI || echo BIOS) disk=$disk"
 if [ $efi = 1 ]; then FIN="The computer will restart by itself in a few seconds. If it shows the installer again, or a menu, pull out the USB stick now and press the power button."; else FIN="The computer is about to switch itself OFF. When it is off: 1) pull out the USB stick, 2) press the power button."; fi
 timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, PULL OUT THE USB STICK" "WHAT HAPPENED: the install on $SUMMARY finished and passed its own checks. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)").
 WHAT TO DO NOW: $FIN
