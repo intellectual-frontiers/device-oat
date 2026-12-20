@@ -47,10 +47,11 @@ export const flush = async (varDir: string, mail: MailConfig, log: (m: string) =
     const path = join(outboxDir(varDir), name);
     let q: Queued;
     try { q = JSON.parse(readFileSync(path, "utf8")) as Queued; } catch { renameSync(path, `${path}.bad`); continue; }   // kept for inspection, never silently deleted
-    const r = await send(mail, expand(q.subject), q.body);
-    if (r.tag === "ok") { rmSync(path, { force: true }); log(`email sent: ${q.subject}`); }
-    else if (r.error.tag === "send-failed" && r.error.permanent) { rejected.push(r.error.why); log(`email REJECTED (retrying cannot help): ${r.error.why}`); }
-    else { waiting++; log(`email not sent (will retry): ${q.subject}: ${r.error.why}`); }
+    const subject = expand(q.subject);
+    const r = await send(mail, subject, q.body);
+    if (r.tag === "ok") { rmSync(path, { force: true }); log(`email sent: ${subject}`); }
+    else if (r.error.tag === "send-failed" && r.error.permanent) { rejected.push(r.error.why); log(`email REJECTED (retrying cannot help): ${subject}: ${r.error.why}`); }
+    else { waiting++; log(`email not sent (will retry): ${subject}: ${r.error.why}`); }
   }
   return { waiting, rejected };
 };
