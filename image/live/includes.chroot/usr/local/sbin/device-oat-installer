@@ -8,7 +8,9 @@ T=/mnt/target; STICK=/run/live/medium; LOG=/var/log/device-oat-installer.log; OA
 exec > >(tee -a "$LOG") 2>&1
 c() { printf '\033[%sm%s\033[0m\n' "$1" "$2"; }
 ok() { c "1;32" "$*"; }; warn() { c "1;33" "$*"; }; bad() { c "1;37;41" " $* "; }
-log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+# evidence that survives a sudden power loss: every step is also written to the stick itself (best effort)
+mount -o remount,rw "$STICK" 2>/dev/null; SLOG=$STICK/device-oat/installer-last.log
+log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >>"$SLOG" && sync -f "$SLOG"; } 2>/dev/null || true; }
 have_tty() { [ "$HAVE_TTY" = 1 ]; }
 countdown() { # countdown SECONDS "message": any key cancels (returns 1). Without a console it never proceeds.
   have_tty || return 1
@@ -81,7 +83,7 @@ NOTIFY_PID=$!
 fail() { bad "INSTALL FAILED: $*"; notify "$HOST: INSTALL FAILED" "$*
 
 Last lines of the installer log:
-$(tail -25 "$LOG")" ; umount -R "$T" 2>/dev/null; poweroff_after "powering off in 60 s." 60; }
+$(tail -25 "$LOG")" ; umount -R "$T" 2>/dev/null; echo; warn "Press any key to keep this screen (otherwise the computer switches off in 10 minutes so it can be photographed first)."; read -rsn1 -t 600 _ && { tail -40 "$LOG"; read -rsn1 -t 3600 _; }; poweroff_after "powering off." 5; }
 log "partitioning $disk"
 for p in $(lsblk -lnpo NAME "$disk" | tail -n +2 | tac); do umount -f "$p" 2>/dev/null; done
 command -v mdadm >/dev/null && mdadm --stop --scan >/dev/null 2>&1; command -v vgchange >/dev/null && vgchange -an >/dev/null 2>&1
@@ -95,8 +97,8 @@ mkfs.ext4 -F -q -L oat-root "${P}3" || fail "mkfs.ext4 failed: the drive rejects
 mkdir -p $T; mount "${P}3" $T || fail "mount of the new root failed"
 mkdir -p $T/boot/efi; mount "${P}2" $T/boot/efi || fail "mount of the EFI partition failed"
 sq=$STICK/live/filesystem.squashfs; [ -r $sq ] || sq=$(ls /run/live/medium/live/*.squashfs 2>/dev/null | head -1); [ -r "$sq" ] || fail "cannot find the system image on the stick"
-log "copying the system from the stick (a few minutes)"
-unsquashfs -f -n -d $T "$sq" >/dev/null 2>>"$LOG" || fail "copying the system failed (disk full, read error, or a bad stick)"
+log "copying the system from the stick (a few minutes); free memory: $(free -m | awk '/Mem/{print $7}') MB, $(nproc) cpus"
+unsquashfs -f -n -p 2 -d $T "$sq" >/dev/null 2>>"$LOG" || fail "copying the system failed (disk full, read error, or a bad stick)"
 for m in dev proc sys run; do mount --rbind /$m $T/$m && mount --make-rslave $T/$m; done
 ch() { chroot $T /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C "$@"; }
 efi=0; [ -d /sys/firmware/efi ] && efi=1
