@@ -117,3 +117,19 @@ describe("smtp relay", () => {
     expect(buildMessage({ from: "a@b.c", to: "d@e.f" }, "S", "x", [], "id", "d")).toContain("text/plain");
   });
 });
+
+import { bodyToHtml, leadFor, renderMail, toneOf } from "../src/mail/compose.ts";
+describe("email composition", () => {
+  const ctx = { host: "oat-abc", model: "Intel NUC", serial: "SN1", mac: "aa:bb", fingerprint: "SHA256:xyz", at: "2026-12-20T00:00:00Z" };
+  test("every mail carries the machine, address and ssh commands in html and text", () => {
+    const r = renderMail("READY TO TRIAGE | Intel NUC | SN1 | 1.2.3.4", "details here", ctx, ["192.168.1.40"]);
+    for (const t of [r.text, r.html]) { expect(t).toContain("oat-abc"); expect(t).toContain("192.168.1.40"); expect(t).toContain("ssh snshah@192.168.1.40"); expect(t).toContain("ssh s-device-oat@192.168.1.40"); expect(t).toContain("SHA256:xyz"); }
+    expect(r.html).toContain("<table"); expect(r.html).toContain("IN PLAIN WORDS"); expect(r.text).toContain("IN PLAIN WORDS");
+  });
+  test("html is escaped and table-based", () => { const h = bodyToHtml("<script>alert(1)</script>\n\nHEADING LINE\n  code one\n  code two"); expect(h).not.toContain("<script>"); expect(h).toContain("&lt;script&gt;"); });
+  test("tone and plain-words lead follow the subject", () => {
+    expect(toneOf("RETIRE | x")).toBe("bad"); expect(toneOf("REUSE WITH CAUTION | x")).toBe("warn"); expect(toneOf("REUSE | x")).toBe("ok"); expect(toneOf("READY TO TRIAGE | x")).toBe("info");
+    expect(leadFor("RETIRE | x")?.what).toContain("did NOT pass"); expect(leadFor("CRASHED | x")?.steps.length).toBeGreaterThan(0); expect(leadFor("something else")).toBeNull();
+  });
+  test("no address yet is said in words, not left blank", () => { expect(renderMail("PROGRESS | x", "b", ctx, []).text).toContain("no address yet"); });
+});

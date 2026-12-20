@@ -36,8 +36,10 @@ export const parseMailConf = (text: string): Result<MailConfig, MailError> => {
 export interface Attachment { readonly filename: string; readonly contentType: string; readonly contentBase64: string }
 
 /** The RFC 5322 message sent over SMTP: plain text, or multipart/mixed with base64 attachments. Pure, so it is unit-tested. */
-export const buildMessage = (cfg: { readonly from: string; readonly to: string }, subject: string, text: string, attachments: readonly Attachment[], id: string, date: string): string => {
+export const buildMessage = (cfg: { readonly from: string; readonly to: string }, subject: string, text: string, attachments: readonly Attachment[], id: string, date: string, html = ""): string => {
   const head = `From: ${cfg.from}\r\nTo: ${cfg.to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <${id}>\r\nMIME-Version: 1.0\r\n`;
+  const crlf = (s: string): string => s.replace(/\r?\n/g, "\r\n");
+  if (html !== "" && attachments.length === 0) { const a = `oatalt-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 20)}`; return `${head}Content-Type: multipart/alternative; boundary="${a}"\r\n\r\n--${a}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${crlf(text)}\r\n--${a}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${crlf(html)}\r\n--${a}--\r\n`; }
   if (attachments.length === 0) return `${head}Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${text.replace(/\r?\n/g, "\r\n")}\r\n`;
   const b = `oat-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24)}`;
   const wrap = (s: string): string => s.replace(/(.{76})/g, "$1\r\n");
@@ -48,14 +50,14 @@ export const buildMessage = (cfg: { readonly from: string; readonly to: string }
 /** TLS is required whenever credentials are sent; a no-auth relay on a private network may be plain smtp://. */
 export const smtpTlsArgs = (url: string, user: string): readonly string[] => (url.startsWith("smtps://") || user === "" ? [] : ["--ssl-reqd"]);
 
-export const send = async (cfg: MailConfig, subject: string, text: string, attachments: readonly Attachment[] = []): Promise<Result<string, MailError>> => {
+export const send = async (cfg: MailConfig, subject: string, text: string, attachments: readonly Attachment[] = [], html = ""): Promise<Result<string, MailError>> => {
   const subj = `${cfg.prefix} ${subject}`;
   switch (cfg.tag) {
     case "cloudflare": {
       try {
         const res = await fetch(`${cfg.apiBase}/client/v4/accounts/${cfg.accountId}/email/sending/send`, {
           method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(60_000),
-          body: JSON.stringify({ from: cfg.from, to: cfg.to, subject: subj, text, ...(attachments.length > 0 ? { attachments: attachments.map((a) => ({ filename: a.filename, type: a.contentType, content: a.contentBase64 })) } : {}) }),
+          body: JSON.stringify({ from: cfg.from, to: cfg.to, subject: subj, text, ...(html !== "" ? { html } : {}), ...(attachments.length > 0 ? { attachments: attachments.map((a) => ({ filename: a.filename, type: a.contentType, content: a.contentBase64 })) } : {}) }),
         });
         const body = (await res.json().catch(() => ({}))) as { success?: boolean; errors?: { message?: string }[] };
         return res.ok && body.success === true ? ok(`mail sent to ${cfg.to}`) : err({ tag: "send-failed", why: `HTTP ${res.status}: ${(body.errors ?? []).map((e) => e.message ?? "").join("; ")}`, permanent: res.status >= 400 && res.status < 500 && ![408, 425, 429].includes(res.status) });
@@ -63,7 +65,7 @@ export const send = async (cfg: MailConfig, subject: string, text: string, attac
     }
     case "smtp": {
       const id = `${crypto.randomUUID()}@device-oat`;
-      const msg = buildMessage(cfg, subj, text, attachments, id, new Date().toUTCString().replace("GMT", "+0000"));
+      const msg = buildMessage(cfg, subj, text, attachments, id, new Date().toUTCString().replace("GMT", "+0000"), html);
       const dir = mkdtempSync(join(tmpdir(), "oat-mail-")); chmodSync(dir, 0o700);
       const tmp = join(dir, "msg.eml");
       writeFileSync(tmp, msg, { mode: 0o600 });

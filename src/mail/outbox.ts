@@ -3,8 +3,9 @@
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { send, type MailConfig } from "./mail.ts";
+import { captureCtx, liveAddresses, renderMail, type Ctx } from "./compose.ts";
 
-export interface Queued { readonly subject: string; readonly body: string; readonly queuedAt: string; readonly id: string; readonly ephemeral?: boolean }
+export interface Queued { readonly subject: string; readonly body: string; readonly queuedAt: string; readonly id: string; readonly ephemeral?: boolean; readonly ctx?: Ctx }
 
 export const outboxDir = (varDir: string): string => join(varDir, "outbox");
 
@@ -18,7 +19,7 @@ export const enqueue = (varDir: string, subject: string, body: string, ephemeral
     const name = `${new Date().toISOString().replace(/[:.]/g, "-")}-${id.slice(0, 8)}.json`;
     const tmp = join(dir, `.${name}.tmp`);
     const fd = openSync(tmp, "w", 0o600);
-    try { writeSync(fd, JSON.stringify({ subject, body, queuedAt: new Date().toISOString(), id, ephemeral } satisfies Queued)); fsyncSync(fd); } finally { closeSync(fd); }
+    try { writeSync(fd, JSON.stringify({ subject, body, queuedAt: new Date().toISOString(), id, ephemeral, ctx: captureCtx() } satisfies Queued)); fsyncSync(fd); } finally { closeSync(fd); }
     renameSync(tmp, join(dir, name)); fsyncDir(dir);
     return true;
   } catch { return false; }
@@ -48,7 +49,8 @@ export const flush = async (varDir: string, mail: MailConfig, log: (m: string) =
     let q: Queued;
     try { q = JSON.parse(readFileSync(path, "utf8")) as Queued; } catch { renameSync(path, `${path}.bad`); continue; }   // kept for inspection, never silently deleted
     const subject = expand(q.subject);
-    const r = await send(mail, subject, q.body);
+    const rendered = renderMail(subject, q.body, q.ctx ?? captureCtx(), liveAddresses());   // the address is the one the machine has NOW
+    const r = await send(mail, subject, rendered.text, [], rendered.html);
     if (r.tag === "ok") { rmSync(path, { force: true }); log(`email sent: ${subject}`); }
     else if (r.error.tag === "send-failed" && r.error.permanent) { rejected.push(r.error.why); log(`email REJECTED (retrying cannot help): ${subject}: ${r.error.why}`); }
     else { waiting++; log(`email not sent (will retry): ${subject}: ${r.error.why}`); }

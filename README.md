@@ -163,6 +163,12 @@ Screenshots from a Hyper-V run of v0.12 (the machine's own console, and an SSH s
 | **`device-oat top` on the console** | **`device-oat top` over SSH** |
 | ![top on the console](docs/screenshots/top-console.png) | ![top over SSH](docs/screenshots/top-ssh.png) |
 
+### The emails
+
+Every message is a simple table-based HTML email (Gmail and Outlook safe) with a plain-text fallback. It opens with **In plain words** (what happened, what to do, written for someone with no technical background), then the details for technical people, then a card with the machine's name, address, model, serial, MAC and SSH host key, and the exact commands to reach it. The colour of the header tells the story: green all good, amber attention, red problem, blue information.
+
+![an example email](docs/screenshots/email-example.png)
+
 ## Safety rules
 
 1. `interrogate` and `test` never write to a disk.

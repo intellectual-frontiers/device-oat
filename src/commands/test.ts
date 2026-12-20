@@ -37,7 +37,7 @@ class Watchdog {
   private peak = 0; private peakSensor = "none"; private driveMax = 0; private stopped = false;
   private readonly levelSecs: Record<Level, number> = { 25: 0, 50: 0, 75: 0, 100: 0 };
   private minLevel: Level = 100; private simulated = false; private noSensor = false; private boostIsOff = false; private easedMailed = false;
-  private tempNow = 0;
+  private tempNow = 0; private lastDir: "up" | "down" | "none" = "none";
   readonly cap: Level;
   aborted = false;
   readonly limits; readonly tj;
@@ -86,9 +86,9 @@ class Watchdog {
           else {
             const g = stepGov(this.gov, cpu, this.softCeiling, 2); this.gov = g.state;
             if (g.action.tag === "set") {
-              const down = g.action.why !== "ramp-up";
+              const down = g.action.why !== "ramp-up"; this.lastDir = down ? "down" : "up";
               void this.t.log(down ? "WARN" : "INFO", `load ${down ? "eased off" : "raised"} to ${g.action.level}% (${g.action.why}), CPU ${cpu} C`, { level: g.action.level });
-              if (down) { this.note(`EASING OFF: CPU ${cpu} C is above the comfort limit (${this.softCeiling} C). Load now ${g.action.level}% of full.`); if (!this.easedMailed) { this.easedMailed = true; this.h.onEase("EASING OFF", `The CPU reached ${cpu} C (comfort limit ${this.softCeiling} C, chip limit ${this.limits.tjmax} C), so the test is running at ${g.action.level}% of full load instead of stopping. It rises again when the machine cools.\n\n${advice}`); } }
+              if (down) { this.note(g.action.why === "rising-fast" ? `EASING OFF: CPU ${cpu} C and rising fast, close to the comfort limit (${this.softCeiling} C). Load now ${g.action.level}% of full.` : `EASING OFF: CPU ${cpu} C is above the comfort limit (${this.softCeiling} C). Load now ${g.action.level}% of full.`); if (!this.easedMailed) { this.easedMailed = true; this.h.onEase("EASING OFF", `The CPU reached ${cpu} C (comfort limit ${this.softCeiling} C, chip limit ${this.limits.tjmax} C, or it was rising fast towards it), so the test is running at ${g.action.level}% of full load instead of stopping. It rises again when the machine cools.\n\n${advice}`); } }
             }
           }
           if (this.gov.level < this.minLevel) this.minLevel = this.gov.level;
@@ -98,7 +98,7 @@ class Watchdog {
           else if (!wantOff && this.boostIsOff) { boostRestore(join(this.h.stateDir, "boost.orig")); this.boostIsOff = false; }
         }
         if (n++ % 5 === 0) { void this.t.gauge("cpu.temperature", cpu, { sensor: this.peakSensor }, "Cel"); void this.t.gauge("load.level", this.gov.level, {}, "%"); if (d !== null) void this.t.gauge("disk.temperature.max", d.value, {}, "Cel"); }
-        this.publish(this.ts.phase === "paused" ? "paused" : this.ts.phase === "aborted" ? "stopped" : this.noSensor ? "no-sensor" : this.gov.level < this.cap ? "easing" : this.gov.level < 100 ? "ramping" : "full");
+        this.publish(this.ts.phase === "paused" ? "paused" : this.ts.phase === "aborted" ? "stopped" : this.noSensor ? "no-sensor" : this.gov.level < this.cap && this.lastDir === "down" ? "easing" : this.gov.level < this.cap ? "ramping" : "full");
         switch (o.action.tag) {
           case "pause": freezeAll(); this.note(`TOO HOT: ${o.action.by === "cpu" ? `the CPU is at ${cpu} C even at ${this.gov.level}% load` : `a drive is at ${d?.value} C`}. Tests are paused until it cools.`); void this.t.log("WARN", "tests paused for heat", { cpu }); this.h.onEase("PAUSED FOR HEAT", `The CPU is still at ${cpu} C at ${this.gov.level}% load, so the test is paused until it cools.\n\n${advice}`); break;
           case "resume": this.gov = { ...this.gov, level: 25, sinceChange: 0, hotSecs: 0 }; resumeAll(); this.note(`cooled to ${cpu} C: tests resumed at 25% load`); break;

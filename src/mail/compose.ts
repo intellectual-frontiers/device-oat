@@ -1,0 +1,108 @@
+/** Email composition: every device-oat mail is a simple, table-based HTML message (Gmail and Outlook safe: inline styles, no scripts, no external images, no flex/grid)
+ *  with a plain-text fallback, and every mail carries the machine's identity and how to reach it, so an alert makes sense on its own. Pure except `captureCtx`. */
+import { networkInterfaces, hostname } from "node:os";
+import { readFileSync } from "node:fs";
+
+export interface Ctx { readonly host: string; readonly model: string; readonly serial: string; readonly mac: string; readonly fingerprint: string; readonly at: string }
+export type Tone = "ok" | "warn" | "bad" | "info";
+
+const dmi = (f: string): string => { try { return readFileSync(`/sys/class/dmi/id/${f}`, "utf8").trim(); } catch { return ""; } };
+let cached: Ctx | null = null;
+/** Who this machine is. Captured when a message is queued (the network may not be up yet); the address is filled in when it is sent. */
+export const captureCtx = (): Ctx => {
+  if (cached !== null) return { ...cached, at: new Date().toISOString() };
+  const nic = Object.values(networkInterfaces()).flatMap((l) => l ?? []).find((a) => !a.internal && a.mac !== "00:00:00:00:00:00");
+  const fp = (() => { try { const r = Bun.spawnSync(["ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub"], { stdout: "pipe", stderr: "ignore", timeout: 3000 }); return r.stdout.toString().trim().split(" ")[1] ?? ""; } catch { return ""; } })();
+  cached = { host: hostname(), model: `${dmi("sys_vendor")} ${dmi("product_name")}`.trim(), serial: dmi("product_serial"), mac: nic?.mac ?? "", fingerprint: fp, at: "" };
+  return { ...cached, at: new Date().toISOString() };
+};
+export const liveAddresses = (): readonly string[] => Object.values(networkInterfaces()).flatMap((l) => l ?? []).filter((a) => !a.internal && a.family === "IPv4").map((a) => a.address);
+
+export const toneOf = (subject: string): Tone => {
+  const s = subject.toUpperCase();
+  if (/RETIRE|CRASH|FAIL|STOPPED|PAUSED|NOT RECEIVING|REJECTED|NOT POSSIBLE|UNSTABLE|ERROR/.test(s)) return "bad";
+  if (/CAUTION|WARN|EASING|HEAT|REDUCED|NOT PROVEN|COOLING/.test(s)) return "warn";
+  if (/READY|STARTED|FIRST BOOT|PROGRESS|START:|INSTALL STARTED|SIMULATED/.test(s)) return "info";
+  if (/REUSE|ACCEPT|PASSED|OK/.test(s)) return "ok";
+  return "info";
+};
+const COLOR: Record<Tone, { readonly band: string; readonly soft: string; readonly word: string }> = {
+  ok: { band: "#1e8e3e", soft: "#e6f4ea", word: "ALL GOOD" }, warn: { band: "#b06000", soft: "#fef7e0", word: "ATTENTION" },
+  bad: { band: "#c5221f", soft: "#fce8e6", word: "PROBLEM" }, info: { band: "#1a73e8", soft: "#e8f0fe", word: "INFO" },
+};
+
+export const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const MONO = "font-family:Consolas,'Courier New',monospace;font-size:13px;";
+const SANS = "font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;";
+
+/** Plain-text body to HTML blocks: ALL-CAPS or numbered lines become headings, indented blocks become code boxes, the rest paragraphs. */
+export const bodyToHtml = (body: string): string => {
+  const blocks = body.replace(/\r/g, "").split(/\n{2,}/).map((b) => b.replace(/^\n+|\n+$/g, "")).filter((b) => b.trim() !== "");
+  return blocks.map((b) => {
+    const lines = b.split("\n");
+    const first = (lines[0] ?? "").trim();
+    const isHeading = /^(\d+\.\s+)?[A-Z][A-Z0-9 .,'/():+-]{4,}$/.test(first) && first.length < 70;
+    const rest = isHeading ? lines.slice(1) : lines;
+    const head = isHeading ? `<tr><td style="${SANS}padding:18px 24px 4px 24px;font-size:13px;letter-spacing:.6px;font-weight:700;color:#5f6368;">${esc(first)}</td></tr>` : "";
+    if (rest.length === 0) return head;
+    const code = rest.every((l) => /^\s{2,}\S/.test(l) || l.trim() === "");
+    const inner = code
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#f1f3f4" style="${MONO}background:#f1f3f4;border-radius:6px;padding:10px 12px;color:#202124;white-space:pre-wrap;word-break:break-word;">${esc(rest.map((l) => l.replace(/^ {2}/, "")).join("\n"))}</td></tr></table>`
+      : `<div style="${SANS}font-size:15px;line-height:22px;color:#202124;">${esc(rest.join("\n")).replace(/\n/g, "<br>")}</div>`;
+    return `${head}<tr><td style="padding:6px 24px 8px 24px;">${inner}</td></tr>`;
+  }).join("");
+};
+
+const row = (k: string, v: string, mono = false): string => v === "" ? "" : `<tr><td style="${SANS}font-size:13px;color:#5f6368;padding:4px 12px 4px 0;vertical-align:top;white-space:nowrap;">${esc(k)}</td><td style="${mono ? MONO : SANS}font-size:14px;color:#202124;padding:4px 0;word-break:break-all;">${esc(v)}</td></tr>`;
+
+/** Plain-words explanation that opens every email: what happened, what it means, what to do. Written for someone with no technical background. */
+export interface Lead { readonly what: string; readonly steps: readonly string[] }
+export const leadFor = (subject: string): Lead | null => {
+  const s = subject.toUpperCase();
+  const L = (what: string, ...steps: string[]): Lead => ({ what, steps });
+  if (/READY TO TRIAGE/.test(s)) return L("The computer is set up and is waiting for you. Nothing has been tested yet.", "Pull the USB stick out of the computer.", "Leave the network cable plugged in.", "Press the power button. The tests start by themselves.");
+  if (/TRIAGE STARTED|FIRST BOOT/.test(s)) return L("The tests have started. The computer is checking itself and will switch itself off when it is finished (usually 1 to 3 hours).", "Leave it alone and keep it plugged in.", "You will get one more email with the result.");
+  if (/PROGRESS/.test(s)) return L("The tests are still running. This is only a check-in.", "Nothing to do. If these emails stop coming, the computer may have frozen or lost power.");
+  if (/RETEST COOLING/.test(s)) return L("The computer got too hot, so the tests were stopped to protect it. The computer itself may be fine.", "Clean dust out of the fan and air vents, and make sure air can flow around it.", "Then run the test again.");
+  if (/RETIRE/.test(s)) return L("The computer did NOT pass. Something in it is faulty or unreliable.", "Do not use it for anything important.", "The details below say what failed.");
+  if (/CAUTION|WARN/.test(s)) return L("The computer passed, but with warnings. It works, but something is not perfect.", "Read the list below. Use the computer for light, unimportant jobs, or ask a technical person to look.");
+  if (/REUSE NEW DISK/.test(s)) return L("The computer is fine, but its storage drive is worn or faulty.", "Replace the drive, then the computer can be used.");
+  if (/REUSE|ACCEPT|PASSED/.test(s) && !/FAIL/.test(s)) return L("The computer passed all its tests. It is safe to use.", "Nothing more to do.");
+  if (/CRASH/.test(s)) return L("The computer switched off or froze by itself while it was being tested, then started again.", "Check that the power cable is firmly plugged in and the power socket works.", "If it keeps happening, the computer is unreliable: do not use it for anything important.");
+  if (/EASING/.test(s)) return L("The computer got warm, so the test slowed itself down to protect it. Nothing is broken.", "Nothing to do now. If this happens a lot, clean the dust out of the fan and vents.");
+  if (/PAUSED FOR HEAT/.test(s)) return L("The computer got very hot, so the test paused until it cooled down.", "Check the fan is spinning and the vents are not blocked or dusty.");
+  if (/INSTALL NOT POSSIBLE|INSTALL FAILED|INSTALL REFUSED/.test(s)) return L("The computer could not be set up. This does not yet mean it is broken.", "Read the reason below. Often it is a loose cable or a setting in the computer's start-up screen.");
+  return null;
+};
+
+export interface Rendered { readonly text: string; readonly html: string }
+
+/** `subject` is the label first ("READY TO TRIAGE | model | serial | ip"); the machine card and the ssh block are added to every message. */
+export const renderMail = (subject: string, body: string, ctx: Ctx, ips: readonly string[]): Rendered => {
+  const tone = toneOf(subject); const c = COLOR[tone];
+  const title = subject.split(" | ")[0] ?? subject;
+  const ip = ips[0] ?? "";
+  const lead = leadFor(subject);
+  const leadHtml = lead === null ? "" : `<tr><td style="padding:18px 24px 6px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${c.soft}" style="background:${c.soft};border-radius:8px;"><tr><td style="${SANS}padding:14px 16px;"><div style="font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;padding-bottom:6px;">IN PLAIN WORDS</div><div style="font-size:17px;line-height:25px;color:#202124;font-weight:600;">${esc(lead.what)}</div>${lead.steps.length === 0 ? "" : `<div style="font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;padding:12px 0 4px 0;">WHAT TO DO</div>${lead.steps.map((st, i) => `<div style="font-size:15px;line-height:23px;color:#202124;padding:2px 0;"><b>${i + 1}.</b> ${esc(st)}</div>`).join("")}`}</td></tr></table></td></tr>${body.trim() === "" ? "" : `<tr><td style="${SANS}padding:10px 24px 0 24px;font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;">DETAILS (for technical people)</td></tr>`}`;
+  const host = ctx.host; const target = ip !== "" ? ip : `${host}.local`;
+  const access = [
+    `ssh snshah@${target}`,
+    `ssh s-device-oat@${target} device-oat status`,
+  ];
+  const text = [
+    `${c.word}: ${title}`, "", ...(lead === null ? [] : ["IN PLAIN WORDS", `  ${lead.what}`, ...(lead.steps.length === 0 ? [] : ["", "WHAT TO DO", ...lead.steps.map((st, i) => `  ${i + 1}. ${st}`)]), "", "DETAILS (for technical people)"]), body.trim(), "", "-- THIS MACHINE --",
+    `name:    ${host}${ip !== "" ? "" : "  (no address yet)"}`, `address: ${ips.length > 0 ? ips.join(", ") : "none yet; try " + host + ".local"}`, `model:   ${ctx.model || "unknown"}`, `serial:  ${ctx.serial || "unknown"}`, `mac:     ${ctx.mac || "unknown"}`,
+    ...(ctx.fingerprint !== "" ? [`ssh host key: ${ctx.fingerprint}  (check it on first connect)`] : []), "", "-- HOW TO REACH IT (only if you want to look inside) --", "  Open a terminal (Windows Terminal, Terminal or PowerShell) on a computer on the same network and paste:", ...access.map((l) => `  ${l}`), "  The first one asks for a password: changeme, and you must then choose a new one. Once logged in, type: device-oat top", "", `Sent ${ctx.at} by device-oat. Automated message; the machine does not read replies.`,
+  ].join("\n");
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
+<body style="margin:0;padding:0;background:#f1f3f4;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f3f4" style="background:#f1f3f4;"><tr><td align="center" style="padding:20px 8px;">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:600px;background:#ffffff;border-radius:10px;border:1px solid #dadce0;">
+<tr><td bgcolor="${c.band}" style="${SANS}background:${c.band};border-radius:10px 10px 0 0;padding:18px 24px;color:#ffffff;"><div style="font-size:12px;letter-spacing:1px;font-weight:700;opacity:.9;">${c.word} &middot; DEVICE-OAT</div><div style="font-size:22px;line-height:28px;font-weight:700;padding-top:4px;">${esc(title)}</div><div style="font-size:14px;padding-top:6px;">${esc(host)}${ip !== "" ? ` &middot; ${esc(ip)}` : ""}${ctx.model ? ` &middot; ${esc(ctx.model)}` : ""}</div></td></tr>
+${leadHtml}${bodyToHtml(body)}
+<tr><td style="padding:16px 24px 4px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${c.soft}" style="background:${c.soft};border-radius:8px;"><tr><td style="padding:12px 16px;"><div style="${SANS}font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;padding-bottom:6px;">THIS MACHINE</div><table role="presentation" cellpadding="0" cellspacing="0" border="0">${row("Name", host)}${row("Address", ips.length > 0 ? ips.join(", ") : `none yet (try ${host}.local)`, true)}${row("Model", ctx.model)}${row("Serial", ctx.serial)}${row("MAC", ctx.mac, true)}${row("SSH host key", ctx.fingerprint, true)}</table></td></tr></table></td></tr>
+<tr><td style="${SANS}padding:14px 24px 2px 24px;font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;">HOW TO REACH IT <span style="font-weight:400;letter-spacing:0;">(only if you want to look inside)</span></td></tr><tr><td style="${SANS}padding:4px 24px 4px 24px;font-size:14px;line-height:21px;color:#3c4043;">Open a terminal (Windows Terminal, Terminal or PowerShell) on a computer on the same network and paste the first line. It asks for a password: <b>changeme</b>, and you must then choose a new one. Once logged in, type <b>device-oat top</b> to see the live screen.</td></tr>
+<tr><td style="padding:4px 24px 14px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#202124" style="${MONO}background:#202124;color:#e8eaed;border-radius:6px;padding:12px 14px;white-space:pre-wrap;word-break:break-word;">${esc(access.join("\n"))}</td></tr></table></td></tr>
+<tr><td style="${SANS}padding:12px 24px 18px 24px;font-size:12px;color:#80868b;border-top:1px solid #e8eaed;">Sent ${esc(ctx.at)} by device-oat. Automated message; the machine does not read replies.</td></tr>
+</table></td></tr></table></body></html>`;
+  return { text, html };
+};
