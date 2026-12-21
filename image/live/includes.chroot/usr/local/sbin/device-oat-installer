@@ -115,8 +115,16 @@ fail() { bad "INSTALL FAILED: $*"; diag >>"$LOG" 2>&1; { diag; tail -40 "$LOG"; 
 Last lines of the installer log:
 $(tail -25 "$LOG")" ; umount -R "$T" 2>/dev/null; echo; warn "Press any key to keep this screen (otherwise the computer switches off in 10 minutes so it can be photographed first)."; read -rsn1 -t 600 _ && { tail -40 "$LOG"; read -rsn1 -t 3600 _; }; poweroff_after "powering off." 5; }
 sq0=$STICK/live/filesystem.squashfs; [ -r "$sq0" ] || sq0=$(ls /run/live/medium/live/*.squashfs 2>/dev/null | head -1)
-log "checking that the whole system image on the stick can be read (nothing is erased yet)"
-{ [ -r "$sq0" ] && unsquashfs -s "$sq0" >/dev/null 2>&1 && cat "$sq0" >/dev/null 2>>"$LOG"; } || { bad "The USB stick cannot be read completely (bad stick or loose port). NOTHING WAS ERASED."; notify "$HOST: INSTALL NOT STARTED, STICK UNREADABLE" "WHAT HAPPENED: the USB stick could not be read to the end, so nothing was erased.
+log "reading the whole system image from the stick into memory, with progress (nothing is erased yet)"
+RAMSQ=""; sz=$(stat -c%s "$sq0" 2>/dev/null || echo 0); avail=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); shm=$(df -m /dev/shm | awk 'NR==2{print $4}')
+if [ "$sz" -gt 0 ] && [ "$avail" -gt $(( sz/1048576*2 + 512 )) ] && [ "$shm" -gt $(( sz/1048576 + 64 )) ]; then
+  dd if="$sq0" of=/dev/shm/filesystem.squashfs bs=4M status=none 2>>"$LOG" & dpid=$!
+  last=-1; while kill -0 $dpid 2>/dev/null; do now=$(stat -c%s /dev/shm/filesystem.squashfs 2>/dev/null || echo 0); [ $(( now/67108864 )) -ne "$last" ] && { last=$(( now/67108864 )); log "read $((now/1048576)) of $((sz/1048576)) MB from the stick"; }; sleep 1; done
+  wait $dpid && [ "$(stat -c%s /dev/shm/filesystem.squashfs)" = "$sz" ] && RAMSQ=/dev/shm/filesystem.squashfs
+  [ -n "$RAMSQ" ] && log "image is in memory ($((sz/1048576)) MB); the stick is no longer needed for the copy"
+fi
+chk=${RAMSQ:-$sq0}
+{ [ -r "$chk" ] && unsquashfs -s "$chk" >/dev/null 2>&1 && { [ -n "$RAMSQ" ] || cat "$sq0" >/dev/null 2>>"$LOG"; }; } || { bad "The USB stick cannot be read completely (bad stick or loose port). NOTHING WAS ERASED."; notify "$HOST: INSTALL NOT STARTED, STICK UNREADABLE" "WHAT HAPPENED: the USB stick could not be read to the end, so nothing was erased.
 WHAT TO DO: try another USB port (a back port is best) or another stick, then start again."; poweroff_after "nothing erased; powering off in 120 s." 120; }
 echo "$(date -u +%FT%TZ) onto $disk $model $serial, host $HOST" > "$STICK/device-oat/install-in-progress"; sync -f "$STICK" 2>/dev/null   # removed again only when the install passed its checks
 ( while :; do sync; sleep 4; done ) &   # flush the new disk often: a sudden power-off must not leave unwritten superblocks behind
@@ -132,7 +140,7 @@ mkfs.vfat -F32 -n EFI "${P}2" >/dev/null || fail "mkfs.vfat failed"
 mkfs.ext4 -F -q -L oat-root "${P}3" || fail "mkfs.ext4 failed: the drive rejects writes"
 mkdir -p $T; mount "${P}3" $T || fail "mount of the new root failed"
 mkdir -p $T/boot/efi; mount "${P}2" $T/boot/efi || fail "mount of the EFI partition failed"
-sq=$STICK/live/filesystem.squashfs; [ -r $sq ] || sq=$(ls /run/live/medium/live/*.squashfs 2>/dev/null | head -1); [ -r "$sq" ] || fail "cannot find the system image on the stick"
+sq=${RAMSQ:-$STICK/live/filesystem.squashfs}; [ -r $sq ] || sq=$(ls /run/live/medium/live/*.squashfs 2>/dev/null | head -1); [ -r "$sq" ] || fail "cannot find the system image on the stick"
 log "copying the system from the stick (a few minutes); free memory: $(free -m | awk '/Mem/{print $7}') MB, $(nproc) cpus"
 unsquashfs -f -n -p 2 -d $T "$sq" >/dev/null 2>>"$LOG" || fail "copying the system failed (disk full, read error, or a bad stick)"
 for m in dev proc sys run; do mount --rbind /$m $T/$m && mount --make-rslave $T/$m; done
