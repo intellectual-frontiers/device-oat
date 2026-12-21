@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { $ } from "bun";
+import { $ } from "../src/runtime/port.ts";
 import { mutationTargets, survivors } from "../model/mutation.ts";
 
 export interface Mutant { readonly start: number; readonly end: number; readonly replacement: string; readonly operator: string; readonly line: number }

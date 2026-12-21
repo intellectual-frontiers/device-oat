@@ -13,6 +13,9 @@ The owner wrote "NIST 800-52". This spec assumes **NIST SP 800-53 Rev. 5** (secu
 5. **OSCAL**: `device-oat oscal` renders from the stored stream, never from live state: an OSCAL *assessment-results* document (findings, observations, reviewed-controls) per run, and a component-definition for the device-oat image (which controls it implements). Profile = a small FCR baseline selecting 800-53 and 27001 controls that a single Linux host can evidence.
 6. **Unconventional, practical parts**: (a) results double as the triage verdict inputs, so a device that fails baseline compliance gets REUSE WITH CAUTION or RETIRE reasons in plain words; (b) drift is a metric: `compliance.controls.failing` gauge per framework, visible in `device-oat top` and the weekly mail; (c) the hash chain is anchored in each mail footer, so the mailbox is an external witness; (d) auditd (spec 014 F10) is opt-in evidence for CC6/CC7-style controls.
 
+## Requirements
+- FR-001: host-level controls are typed data (one probe, one pass rule, the framework control ids, remediation text) and a run evaluates them read-only, writing each result as a chained OpenTelemetry log record (shape items 3 and 4, stage S1).
+
 ## Stages
 - S1: control type model + 25 host-level checks (ssh hardening, updates current, firewall, users/sudo, time sync, disk encryption state, journald persistence, auditd presence, TLS for mail/OTLP, accounts with empty passwords) with 800-53/27001 mapping; `device-oat comply`; OTel emit; tests.
 - S2: OSCAL assessment-results + component-definition export, hash chain, weekly mail section.

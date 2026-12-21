@@ -79,7 +79,7 @@ Everything that is not natural language is algebraically strongly typed, erasabl
 
 Checks:
 - `bun run typecheck`
-- NOT YET BUILT: a lint rule forbidding any, `as` outside decoders, non-null assertions and ts-ignore, baselined where old code breaks it
+- `bun run lint`
 - NOT YET BUILT: a check that every switch over a union is exhaustive and ends in never
 
 ### 9. Runtime
@@ -90,8 +90,8 @@ Bun 1.5 or later with `$` shell commands is the daily runtime of every command, 
 
 Checks:
 - `bun run test`
-- NOT YET BUILT: the single runtime port and the lint rule forbidding Bun APIs outside it (54 direct uses in 17 files today)
-- NOT YET BUILT: a check that package.json engines.bun matches this article
+- `bun run lint`
+- `bun run engines`
 
 ### 10. Compiler
 

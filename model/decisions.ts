@@ -19,7 +19,7 @@ export const decisions: readonly Decision[] = [
     ownersWords: "Bun 1.5 or later with `$` shell commands is the daily runtime of every command, check and test.",
     scope: ["runtime"],
     articles: ["art-runtime"],
-    check: { kind: "unbuilt", what: "package.json engines.bun versus the runtime article" },
+    check: { kind: "command", run: "bun run engines" },
   },
   {
     id: "dec-3",
@@ -120,5 +120,15 @@ export const decisions: readonly Decision[] = [
     scope: ["repo", "docs"],
     articles: ["art-drift", "art-facts"],
     check: { kind: "command", run: "bun run lenses" },
+  },
+  {
+    id: "dec-13",
+    date: "2026-12-21",
+    question: "How are the language and runtime rules enforced on code that already exists and on new code?",
+    answer: "`bun run lint` (tools/lint.ts) counts any, `as` assertions (not `as const` or import aliases), non-null assertions, ts directives and Bun APIs outside src/runtime/port.ts (the one runtime port, which exports `$`), in src, tools, test and model. The violations that existed are a baseline per file and rule in model/lint.ts that may only fall; every new file starts at zero. `bun run engines` holds package.json and bun.lock to Bun 1.5 and TypeScript 7.1 (model/runtime.ts). Not yet linted: exhaustive switches ending in never, and branded identifiers.",
+    ownersWords: "No any, no `as` outside decoders, no non-null assertions, no ts-ignore. [...] Code reaches the host only through web standards and node: built-ins behind one runtime port, and a lint rule forbids direct use of Bun APIs outside that port.",
+    scope: ["all-code", "runtime"],
+    articles: ["art-language", "art-runtime"],
+    check: { kind: "command", run: "bun run lint" },
   },
 ];

@@ -2,7 +2,7 @@
 import { mkdirSync, readFileSync, writeFileSync, cpSync, mkdtempSync, rmSync, symlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { $ } from "bun";
+import { $ } from "../src/runtime/port.ts";
 import { decisions } from "../model/decisions.ts";
 import { lenses } from "../model/lenses.ts";
 import type { Lens } from "../model/schema.ts";

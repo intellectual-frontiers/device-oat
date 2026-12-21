@@ -21,7 +21,7 @@ Decision: Bun 1.5 or later; the earlier 1.4 wording is replaced.
 
 Owner's words: Bun 1.5 or later with `$` shell commands is the daily runtime of every command, check and test.
 
-Check: NOT YET BUILT: package.json engines.bun versus the runtime article
+Check: `bun run engines`
 
 ## dec-3: Does a rule need a check?
 
@@ -122,3 +122,13 @@ Decision: model/lenses.ts lists every generated file (the constitution and docs/
 Owner's words: lens regeneration: every generated file is rebuilt from scratch on a clean checkout, and a hand edit or stale file fails
 
 Check: `bun run lenses`
+
+## dec-13: How are the language and runtime rules enforced on code that already exists and on new code?
+
+2026-12-21 · scope: all-code, runtime · articles: art-language, art-runtime
+
+Decision: `bun run lint` (tools/lint.ts) counts any, `as` assertions (not `as const` or import aliases), non-null assertions, ts directives and Bun APIs outside src/runtime/port.ts (the one runtime port, which exports `$`), in src, tools, test and model. The violations that existed are a baseline per file and rule in model/lint.ts that may only fall; every new file starts at zero. `bun run engines` holds package.json and bun.lock to Bun 1.5 and TypeScript 7.1 (model/runtime.ts). Not yet linted: exhaustive switches ending in never, and branded identifiers.
+
+Owner's words: No any, no `as` outside decoders, no non-null assertions, no ts-ignore. [...] Code reaches the host only through web standards and node: built-ins behind one runtime port, and a lint rule forbids direct use of Bun APIs outside that port.
+
+Check: `bun run lint`

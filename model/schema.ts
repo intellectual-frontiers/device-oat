@@ -118,3 +118,9 @@ export interface DecoderEntry { readonly name: string; readonly module: string; 
 
 /** A generated file (a lens over the model). Hand edits are lost: `bun run lenses` rebuilds every lens from a clean copy and fails on any difference. */
 export interface Lens { readonly path: string; readonly generator: "constitution" | "decisions" }
+
+export type LintRule = "any" | "assertion" | "non-null" | "ts-directive" | "bun-api";
+/** Existing violations of a lint rule in one file. A count may only fall; a file with no entry must have none. */
+export interface LintBaseline { readonly file: string; readonly rule: LintRule; readonly count: number }
+/** The runtime and compiler minimums the constitution states. */
+export interface RuntimeMinimums { readonly bun: string; readonly typescript: string }

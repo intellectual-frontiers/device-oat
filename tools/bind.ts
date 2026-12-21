@@ -19,7 +19,7 @@ export interface Inputs {
 
 export const bindProblems = (i: Inputs): readonly string[] => {
   const out: string[] = [];
-  const reg = new Map(i.requirements.map((r) => [r.id as string, r.status] as const));
+  const reg = new Map<string, Requirement["status"]>(i.requirements.map((r) => [r.id, r.status]));
   for (const id of i.specIds) if (!reg.has(id)) out.push(`${id} is in a spec but not in model/requirements.ts`);
   for (const [id, status] of reg) if (status === "active" && !i.specIds.has(id)) out.push(`${id} is active in the model but not in any spec`);
   for (const [id, files] of i.cited) {
