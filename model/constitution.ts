@@ -207,8 +207,8 @@ export const capabilities: readonly Capability[] = [
     order: 7,
     title: "Property tests",
     words: "Every decoder has a round-trip property with its failing seeds kept.",
-    status: "not-started",
-    check: { kind: "unbuilt", what: "decoder round-trip properties with kept seeds" },
+    status: "done",
+    check: { kind: "command", run: "bun run decoders" },
   },
   {
     id: "cap-8",

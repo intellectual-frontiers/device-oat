@@ -138,7 +138,7 @@ Checks:
 4. **Specs bind code** (`cap-4`, done): Code declares the requirement it satisfies, and a requirement with no code, or code citing a retired requirement, fails. Check: `bun run bind`
 5. **Mutation testing** (`cap-5`, done): A periodic run breaks the code on purpose and fails where the tests do not notice. Check: `bun run mutate`
 6. **Live against model** (`cap-6`, done): A typed reader of live state reports each difference from the records and never fixes one. Check: `bun test test/live.test.ts`
-7. **Property tests** (`cap-7`, not-started): Every decoder has a round-trip property with its failing seeds kept. Check: NOT YET BUILT: decoder round-trip properties with kept seeds
+7. **Property tests** (`cap-7`, done): Every decoder has a round-trip property with its failing seeds kept. Check: `bun run decoders`
 8. **Lens regeneration** (`cap-8`, in-progress): Every generated file is rebuilt from scratch on a clean checkout, and a hand edit or stale file fails. Check: `bun run model`
 
 ## Governance

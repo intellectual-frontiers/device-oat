@@ -101,4 +101,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-drift", "art-safe-by-default"],
     check: { kind: "command", run: "bun test test/live.test.ts" },
   },
+  {
+    id: "dec-11",
+    date: "2026-12-21",
+    question: "How are decoders covered by property tests, and where are failing seeds kept?",
+    answer: "model/decoders.ts registers every exported decode, parse and load function with its properties (fast-check 5.0.1, pinned): round-trip where an encoder exists, otherwise total (arbitrary input gives a typed result, never a throw or a malformed value). `bun run decoders` fails on an unregistered decoder or a property no test runs. A failing run keeps its seed and path in test/seeds.json, replayed first on every run. First finding: loadState cast any JSON to RunState; it now goes through decodeState, and the seed stays as a regression.",
+    ownersWords: "property tests: every decoder has a round-trip property with its failing seeds kept",
+    scope: ["all-code"],
+    articles: ["art-language", "art-drift"],
+    check: { kind: "command", run: "bun run decoders" },
+  },
 ];

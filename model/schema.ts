@@ -111,3 +111,7 @@ export interface Expectation {
   readonly observe: Observe;
 }
 export interface Pin { readonly name: string; readonly version: string; readonly sha256: string | null; readonly source: string }
+
+/** A property test registered for a decoder: `round-trip` decodes what an encoder wrote and gets it back; `total` feeds arbitrary input and demands a typed result, never a throw or a malformed value. */
+export interface DecoderProperty { readonly id: string; readonly kind: "round-trip" | "total" }
+export interface DecoderEntry { readonly name: string; readonly module: string; readonly properties: readonly [DecoderProperty, ...DecoderProperty[]] }
