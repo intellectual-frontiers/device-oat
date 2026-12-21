@@ -54,6 +54,7 @@ export const writeBanner = (varDir: string): void => {
   try { writeAtomic("/etc/issue.d/20-device-oat.issue", `\nTested by device-oat: ${verdict}.\nThis is now a normal machine. Report: device-oat report   Test again: sudo device-oat retest\n\n`); } catch { /* read-only root: no banner */ }
 };
 export const isReuseVerdict = (verdict: string): boolean => /^\s*REUSE/i.test(verdict);
+// @satisfies 012-R1
 export const releaseMachine = (varDir: string): void => { try { writeAtomic(join(varDir, "released"), new Date().toISOString()); writeBanner(varDir); Bun.spawnSync(["systemctl", "stop", "device-oat-top.service"]); Bun.spawnSync(["systemctl", "start", "getty@tty1.service"]); } catch { /* best effort: the marker alone keeps the screen off at the next start */ } };
 
 export const readyText = (f: ReadyFacts): string => {

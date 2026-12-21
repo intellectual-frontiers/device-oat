@@ -94,12 +94,14 @@ export const wipeOne = async (d: DiskIdentity): Promise<WipeRecord> => {
   return { disk: d.name, serial: d.serial, model: d.model, sizeBytes: d.sizeBytes, tried, method, verified, regions, startedAt, endedAt: new Date().toISOString() };
 };
 
+// @satisfies 010-R2
 const typedErase = async (seconds: number): Promise<boolean> => {
   process.stdout.write(`\nType ERASE (capital letters) and press Enter within ${seconds}s to wipe ALL of these disks; anything else cancels: `);
   const line = await Promise.race([new Promise<string>((res) => { process.stdin.once("data", (b) => res(String(b).trim())); }), new Promise<string>((res) => setTimeout(() => res(""), seconds * 1000))]);
   return line === "ERASE";
 };
 
+// @satisfies 010-R5
 export const wipeDisks = async (paths: Paths, notify: (subject: string, body: string) => Promise<void>): Promise<number> => {
   const targets = wipeTargets(await collectDisks());
   if (targets.length === 0) { sayBad("no internal disk found: nothing to wipe"); return 2; }
