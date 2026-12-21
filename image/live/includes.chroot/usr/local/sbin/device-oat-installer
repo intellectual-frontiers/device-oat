@@ -35,12 +35,15 @@ install -d -m 0750 /etc/device-oat
 b=$(cat /etc/device-oat/build-epoch 2>/dev/null || echo 0); [ "$(date +%s)" -lt "$b" ] && date -s "@$b" >/dev/null
 hwclock --systohc 2>/dev/null || true; timedatectl set-ntp true 2>/dev/null || true
 
+netreport() { local i car ad gw; for i in $(ls /sys/class/net | grep -E '^(en|eth)'); do car=$(cat /sys/class/net/$i/carrier 2>/dev/null); ad=$(ip -4 -br addr show "$i" 2>/dev/null | awk '{print $3}'); gw=$(ip route show default dev "$i" 2>/dev/null | awk '{print $3; exit}'); echo "  port $i: $([ "$car" = 1 ] && echo "cable connected" || echo "NO CABLE") | address ${ad:-none} | gateway ${gw:-none}"; done
+  echo "  DNS: $(getent hosts deb.debian.org >/dev/null 2>&1 && echo works || echo FAILS) | Debian mirror: $(curl -fsI --max-time 10 http://deb.debian.org/debian/dists/trixie/InRelease >/dev/null 2>&1 && echo reachable || echo UNREACHABLE) | mail service ${RELAY:-(none)}: $([ -n "${RELAY:-}" ] && { getent hosts "$RELAY" >/dev/null 2>&1 && echo name resolves || echo name does NOT resolve; })"; }
 # network: every wired port with a cable gets its own DHCP lease (systemd-networkd, en*/eth*); wait until the mail relay's name resolves, so the first mail does not fail
 RELAY=$(sed -n 's|^SMTP_URL=[a-z]*://\([^:/]*\).*|\1|p' /etc/device-oat/mail.conf 2>/dev/null | head -1)
 if [ -n "$RELAY" ]; then
   n=0; until getent hosts "$RELAY" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt 45 ] && break; [ $n = 1 ] && echo "Waiting for the network (the mail service name $RELAY must resolve)..."; [ $n = 20 ] && networkctl reconfigure $(ls /sys/class/net | grep -E '^(en|eth)') >/dev/null 2>&1; sleep 1; done
   if getent hosts "$RELAY" >/dev/null 2>&1; then log "network ready after ${n}s: $(ip -br addr show scope global 2>/dev/null | tr '\n' ';')"; else warn "the network is not ready after 45 s (mail will be retried in the background). Ports seen: $(ip -br link | grep -E '^(en|eth)' | tr '\n' ';')"; log "network NOT ready: $(ip -br addr | tr '\n' ';')"; fi
 fi
+NETREP=$(netreport); echo "Network:"; echo "$NETREP"; log "NETWORK: $(echo "$NETREP" | tr '\n' ';')"
 mid=$(tr -cd "A-Za-z0-9" </sys/class/dmi/id/product_serial 2>/dev/null | head -c 12); [ -n "$mid" ] || mid=$(tr -d ":" </sys/class/net/$(ls /sys/class/net | grep -E "^(en|eth)" | head -1)/address 2>/dev/null)
 HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"
 # host name = physical hardware + index (spec 013); a stick file device-oat/hostname wins; the console may change it before the erase question
@@ -210,9 +213,25 @@ ch nft -c -f /etc/nftables.conf >>"$LOG" 2>&1 || fail "the firewall rules do not
 mkdir -p $T/etc/sysctl.d; printf 'kernel.panic = 20\nkernel.panic_on_oops = 1\nkernel.softlockup_panic = 1\n' > $T/etc/sysctl.d/90-device-oat.conf   # a crashed kernel restarts itself and the next mail says so
 ch systemctl enable avahi-daemon >>"$LOG" 2>&1 || warn "avahi (name.local) not enabled"
 ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl enable nftables ssh >>"$LOG" 2>&1 || fail "could not enable the firewall and ssh"
-# latest Debian updates (needs the network the installer already uses for mail; a failure is reported, not fatal)
+# latest Debian updates: the result is always stated (N upgraded / already current / FAILED: reason / SKIPPED: no network), shown, mailed and kept for the first boot to retry
+APTC() { timeout 900 chroot $T /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C "$@"; }
+for f in $T/etc/apt/sources.list $T/etc/apt/sources.list.d/*; do [ -f "$f" ] && sed -i '\|file:/packages|d' "$f"; done   # the image build's private package folder does not exist on the installed machine
 ok "Applying the latest Debian 13 updates (up to 15 minutes)..."
-{ timeout 900 chroot $T /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C sh -c 'apt-get update -qq && apt-get -y -qq -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade'; } >>"$LOG" 2>&1 || warn "could not apply updates now (no network or mirror busy); the machine can update itself later"
+if ! curl -fsI --max-time 15 http://deb.debian.org/debian/dists/trixie/InRelease >/dev/null 2>&1; then
+  UPD="SKIPPED: the Debian mirror deb.debian.org cannot be reached from this machine (no network, no DNS or a blocked firewall). The first start tries again."
+else
+  uo=$(APTC apt-get update 2>&1); rc=$?; echo "$uo" | tail -15 >>"$LOG"
+  if [ $rc -ne 0 ]; then UPD="FAILED: apt-get update: $(echo "$uo" | grep -E '^(E|W):' | tail -1 | cut -c1-160). The first start tries again."
+  else
+    n=$(APTC apt-get -s upgrade 2>/dev/null | grep -c '^Inst '); n=${n:-0}
+    if [ "$n" -eq 0 ]; then UPD="already current (no package updates were waiting)"
+    else uo=$(APTC apt-get -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade 2>&1); rc=$?; echo "$uo" | tail -15 >>"$LOG"
+      if [ $rc -eq 0 ]; then UPD="$n packages upgraded"; else UPD="FAILED: apt-get upgrade stopped: $(echo "$uo" | grep -E '^(E|W):' | tail -1 | cut -c1-160). The first start tries again."; fi
+    fi
+  fi
+fi
+log "UPDATES: $UPD"; mkdir -p $T/var/device-oat; echo "$UPD" > $T/var/device-oat/update-result
+case $UPD in FAILED*|SKIPPED*) warn "UPDATES: $UPD";; *) ok "UPDATES: $UPD";; esac
 # forensic logging (fleet module): heartbeat, boot ledger (clean stop vs power loss vs hang), persistent journal, osquery snapshots.
 # TypeScript module src/forensics (spec 014); the watchdog, collector and read-only account are device-oat's own.
 ch /opt/device-oat/bin/device-oat forensics apply >>"$LOG" 2>&1 || warn "forensic logging module reported a problem (see log)"
@@ -247,6 +266,9 @@ rm -f "$STICK/device-oat/install-in-progress"; sync -f "$STICK" 2>/dev/null   # 
 # the tests start by themselves at the next power-on: no second "READY" boot
 FIN="Press any key on the screen (or wait 10 minutes): the computer switches itself off. Then 1) PULL OUT THE USB STICK, 2) press the power button."
 timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, REMOVE THE USB STICK" "WHAT HAPPENED: the minimal system (Debian 13 slim with the latest updates, SSH and the device-oat test software) is installed on $SUMMARY and passed its own checks. It was COPIED from the stick and the disk was only quick-formatted: old data elsewhere on the disk was NOT securely wiped. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)"). Computer name: $HOST.
+NETWORK AT INSTALL TIME:
+$NETREP
+DEBIAN UPDATES: $UPD
 WHAT TO DO NOW: $FIN
 WHAT HAPPENS NEXT: when you press the power button the computer starts from its own disk and begins the tests by itself (a TRIAGE STARTED email arrives within a few minutes with the address to log in). Hours later a VERDICT email says REUSE (the machine restarts as a normal server), or RETIRE (it switches itself off: the hardware can be thrown away or recycled)." || true
 printf '\033[1;97;42m\n   MINIMAL SYSTEM INSTALLED  -  %s   \n\033[0m\n' "$HOST"
