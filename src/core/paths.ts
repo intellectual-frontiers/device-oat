@@ -22,4 +22,5 @@ export const pathsFor = (root: string): Paths => {
   };
 };
 
+// @satisfies 001-FR-008
 export const defaultPaths = (): Paths => pathsFor(process.env["DEVICE_OAT_ROOT"] ?? "/");

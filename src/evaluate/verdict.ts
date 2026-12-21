@@ -5,6 +5,7 @@ import type { DiskEvidence, DiskReport, DiskVerdict, Evidence, Finding, FindingC
 
 const f = (severity: Finding["severity"], code: FindingCode, message: string, subject: Subject): Finding => ({ severity, code, message, subject });
 
+// @satisfies 001-FR-004
 export const evaluateDisk = (d: DiskEvidence, scope: Evidence["scope"] = "full"): DiskReport => {
   const subject: Subject = { tag: "disk", name: d.identity.name };
   const out: Finding[] = [];

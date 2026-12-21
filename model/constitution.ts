@@ -183,8 +183,8 @@ export const capabilities: readonly Capability[] = [
     order: 4,
     title: "Specs bind code",
     words: "Code declares the requirement it satisfies, and a requirement with no code, or code citing a retired requirement, fails.",
-    status: "not-started",
-    check: { kind: "unbuilt", what: "requirement-to-code binding check (9 FR ids in specs, 1 cited in code today)" },
+    status: "done",
+    check: { kind: "command", run: "bun run bind" },
   },
   {
     id: "cap-5",

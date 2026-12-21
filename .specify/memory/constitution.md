@@ -135,7 +135,7 @@ Checks:
 1. **Compiler ratchet** (`cap-1`, done): isolatedDeclarations on, skipLibCheck off for our own libraries, and a check that fails if a base compiler flag is loosened. Check: `bun run ratchet`
 2. **Type tests** (`cap-2`, done): Each spec carries compile-time assertions of its own shape, and each library's public declarations are digested so a surface change names its decision. Check: `bun run typecheck && bun run surface`
 3. **Model checking** (`cap-3`, done): Release, wipe and merge gates are typed state machines whose every transition, illegal ones included, a check explores, with an SMT solver (Z3 as WebAssembly) or Quint for the invariants where one can run. Check: `bun run gates`
-4. **Specs bind code** (`cap-4`, not-started): Code declares the requirement it satisfies, and a requirement with no code, or code citing a retired requirement, fails. Check: NOT YET BUILT: requirement-to-code binding check (9 FR ids in specs, 1 cited in code today)
+4. **Specs bind code** (`cap-4`, done): Code declares the requirement it satisfies, and a requirement with no code, or code citing a retired requirement, fails. Check: `bun run bind`
 5. **Mutation testing** (`cap-5`, not-started): A periodic run breaks the code on purpose and fails where the tests do not notice. Check: NOT YET BUILT: periodic mutation run
 6. **Live against model** (`cap-6`, not-started): A typed reader of live state reports each difference from the records and never fixes one. Check: NOT YET BUILT: typed live-state reader
 7. **Property tests** (`cap-7`, not-started): Every decoder has a round-trip property with its failing seeds kept. Check: NOT YET BUILT: decoder round-trip properties with kept seeds

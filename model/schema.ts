@@ -83,3 +83,8 @@ export interface SurfaceRecord {
   readonly digest: string;
   readonly decision: DecisionId;
 }
+
+/** `<spec number>-<label>`, for example `010-R3` or `001-FR-002`. */
+export type RequirementId = `${number}-${string}`;
+export type RequirementStatus = "active" | "retired";
+export interface Requirement { readonly id: RequirementId; readonly status: RequirementStatus }

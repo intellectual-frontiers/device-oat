@@ -71,4 +71,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-drift", "art-test-first"],
     check: { kind: "command", run: "bun run gates" },
   },
+  {
+    id: "dec-8",
+    date: "2026-12-21",
+    question: "How does code declare the requirement it satisfies, and what is the baseline?",
+    answer: "A `// @satisfies <spec number>-<label>` line comment in src/. The 51 requirements found in specs 001 to 012 are listed in model/requirements.ts; 7 are bound today and the other 44 are the unbound baseline, which may only shrink. Until the specs are typed data, `bun run bind` keeps the model and the Markdown specs in step.",
+    ownersWords: "code declares the requirement it satisfies, and a requirement with no code, or code citing a retired requirement, fails",
+    scope: ["specs", "all-code"],
+    articles: ["art-drift", "art-test-first"],
+    check: { kind: "command", run: "bun run bind" },
+  },
 ];
