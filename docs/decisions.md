@@ -132,3 +132,53 @@ Decision: `bun run lint` (tools/lint.ts) counts any, `as` assertions (not `as co
 Owner's words: No any, no `as` outside decoders, no non-null assertions, no ts-ignore. [...] Code reaches the host only through web standards and node: built-ins behind one runtime port, and a lint rule forbids direct use of Bun APIs outside that port.
 
 Check: `bun run lint`
+
+## dec-14: Must every installer step longer than 15 seconds be shown on screen?
+
+2026-12-21 · scope: device, images · articles: art-never-silent
+
+Decision: Yes: spec 017 (typed in model/specs/spec017.ts) requires every such step to run through `long`, with a progress line at least every 15 seconds elsewhere.
+
+Owner's words: Every step that takes more than 15 seconds must be shown on screen, so I never sit and wonder.
+
+Check: `bun test test/transparency.test.ts`
+
+## dec-15: What must the installer do without a working network?
+
+2026-12-21 · scope: device, images · articles: art-never-silent, art-safe-by-default
+
+Decision: Spec 018: pause, show five checks as OK or MISSING, re-test every 3 seconds, and plan, erase and install nothing until all answer; typing OFFLINE overrides.
+
+Owner's words: Without a proper network reaching the Internet the stick should pause and tell to test network until it's there.
+
+Check: `bun test test/netgate.test.ts`
+
+## dec-16: Should the stick be remotely viewable as soon as it starts?
+
+2026-12-21 · scope: device, images · articles: art-never-silent
+
+Decision: Spec 019: with a watch key on the stick, sshd starts at once with the read-only account s-device-oat, and the screen and first mail state the address and ssh command.
+
+Owner's words: As soon as the stick starts can we have SSHd so that it's remotely accessible? We need you to be able to see servers as quickly as possible.
+
+Check: `bun run bind`
+
+## dec-17: What is device-oat for beyond triage?
+
+2026-12-21 · scope: device · articles: art-observable
+
+Decision: Spec 015: the triage, auditing and continuous-compliance infrastructure for any Linux device, Debian 13 first. Wording taken from spec 015, which records it as the owner's direction of 2026-12-21; the owner's verbatim words are not verified.
+
+Owner's words: device-oat is the triage, auditing and continuous-compliance infrastructure for any Linux device. Debian 13 first, other distributions later.
+
+Check: `bun test test/compliance.test.ts`
+
+## dec-18: How are specs converted to typed data?
+
+2026-12-21 · scope: specs · articles: art-language, art-drift
+
+Decision: One spec at a time, starting with 015, 017, 018 and 019: each is a typed value in model/specs/ whose requirement ids are a compile-time union, and its spec.md is a generated lens. The other specs stay Markdown until converted; `bun run bind` reads both.
+
+Owner's words: Convert prose and tables to typed values one capability at a time, and keep each change small.
+
+Check: `bun run lenses`

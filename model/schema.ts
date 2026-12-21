@@ -117,10 +117,33 @@ export interface DecoderProperty { readonly id: string; readonly kind: "round-tr
 export interface DecoderEntry { readonly name: string; readonly module: string; readonly properties: readonly [DecoderProperty, ...DecoderProperty[]] }
 
 /** A generated file (a lens over the model). Hand edits are lost: `bun run lenses` rebuilds every lens from a clean copy and fails on any difference. */
-export interface Lens { readonly path: string; readonly generator: "constitution" | "decisions" }
+export type Lens =
+  | { readonly path: string; readonly generator: "constitution" }
+  | { readonly path: string; readonly generator: "decisions" }
+  | { readonly path: string; readonly generator: "spec"; readonly number: string };
 
 export type LintRule = "any" | "assertion" | "non-null" | "ts-directive" | "bun-api";
 /** Existing violations of a lint rule in one file. A count may only fall; a file with no entry must have none. */
 export interface LintBaseline { readonly file: string; readonly rule: LintRule; readonly count: number }
 /** The runtime and compiler minimums the constitution states. */
 export interface RuntimeMinimums { readonly bun: string; readonly typescript: string }
+
+export interface SpecQuote { readonly date: IsoDate; readonly words: string }
+export type SpecBlock =
+  | { readonly kind: "heading"; readonly text: string }
+  | { readonly kind: "paragraph"; readonly text: string }
+  | { readonly kind: "bullets"; readonly items: readonly string[] }
+  | { readonly kind: "numbered"; readonly items: readonly string[] };
+/**
+ * A feature spec as typed data. `R` is the exact set of its requirement ids, so adding or dropping a requirement without
+ * changing the union (and the other way round) does not compile. Its Markdown is a lens: `bun run gen`.
+ */
+export interface Spec<R extends string = RequirementId> {
+  readonly number: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly ownersWords: readonly SpecQuote[];
+  readonly blocks: readonly SpecBlock[];
+  /** Keyed by requirement id; the label is the id without the spec number (`017-FR-001` is FR-001). */
+  readonly requirements: Readonly<Record<R, { readonly text: string }>>;
+}

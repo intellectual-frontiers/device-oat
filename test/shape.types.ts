@@ -1,5 +1,5 @@
 /** Compile-time assertions of the shapes of the typed model. They are checked by `bun run typecheck`; there is nothing to run. */
-import type { Article, ArticleId, Capability, CapabilityId, CapabilityStatus, Check, Constitution, Decision, DecisionId, IsoDate, Library, RequiredFlag, Scope, SurfaceRecord } from "../model/schema.ts";
+import type { Article, ArticleId, Capability, CapabilityId, CapabilityStatus, Check, Constitution, Decision, DecisionId, IsoDate, Library, RequiredFlag, Scope, Spec, SpecBlock, SurfaceRecord } from "../model/schema.ts";
 
 export type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
 export type Expect<T extends true> = T;
@@ -22,3 +22,6 @@ export type LibraryKeys = Expect<Equal<keyof Library, "name" | "paths">>;
 export type SurfaceRecordKeys = Expect<Equal<keyof SurfaceRecord, "library" | "digest" | "decision">>;
 export type Scopes = Expect<Equal<Scope, "all-code" | "runtime" | "compiler" | "specs" | "docs" | "device" | "images" | "repo">>;
 export type Ids = Expect<Equal<[ArticleId, CapabilityId, DecisionId, IsoDate], [`art-${string}`, `cap-${number}`, `dec-${number}`, `${number}-${number}-${number}`]>>;
+export type SpecKeys = Expect<Equal<keyof Spec, "number" | "slug" | "title" | "ownersWords" | "blocks" | "requirements">>;
+export type SpecBlockKinds = Expect<Equal<SpecBlock["kind"], "heading" | "paragraph" | "bullets" | "numbered">>;
+export type SpecRequirementsAreExactlyTheUnion = Expect<Equal<keyof Spec<"a-1" | "a-2">["requirements"], "a-1" | "a-2">>;
