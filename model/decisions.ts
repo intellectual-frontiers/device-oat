@@ -51,4 +51,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-drift"],
     check: { kind: "command", run: "bun run surface" },
   },
+  {
+    id: "dec-6",
+    date: "2026-12-21",
+    question: "Which gates are modelled first?",
+    answer: "The wipe gate of spec 010 (R2 to R4), explored exhaustively for method chains of 1 to 6 by `bun run gates`. The release and merge gates are not defined in any spec yet and are not modelled; an SMT solver (Z3 as WebAssembly) or Quint is not yet used, so the invariants hold for the explored bound only.",
+    ownersWords: "release, wipe and merge gates are typed state machines whose every transition, illegal ones included, a check explores, with an SMT solver (Z3 as WebAssembly) or Quint for the invariants where one can run",
+    scope: ["device", "all-code"],
+    articles: ["art-drift", "art-safe-by-default"],
+    check: { kind: "command", run: "bun run gates" },
+  },
 ];

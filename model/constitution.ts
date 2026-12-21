@@ -175,8 +175,8 @@ export const capabilities: readonly Capability[] = [
     order: 3,
     title: "Model checking",
     words: "Release, wipe and merge gates are typed state machines whose every transition, illegal ones included, a check explores, with an SMT solver (Z3 as WebAssembly) or Quint for the invariants where one can run.",
-    status: "not-started",
-    check: { kind: "unbuilt", what: "typed gate state machines explored exhaustively" },
+    status: "in-progress",
+    check: { kind: "command", run: "bun run gates" },
   },
   {
     id: "cap-4",
