@@ -2,7 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { ok } from "../src/core/result.ts";
 import { run } from "../src/gates/machine.ts";
 import { wipeMachine, type WipeEvent, type WipeState } from "../src/gates/wipe.ts";
-import { reports } from "../tools/gates.ts";
+import { failedProofs, reports } from "../tools/gates.ts";
+import { mergeMachine, mergeRows } from "../src/gates/merge.ts";
+import { releaseMachine, releaseRows } from "../src/gates/release.ts";
+import { prove } from "../src/gates/smt.ts";
+import { wipeRules } from "../src/gates/wipe-rules.ts";
 
 describe("wipe gate", () => {
   test("every explored chain length holds all invariants", () => {
@@ -37,5 +41,34 @@ describe("a broken wipe gate is caught", () => {
   test("a terminal state that accepts an event", () => {
     const r = run(broken((s, e) => (s.kind === "cancelled" && e.kind === "typed-erase" ? { kind: "erasing", method: 0 } : null)));
     expect(r.violations.some((v) => v.includes("terminal state"))).toBe(true);
+  });
+});
+
+describe("release and merge gates", () => {
+  test("hold their invariants", () => {
+    expect(run(releaseMachine()).violations).toEqual([]);
+    expect(run(mergeMachine()).violations).toEqual([]);
+  });
+  test("publishing without the recorded hash is caught", () => {
+    const rows = releaseRows.map((r) => (r.from === "vm-tested" && r.event === "hash-recorded" ? { ...r, to: "published" as const } : r));
+    expect(run(releaseMachine(rows)).violations.length).toBeGreaterThan(0);
+  });
+  test("a push straight from editing is caught", () => {
+    const rows = [...mergeRows, { from: "editing" as const, event: "push" as const, to: "pushed" as const }];
+    expect(run(mergeMachine(rows)).violations.length).toBeGreaterThan(0);
+  });
+});
+
+describe("Z3 proofs for every chain length", () => {
+  test("all obligations hold for the real rules", async () => {
+    expect(failedProofs(await prove())).toEqual([]);
+  });
+  test("a rule that loops on a non-zero read-back is refuted", async () => {
+    const rules = wipeRules.map((r) => (r.event === "verified-nonzero" ? { ...r, to: { kind: "verifying-same-method" as const } } : r));
+    expect(failedProofs(await prove(rules)).length).toBeGreaterThan(0);
+  });
+  test("a rule that restarts at the first method is refuted", async () => {
+    const rules = wipeRules.map((r) => (r.event === "verified-nonzero" ? { ...r, to: { kind: "erasing-first-method" as const } } : r));
+    expect(failedProofs(await prove(rules)).length).toBeGreaterThan(0);
   });
 });

@@ -2,6 +2,7 @@
 import { err, ok, type Result } from "../core/result.ts";
 import { assertNever } from "../core/result.ts";
 import type { Machine } from "./machine.ts";
+import { wipeEventKinds, wipeKinds, wipeRules, wipeTerminal, type Target } from "./wipe-rules.ts";
 
 export type WipeState =
   | { readonly kind: "idle" }
@@ -26,48 +27,30 @@ export type WipeEvent =
   | { readonly kind: "verified-zero" }
   | { readonly kind: "verified-nonzero" };
 
-const bad = (s: WipeState, e: WipeEvent): Result<WipeState, string> => err(`${e.kind} is not allowed in ${s.kind}`);
+const next = (method: number, methods: number): WipeState => (method + 1 < methods ? { kind: "erasing", method: method + 1 } : { kind: "failed" });
+
+const target = (t: Target, s: WipeState, methods: number): WipeState => {
+  switch (t.kind) {
+    case "plain": return { kind: t.state };
+    case "erasing-first-method": return { kind: "erasing", method: 0 };
+    case "verifying-same-method": return { kind: "verifying", method: s.kind === "erasing" ? s.method : 0 };
+    case "erasing-next-method-or-failed": return next(s.kind === "erasing" || s.kind === "verifying" ? s.method : 0, methods);
+    default: return assertNever(t, "wipe target");
+  }
+};
 
 export const wipeMachine = (methods: number): Machine<WipeState, WipeEvent> => {
-  /** The next method, or failure when the chain is exhausted. */
-  const next = (method: number): WipeState => (method + 1 < methods ? { kind: "erasing", method: method + 1 } : { kind: "failed" });
   const step = (s: WipeState, e: WipeEvent): Result<WipeState, string> => {
-    switch (s.kind) {
-      case "idle": return e.kind === "boot-wipe-mode" ? ok({ kind: "listed" }) : bad(s, e);
-      case "listed":
-        return e.kind === "disks-listed-with-console" ? ok({ kind: "awaiting-erase-word" })
-          : e.kind === "disks-listed-without-console" ? ok({ kind: "refused-no-console" })
-          : bad(s, e);
-      case "awaiting-erase-word":
-        return e.kind === "typed-erase" ? ok({ kind: "erasing", method: 0 })
-          : e.kind === "typed-other" || e.kind === "silence-90s" ? ok({ kind: "cancelled" })
-          : bad(s, e);
-      case "erasing":
-        return e.kind === "erase-finished" ? ok({ kind: "verifying", method: s.method })
-          : e.kind === "erase-unsupported-or-failed" ? ok(next(s.method))
-          : bad(s, e);
-      case "verifying":
-        return e.kind === "verified-zero" ? ok({ kind: "certified" })
-          : e.kind === "verified-nonzero" ? ok(next(s.method))
-          : bad(s, e);
-      case "refused-no-console":
-      case "cancelled":
-      case "certified":
-      case "failed":
-        return bad(s, e);
-      default: return assertNever(s, "wipe state");
-    }
+    const rule = wipeRules.find((r) => r.from === s.kind && r.event === e.kind);
+    return rule === undefined ? err(`${e.kind} is not allowed in ${s.kind}`) : ok(target(rule.to, s, methods));
   };
   return {
     name: `wipe(methods=${methods})`,
     initial: { kind: "idle" },
-    events: [
-      { kind: "boot-wipe-mode" }, { kind: "disks-listed-with-console" }, { kind: "disks-listed-without-console" }, { kind: "typed-erase" }, { kind: "typed-other" },
-      { kind: "silence-90s" }, { kind: "erase-finished" }, { kind: "erase-unsupported-or-failed" }, { kind: "verified-zero" }, { kind: "verified-nonzero" },
-    ],
-    stateKinds: ["idle", "listed", "awaiting-erase-word", "refused-no-console", "cancelled", "erasing", "verifying", "certified", "failed"],
+    events: wipeEventKinds.map((kind): WipeEvent => ({ kind })),
+    stateKinds: wipeKinds,
     step,
-    isTerminal: (s) => s.kind === "refused-no-console" || s.kind === "cancelled" || s.kind === "certified" || s.kind === "failed",
+    isTerminal: (s) => wipeTerminal.includes(s.kind),
     stateInvariants: [
       { id: "W1", words: "the method index is inside the chain", holds: (s) => (s.kind === "erasing" || s.kind === "verifying" ? s.method >= 0 && s.method < methods : true) },
     ],

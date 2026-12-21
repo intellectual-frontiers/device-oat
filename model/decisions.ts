@@ -54,11 +54,21 @@ export const decisions: readonly Decision[] = [
   {
     id: "dec-6",
     date: "2026-12-21",
-    question: "Which gates are modelled first?",
-    answer: "The wipe gate of spec 010 (R2 to R4), explored exhaustively for method chains of 1 to 6 by `bun run gates`. The release and merge gates are not defined in any spec yet and are not modelled; an SMT solver (Z3 as WebAssembly) or Quint is not yet used, so the invariants hold for the explored bound only.",
+    question: "Which gates are modelled, and how are their invariants checked?",
+    answer: "Wipe (spec 010 R2 to R4), release and merge gates are typed state machines whose every state and event pair, illegal ones included, `bun run gates` explores. The wipe rules are one table; Z3 (WebAssembly, z3-solver 5.5.0) proves its invariants and termination for every chain length, not only the explored 1 to 6.",
     ownersWords: "release, wipe and merge gates are typed state machines whose every transition, illegal ones included, a check explores, with an SMT solver (Z3 as WebAssembly) or Quint for the invariants where one can run",
     scope: ["device", "all-code"],
     articles: ["art-drift", "art-safe-by-default"],
+    check: { kind: "command", run: "bun run gates" },
+  },
+  {
+    id: "dec-7",
+    date: "2026-12-21",
+    question: "What are the release gate and the merge gate for device-oat?",
+    answer: "Release: an image is published only after check is green, the Hyper-V run passed and its sha256 is recorded; a changed source returns it to building. Merge: a push to main happens only after `bun run check` is green; any edit after it returns to editing.",
+    ownersWords: "Chose \"Release = publish rules, merge = check\" on the decision card.",
+    scope: ["images", "repo"],
+    articles: ["art-drift", "art-test-first"],
     check: { kind: "command", run: "bun run gates" },
   },
 ];
