@@ -130,10 +130,12 @@ export interface RuntimeMinimums { readonly bun: string; readonly typescript: st
 
 export interface SpecQuote { readonly date: IsoDate; readonly words: string }
 export type SpecBlock =
-  | { readonly kind: "heading"; readonly text: string }
+  | { readonly kind: "heading"; readonly text: string; /** 2 when absent */ readonly level?: 3 | 4 }
   | { readonly kind: "paragraph"; readonly text: string }
   | { readonly kind: "bullets"; readonly items: readonly string[] }
-  | { readonly kind: "numbered"; readonly items: readonly string[] };
+  | { readonly kind: "numbered"; readonly items: readonly string[] }
+  /** Where the requirement list renders. A spec without this block has it appended under a "Requirements" heading. */
+  | { readonly kind: "requirements" };
 /**
  * A feature spec as typed data. `R` is the exact set of its requirement ids, so adding or dropping a requirement without
  * changing the union (and the other way round) does not compile. Its Markdown is a lens: `bun run gen`.

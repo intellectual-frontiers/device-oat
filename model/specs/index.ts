@@ -1,8 +1,43 @@
 import type { Spec } from "../schema.ts";
+import { spec001 } from "./spec001.ts";
+import { spec002 } from "./spec002.ts";
+import { spec003 } from "./spec003.ts";
+import { spec004 } from "./spec004.ts";
+import { spec005 } from "./spec005.ts";
+import { spec006 } from "./spec006.ts";
+import { spec007 } from "./spec007.ts";
+import { spec008 } from "./spec008.ts";
+import { spec009 } from "./spec009.ts";
+import { spec010 } from "./spec010.ts";
+import { spec011 } from "./spec011.ts";
+import { spec012 } from "./spec012.ts";
+import { spec013 } from "./spec013.ts";
+import { spec014 } from "./spec014.ts";
 import { spec015 } from "./spec015.ts";
+import { spec016 } from "./spec016.ts";
 import { spec017 } from "./spec017.ts";
 import { spec018 } from "./spec018.ts";
 import { spec019 } from "./spec019.ts";
 
-/** Specs that are typed data. Their spec.md is generated; the others are still Markdown (`bun run bind` reads both). */
-export const specs: readonly Spec[] = [spec015, spec017, spec018, spec019];
+/** Every spec is typed data; its spec.md is generated (`bun run gen`). */
+export const specs: readonly Spec[] = [
+  spec001,
+  spec002,
+  spec003,
+  spec004,
+  spec005,
+  spec006,
+  spec007,
+  spec008,
+  spec009,
+  spec010,
+  spec011,
+  spec012,
+  spec013,
+  spec014,
+  spec015,
+  spec016,
+  spec017,
+  spec018,
+  spec019,
+];

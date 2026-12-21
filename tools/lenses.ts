@@ -20,21 +20,22 @@ export const renderDecisions = (): string => {
   return out.join("\n");
 };
 
+const reqLines = (s: Spec): string[] => Object.entries(s.requirements).map(([id, r]) => `- ${id.slice(s.number.length + 1)}: ${r.text}`);
+
 export const renderSpec = (s: Spec): string => {
   const out = [`<!-- ${MARKER} from model/specs/spec${s.number}.ts. Do not edit by hand. -->`, `# ${s.number} ${s.title}`, ""];
   for (const q of s.ownersWords) out.push(`Owner (${q.date}): "${q.words}"`, "");
   for (const b of s.blocks) {
     switch (b.kind) {
-      case "heading": out.push(`## ${b.text}`, ""); break;
+      case "heading": out.push(`${"#".repeat(b.level ?? 2)} ${b.text}`, ""); break;
       case "paragraph": out.push(b.text, ""); break;
       case "bullets": out.push(...b.items.map((x) => `- ${x}`), ""); break;
       case "numbered": out.push(...b.items.map((x, i) => `${i + 1}. ${x}`), ""); break;
+      case "requirements": out.push(...reqLines(s), ""); break;
       default: assertNever(b, "spec block");
     }
   }
-  out.push("## Requirements");
-  for (const [id, r] of Object.entries(s.requirements)) out.push(`- ${id.slice(s.number.length + 1)}: ${r.text}`);
-  out.push("");
+  if (!s.blocks.some((b) => b.kind === "requirements") && Object.keys(s.requirements).length > 0) out.push("## Requirements", ...reqLines(s), "");
   return out.join("\n");
 };
 
