@@ -148,6 +148,7 @@ export const articles: readonly Article[] = [
     scope: ["repo", "docs"],
     checks: [
       { kind: "command", run: "bun run lenses" },
+      { kind: "command", run: "bun run ontology" },
       { kind: "reason", why: "Whether a fact was put in the model and not left in chat cannot be proved by a tool; the generated-file check only proves the Markdown matches the model." },
     ],
   },

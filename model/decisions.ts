@@ -191,4 +191,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-language", "art-facts"],
     check: { kind: "command", run: "bun run lenses" },
   },
+  {
+    id: "dec-20",
+    date: "2026-12-21",
+    question: "How is the device-oat domain modelled, and how is it kept true to the code?",
+    answer: "model/ontology.ts holds 46 concepts (machine, run, step, verdict, finding, evidence, report, control, probe, frameworks and more), each naming its code type, its exact cases, and the requirements and decisions that cite it, plus 36 relations, each carried by a real property. `bun run ontology` fails when a type is missing, its cases differ, a property is missing, or an exported type of the domain, run-state or compliance modules is neither a concept nor in the shrink-only unmodelled list. docs/ontology.md is generated. SOC 2 is a planned report view, not a catalogue; NIST SP 800-53 stays an assumed reading of the owner's words (spec 015).",
+    ownersWords: "In `device-oat` repository specs, ontology and constitution must be written as typed TypeScript. Treat them as the source of truth, never prose or Markdown tables.",
+    scope: ["all-code", "docs"],
+    articles: ["art-language", "art-facts"],
+    check: { kind: "command", run: "bun run ontology" },
+  },
 ];
