@@ -23,7 +23,7 @@ import { boostOff, boostRestore } from "../thermal/boost.ts";
 import { defaultTiming, initial, limitsFromTjmax, step as thermalStep, type State as ThermalState } from "../thermal/policy.ts";
 import { cpuSensors, cpuTjmax, driveSensors, hottest, throttleCount } from "../thermal/sensors.ts";
 import { endTick, mmss, sayAsk, sayBad, sayOk, step as banner, tick } from "../ui/screen.ts";
-import { diskSampleJobs, heatCurve, judgeCurve, plateaued, proven, type TempSample } from "../run/fast.ts";
+import { classifyFioError, diskSampleJobs, heatCurve, judgeCurve, plateaued, proven, type TempSample } from "../run/fast.ts";
 import { knownHeatCurves } from "../../model/heat-baselines.ts";
 import { renderReport } from "./render.ts";
 import { kernelHealth } from "./interrogate.ts";
@@ -147,12 +147,13 @@ const liveDeviceCount = (): number => {
 };
 const memAvailMiB = (): number => { try { return Math.floor(Number(/MemAvailable:\s+(\d+)/.exec(readFileSync("/proc/meminfo", "utf8"))?.[1] ?? 0) / 1024); } catch { return 0; } };
 
-interface FioRead { readonly bytesRead: number; readonly errors: number }
+interface FioRead { readonly bytesRead: number; readonly errors: number; readonly errno: number }
 const parseFio = (text: string): FioRead | null => {
   try {
     const j = JSON.parse(text.slice(text.indexOf("{"))) as { jobs?: { error?: number; total_err?: number; read?: { io_bytes?: number } }[] };
     const job = j.jobs?.[0]; if (job === undefined) return null;
-    return { bytesRead: job.read?.io_bytes ?? 0, errors: (job.error ?? 0) !== 0 || (job.total_err ?? 0) !== 0 ? 1 : 0 };
+    const errno = job.error ?? job.total_err ?? 0;
+    return { bytesRead: job.read?.io_bytes ?? 0, errors: errno !== 0 ? 1 : 0, errno };
   } catch { return null; }
 };
 
@@ -270,6 +271,8 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
           if (/failed opening|Operation not permitted|No such file/.test(fl)) return [d, { tag: "not-run", why: "the disk could not be opened for reading (permissions)" }] as const;
           const r = parseFio((() => { try { return readFileSync(out, "utf8"); } catch { return ""; } })());
           if (r === null) return [d, { tag: "not-run", why: "fio produced no result" }] as const;
+          const cls = classifyFioError(r.errno);
+          if (cls.tag === "not-a-disk-fault") return [d, { tag: "not-run", why: `the read request was refused (error ${cls.errno}), which is not a disk fault` }] as const;
           total += r.bytesRead; errs += r.errors; k++;
         }
         const data: SurfaceResult = { writtenBytes: bytes(0), verifiedBytes: bytes(total), errorJobs: errs, sampled: true };

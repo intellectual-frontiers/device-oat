@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { diskSampleJobs, heatCurve, judgeCurve, plateaued, proven, type TempSample } from "../src/run/fast.ts";
+import { classifyFioError, diskSampleJobs, heatCurve, judgeCurve, plateaued, proven, type TempSample } from "../src/run/fast.ts";
 import type { SmartReading } from "../src/domain/types.ts";
 import { celsius, percent } from "../src/core/brand.ts";
 
@@ -29,4 +29,17 @@ test("proven disk", () => {
   expect(proven(ok)).toBe(true);
   expect(proven({ ...ok, reallocated: 2 })).toBe(false);
   expect(proven({ tag: "unavailable", why: "none" })).toBe(false);
+});
+test("every direct read starts and ends on a 1 MiB boundary (40 GiB test disk with an odd size)", () => {
+  for (const size of [42090679501, 500107862016, 40 * 1024 ** 3 + 12345]) {
+    for (const a of diskSampleJobs("/dev/sda", size, { edgePercent: 2, randomRegions: 300, regionMiB: 16 })) {
+      for (const x of a) { const m = /^--(offset|size)=(\d+)$/.exec(x); if (m !== null) expect(Number(m[2]) % (1024 ** 2)).toBe(0); }
+    }
+  }
+});
+test("an EINVAL or permission error is never a disk fault, a real I/O error is", () => {
+  expect(classifyFioError(22).tag).toBe("not-a-disk-fault");
+  expect(classifyFioError(13).tag).toBe("not-a-disk-fault");
+  expect(classifyFioError(5).tag).toBe("disk-error");
+  expect(classifyFioError(0).tag).toBe("ok");
 });

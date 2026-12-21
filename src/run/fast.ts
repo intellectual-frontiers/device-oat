@@ -40,12 +40,14 @@ export interface DiskPlan { readonly edgePercent: number; readonly randomRegions
 // @satisfies 022-FR-003
 /** fio argument sets: the first and last edgePercent of the disk, plus random regions in between. Reads only. */
 export const diskSampleJobs = (path: string, sizeBytes: number, p: DiskPlan): readonly (readonly string[])[] => {
-  const edge = Math.max(64 * 1024 ** 2, Math.floor(sizeBytes * p.edgePercent / 100));
+  const MiB = 1024 ** 2;   // O_DIRECT reads must start and end on block boundaries: everything is a whole number of MiB
+  const total = Math.floor(sizeBytes / MiB) * MiB;
+  const edge = Math.min(total, Math.max(64 * MiB, Math.floor(total * p.edgePercent / 100 / MiB) * MiB));
   const common = ["--bs=1M", "--readonly", "--direct=1", "--output-format=json"];
   return [
     ["--name=head", `--filename=${path}`, "--rw=read", "--offset=0", `--size=${edge}`, ...common],
-    ["--name=tail", `--filename=${path}`, "--rw=read", `--offset=${Math.max(0, sizeBytes - edge)}`, `--size=${edge}`, ...common],
-    ["--name=random", `--filename=${path}`, "--rw=randread", `--io_size=${p.randomRegions * p.regionMiB}M`, `--size=${sizeBytes}`, ...common],
+    ["--name=tail", `--filename=${path}`, "--rw=read", `--offset=${Math.max(0, total - edge)}`, `--size=${edge}`, ...common],
+    ["--name=random", `--filename=${path}`, "--rw=randread", `--io_size=${p.randomRegions * p.regionMiB}M`, `--size=${total}`, ...common],
   ];
 };
 
@@ -57,3 +59,8 @@ export const proven = (s: SmartReading): boolean => {
   const wear = s.wearPercent === null ? null : Number(s.wearPercent);
   return (wear !== null && wear < 20) || (wear === null && s.powerOnHours !== null && s.powerOnHours > 500);
 };
+
+/** What a failed fio read means. EINVAL (22) and permission errors come from how the read was asked for, never from the disk, so they are "not-run", not a disk fault. */
+export type FioVerdict = { readonly tag: "ok" } | { readonly tag: "disk-error" } | { readonly tag: "not-a-disk-fault"; readonly errno: number };
+export const classifyFioError = (errno: number): FioVerdict =>
+  errno === 0 ? { tag: "ok" } : [1, 2, 13, 22].includes(errno) ? { tag: "not-a-disk-fault", errno } : { tag: "disk-error" };
