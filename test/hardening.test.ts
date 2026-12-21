@@ -121,7 +121,7 @@ describe("smtp relay", () => {
 
 import { bodyToHtml, leadFor, renderMail, toneOf } from "../src/mail/compose.ts";
 describe("email composition", () => {
-  const ctx = { host: "oat-abc", model: "Intel NUC", serial: "SN1", mac: "aa:bb", fingerprint: "SHA256:xyz", at: "2026-12-20T00:00:00Z" };
+  const ctx = { host: "oat-abc", model: "Intel NUC", serial: "SN1", mac: "aa:bb", fingerprint: "SHA256:xyz", bios: "BECFL357.86A.0089 (06/2021)", at: "2026-12-20T00:00:00Z" };
   test("every mail carries the machine, address and ssh commands in html and text", () => {
     const r = renderMail("READY TO TRIAGE | Intel NUC | SN1 | 1.2.3.4", "details here", ctx, ["192.168.1.40"]);
     for (const t of [r.text, r.html]) { expect(t).toContain("oat-abc"); expect(t).toContain("192.168.1.40"); expect(t).toContain("ssh snshah@192.168.1.40"); expect(t).toContain("ssh s-device-oat@192.168.1.40"); expect(t).toContain("SHA256:xyz"); }
@@ -143,7 +143,7 @@ describe("email tone and headings", () => {
 import { normaliseBody } from "../src/mail/compose.ts";
 import { parseArgs } from "../src/cli.ts";
 describe("no literal backslash-n in mail", () => {
-  const ctx = { host: "h", model: "m", serial: "s", mac: "a", fingerprint: "f", at: "t" };
+  const ctx = { host: "h", model: "m", serial: "s", mac: "a", fingerprint: "f", bios: "BECFL357.86A.0089 (06/2021)", at: "t" };
   test("a body typed on a command line gets real line breaks", () => {
     expect(normaliseBody("WHAT THIS IS\\nOne test mail")).toBe("WHAT THIS IS\nOne test mail");
     const c = parseArgs(["notify", "S", "a\\nb"]); expect(c.tag === "notify" && c.body).toBe("a\nb");
@@ -234,7 +234,7 @@ test("firmware: bios age, vendor link and the email say what to do", () => {
 
 import { renderMail as renderMail2 } from "../src/mail/compose.ts";
 test("mail: DETAILS heading is a table row with the same 24px left padding as the other headings", () => {
-  const r = renderMail2("PROGRESS", "Still running after 30 min.", { host: "h", at: "now", model: "m", serial: "s", mac: "x", fingerprint: "" } as never, ["10.0.0.1"]) as { html: string };
+  const r = renderMail2("PROGRESS", "Still running after 30 min.", { host: "h", at: "now", model: "m", serial: "s", mac: "x", fingerprint: "", bios: "" } as never, ["10.0.0.1"]) as { html: string };
   const m = /<tr><td[^>]*padding:(\d+)px 24px (\d+)px 24px;[^>]*>DETAILS /.exec(r.html);
   expect(m).not.toBeNull();
   expect(r.html).toContain("HOW TO REACH IT");
@@ -260,7 +260,7 @@ test("otel browser: follows the three collector files, listens on spare ports, t
   const p = otelPlan(pf2("/"), "/tmp/v.jsonl");
   expect(p.follow.filter((a) => a.endsWith(".jsonl")).length).toBe(OTEL_FILES.length);
   expect(p.tui).toContain("14318"); expect(p.tui).not.toContain("4318"); expect(p.tui).toContain("--from-json-file");
-  const r = renderMail2("PROGRESS", "x", { host: "h", at: "n", model: "m", serial: "s", mac: "x", fingerprint: "" } as never, ["10.0.0.1"]) as { html: string; text: string };
+  const r = renderMail2("PROGRESS", "x", { host: "h", at: "n", model: "m", serial: "s", mac: "x", fingerprint: "", bios: "" } as never, ["10.0.0.1"]) as { html: string; text: string };
   expect(r.html).toContain("device-oat otel"); expect(r.text).toContain("device-oat otel");
 });
 

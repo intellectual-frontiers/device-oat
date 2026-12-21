@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 /** device-oat: device/hardware operational acceptance test controller. */
 import { expectations } from "../model/expected.ts";
+import { hostname } from "node:os";
 import { realHost } from "./live/host.ts";
 import { describe, differences, readLive } from "./live/reader.ts";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,6 +12,7 @@ import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
 import { join } from "node:path";
 import { loadConfig } from "./core/config.ts";
+import { factAttributes, readFirmwareFacts, renderFacts } from "./collect/firmware-facts.ts";
 import { overlayYaml } from "./otel/forward.ts";
 import { assertNever } from "./core/result.ts";
 import { defaultPaths } from "./core/paths.ts";
@@ -54,6 +56,7 @@ export type Command =
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
   | { readonly tag: "plan-install" }
+  | { readonly tag: "firmware-facts" }
   | { readonly tag: "comply" }
   | { readonly tag: "evidence" }
   | { readonly tag: "forensics"; readonly sub: string }
@@ -92,6 +95,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "otel-config": return { tag: "otel-config" };
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "plan-install": return { tag: "plan-install" };
+    case "firmware-facts": return { tag: "firmware-facts" };
     case "comply": return { tag: "comply" };
     case "evidence": return { tag: "evidence" };
     case "forensics": return { tag: "forensics", sub: rest[0] ?? "check" };
@@ -178,7 +182,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       console.error(latest !== undefined ? `no finished report yet. Run ${latest}: ${stateLine(join(paths.runs, latest, "state.json"))}` : "no runs yet"); return 1;
     }
     case "otel-config": {   // run by the collector unit before start: writes the forwarding overlay
-      writeFileSync(join(paths.var, "otel-overlay.yaml"), overlayYaml(loadConfig(paths.config).otlpForward));
+      writeFileSync(join(paths.var, "otel-overlay.yaml"), overlayYaml(loadConfig(paths.config).otlpForward, { ...factAttributes(readFirmwareFacts()), "host.name": hostname() }));
       return 0;
     }
     case "firmware": {
@@ -200,6 +204,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return 0;
     }
     case "evidence": console.log(evidenceReport()); return 0;
+    case "firmware-facts": console.log(renderFacts(readFirmwareFacts())); return 0;
     case "otel": return otelBrowser(paths);
     case "release": { releaseMachine(paths.var); console.log("released: this machine now starts like a normal Debian machine (login prompt, ssh, weekly check); the device-oat screen is off"); return 0; }
     case "verdict-sim": {   // TEST ONLY: store a final verdict as if the tests had finished, so the finished-boot path (release, normal login, no re-test) can be tried in a VM

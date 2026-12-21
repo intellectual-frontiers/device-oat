@@ -72,6 +72,10 @@ export const requirements: readonly Requirement[] = [
   { id: "018-FR-002", status: "active" },
   { id: "019-FR-001", status: "active" },
   { id: "019-FR-002", status: "active" },
+  { id: "021-FR-001", status: "active" },
+  { id: "021-FR-002", status: "active" },
+  { id: "021-FR-003", status: "active" },
+  { id: "021-FR-004", status: "active" },
 ];
 
 /** Baseline: active requirements no code declares yet. It may only shrink: an entry that is now bound must be removed. dec-8 */
@@ -135,4 +139,7 @@ export const unbound: readonly RequirementId[] = [
   "020-FR-007",
   "020-FR-008",
   "020-FR-009",
+  "021-FR-002",
+  "021-FR-003",
+  "021-FR-004",
 ];

@@ -1,3 +1,4 @@
+import { factAttributes, readFirmwareFacts } from "../collect/firmware-facts.ts";
 /** OpenTelemetry over OTLP/HTTP JSON to the local collector (127.0.0.1:4318). If the collector is unreachable, records are spooled to a
  *  local JSONL file so nothing is lost; the collector's filelog receiver (or `device-oat otel replay`) picks them up. No SDK dependency. */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
@@ -25,7 +26,7 @@ export interface TelemetryOptions { readonly endpoint: string; readonly spoolPat
 
 export const makeTelemetry = (o: TelemetryOptions): Telemetry => {
   const traceId = hex(16);
-  const resource = { attributes: kv({ "service.name": "device-oat", "service.version": "0.1.0", "host.name": hostname(), "device.oat.machine_id": o.machineId, "device.oat.run_id": o.runId }) };
+  const resource = { attributes: kv({ "service.name": "device-oat", "service.version": "0.1.0", "host.name": hostname(), "device.oat.machine_id": o.machineId, "device.oat.run_id": o.runId, ...factAttributes(readFirmwareFacts()) }) };
   const post = async (path: string, body: unknown): Promise<void> => {
     try {
       const res = await fetch(`${o.endpoint}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(3000) });

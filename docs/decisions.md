@@ -182,3 +182,13 @@ Decision: One spec at a time, starting with 015, 017, 018 and 019: each is a typ
 Owner's words: Convert prose and tables to typed values one capability at a time, and keep each change small.
 
 Check: `bun run lenses`
+
+## dec-19: Where do BIOS and firmware details go, and when is firmware handled?
+
+2026-12-21 · scope: device, images · articles: art-never-silent
+
+Decision: Spec 021: BIOS/UEFI, board, microcode, EC and drive firmware are in the install and first-start mails, the machine card of every mail, OpenTelemetry resource attributes and an osquery snapshot; the installer collects them right after the network check and the first start checks fwupd before the tests.
+
+Owner's words: Make sure bios and firmware details are in the emails and telemetry so they can be flashed when available. Do firmware updates as early as possible in the process.
+
+Check: `bun test test/firmware-facts.test.ts`

@@ -181,4 +181,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-language", "art-drift"],
     check: { kind: "command", run: "bun run lenses" },
   },
+  {
+    id: "dec-19",
+    date: "2026-12-21",
+    question: "Where do BIOS and firmware details go, and when is firmware handled?",
+    answer: "Spec 021: BIOS/UEFI, board, microcode, EC and drive firmware are in the install and first-start mails, the machine card of every mail, OpenTelemetry resource attributes and an osquery snapshot; the installer collects them right after the network check and the first start checks fwupd before the tests.",
+    ownersWords: "Make sure bios and firmware details are in the emails and telemetry so they can be flashed when available. Do firmware updates as early as possible in the process.",
+    scope: ["device", "images"],
+    articles: ["art-never-silent"],
+    check: { kind: "command", run: "bun test test/firmware-facts.test.ts" },
+  },
 ];

@@ -35,7 +35,7 @@ export const baseline: readonly LintBaseline[] = [
   { file: "src/commands/wipe-test.ts", rule: "bun-api", count: 3 },
   { file: "src/commands/acceptance-vm.ts", rule: "assertion", count: 3 },
   { file: "src/commands/acceptance-vm.ts", rule: "bun-api", count: 7 },
-  { file: "src/commands/firstboot.ts", rule: "bun-api", count: 8 },
+  { file: "src/commands/firstboot.ts", rule: "bun-api", count: 7 },
   { file: "src/commands/otel.ts", rule: "bun-api", count: 5 },
   { file: "src/commands/firmware.ts", rule: "assertion", count: 2 },
   { file: "src/commands/firmware.ts", rule: "non-null", count: 5 },

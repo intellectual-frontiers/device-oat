@@ -88,7 +88,8 @@ netstate; if [ $NG_OK != 1 ]; then
     if have_tty; then read -r -t 3 ans && [ "$ans" = OFFLINE ] && { warn "OFFLINE install chosen: no updates now, emails wait."; log "NETGATE overridden by typed OFFLINE after ${e}s"; break; }; else sleep 3; fi
     netstate; done; clear; [ $NG_OK = 1 ] && ok "Network and mail service are working (after ${e}s)."; log "NETGATE passed after ${e}s ok=$NG_OK"
 else log "NETGATE passed at once"; fi
-NETREP=$(netreport); echo "Network:"; echo "$NETREP"; live_ssh_text; log "NETWORK: $(echo "$NETREP" | tr '\n' ';')"
+NETREP=$(netreport); echo "Network:"; echo "$NETREP"; live_ssh_text;
+FWFACTS=$("$OAT" firmware-facts 2>/dev/null); echo; echo "Firmware (BIOS, board, microcode, drives):"; echo "$FWFACTS"; log "FIRMWARE: $(echo "$FWFACTS" | head -3 | tr '\n' ';')" log "NETWORK: $(echo "$NETREP" | tr '\n' ';')"
 mid=$(tr -cd "A-Za-z0-9" </sys/class/dmi/id/product_serial 2>/dev/null | head -c 12); [ -n "$mid" ] || mid=$(tr -d ":" </sys/class/net/$(ls /sys/class/net | grep -E "^(en|eth)" | head -1)/address 2>/dev/null)
 HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"
 # host name = physical hardware + index (spec 013); a stick file device-oat/hostname wins; the console may change it before the erase question
@@ -159,6 +160,9 @@ plan2=$("$OAT" plan-install 2>>"$LOG") || plan2=''
 notify "$HOST: INSTALL STARTED" "WHAT IS HAPPENING: this computer is being set up. It is installing Debian 13 and the device-oat test software on: $SUMMARY. Existing content: $existing. Other internal disks: $others.
 HOW: this is NOT a from-scratch Debian installer run. A ready-made Debian 13 system image is COPIED from the stick onto the disk, and the disk is only quick-formatted (new partitions and file systems). Old data elsewhere on the disk is NOT securely wiped and may stay recoverable. A full wipe is a separate stick menu entry (WIPE).
 $(live_ssh_text)
+FIRMWARE OF THIS COMPUTER (so updates can be flashed when available):
+$FWFACTS
+
 WHAT TO DO: nothing yet, and please do NOT switch it off. The install takes about 10 to 20 minutes.
 WHAT HAPPENS NEXT: when the install is finished the computer either restarts or switches itself off, and a second email called INSTALL FINISHED tells you exactly what to do (pull out the USB stick, then press the power button). Then a third email, READY TO TRIAGE, arrives within a few minutes.
 IF NO FINISHED EMAIL ARRIVES WITHIN 30 MINUTES: look at the screen. It says what went wrong, and a failure email is also sent." &
@@ -275,7 +279,7 @@ else
     fi
   fi
 fi
-log "UPDATES: $UPD"; mkdir -p $T/var/device-oat; echo "$UPD" > $T/var/device-oat/update-result
+log "UPDATES: $UPD"; mkdir -p $T/var/device-oat; echo "$UPD" > $T/var/device-oat/update-result; echo "$FWFACTS" > $T/var/device-oat/firmware-facts.txt
 case $UPD in FAILED*|SKIPPED*) warn "UPDATES: $UPD";; *) ok "UPDATES: $UPD";; esac
 # forensic logging (fleet module): heartbeat, boot ledger (clean stop vs power loss vs hang), persistent journal, osquery snapshots.
 # TypeScript module src/forensics (spec 014); the watchdog, collector and read-only account are device-oat's own.
@@ -311,6 +315,8 @@ rm -f "$STICK/device-oat/install-in-progress"; sync -f "$STICK" 2>/dev/null   # 
 # the tests start by themselves at the next power-on: no second "READY" boot
 FIN="Press any key on the screen (or wait 10 minutes): the computer switches itself off. Then 1) PULL OUT THE USB STICK, 2) press the power button."
 long "Sending the INSTALL FINISHED email" "up to 90 seconds; the install itself is complete" timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, REMOVE THE USB STICK" "WHAT HAPPENED: the minimal system (Debian 13 slim with the latest updates, SSH and the device-oat test software) is installed on $SUMMARY and passed its own checks. It was COPIED from the stick and the disk was only quick-formatted: old data elsewhere on the disk was NOT securely wiped. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)"). Computer name: $HOST.
+FIRMWARE:
+$FWFACTS
 NETWORK AT INSTALL TIME:
 $NETREP
 DEBIAN UPDATES: $UPD

@@ -66,6 +66,12 @@
       "interval": 3600,
       "snapshot": true,
       "description": "NIST AC-2, AU-14, ISO 27001 A.8.15: who is logged in"
+    },
+    "platform_info": {
+      "query": "SELECT vendor, version, date, revision, address, size FROM platform_info",
+      "interval": 86400,
+      "snapshot": true,
+      "description": "NIST CM-8, SI-2, ISO 27001 A.5.9, A.8.8: BIOS/UEFI vendor, version and date, so firmware can be flashed when updates exist"
     }
   }
 }
