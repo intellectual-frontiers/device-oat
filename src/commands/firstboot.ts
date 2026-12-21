@@ -138,6 +138,12 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   const finishedMarker = join(paths.var, "acceptance.done");
   await replaySpool(telemetryEndpoint, join(paths.otel, "spool.jsonl"));
 
+  // released by `device-oat release` (a person or the REUSE verdict): a normal machine, never re-tested at boot
+  if (existsSync(join(paths.var, "released")) && !existsSync(finishedMarker)) {
+    sayOk("this machine was released: it starts normally; run `device-oat retest` to test it again");
+    if (mail !== null && pending(paths.var).length > 0) { await waitForNetwork(60); await flush(paths.var, mail, mailLog, fillIp); }
+    return 0;
+  }
   // acceptance already finished on an earlier boot: never re-test a machine at boot; just deliver anything still queued
   if (existsSync(finishedMarker)) {
     if (isReuseVerdict(readFileSync(finishedMarker, "utf8")) && !existsSync(join(paths.var, "released"))) releaseMachine(paths.var);   // machines finished before this rule existed

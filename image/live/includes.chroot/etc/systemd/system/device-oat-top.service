@@ -1,7 +1,6 @@
 [Unit]
 Description=device-oat: live status screen on the console
 After=systemd-user-sessions.service plymouth-quit-wait.service
-Conflicts=getty@tty1.service
 Before=getty@tty1.service
 ConditionKernelCommandLine=!boot=live
 ConditionPathExists=/etc/device-oat/installed
@@ -10,6 +9,7 @@ ConditionPathExists=!/var/device-oat/released
 [Service]
 Type=simple
 Environment=TERM=linux LANG=C.UTF-8
+ExecStartPre=-/bin/systemctl stop getty@tty1.service
 ExecStart=/opt/device-oat/bin/device-oat top --kiosk
 StandardInput=tty-force
 StandardOutput=tty

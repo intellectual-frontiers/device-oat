@@ -14,7 +14,7 @@ import { defaultPaths } from "./core/paths.ts";
 import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
-import { releaseMachine } from "./commands/firstboot.ts";
+import { isReuseVerdict, releaseMachine } from "./commands/firstboot.ts";
 import { firmware } from "./commands/firmware.ts";
 import { otelBrowser } from "./commands/otel.ts";
 import { wipeDisks } from "./commands/wipe-disks.ts";
@@ -42,6 +42,7 @@ export type Command =
   | { readonly tag: "weekly" }
   | { readonly tag: "release" }
   | { readonly tag: "retest" }
+  | { readonly tag: "verdict-sim"; readonly label: string }
   | { readonly tag: "otel" }
   | { readonly tag: "firmware"; readonly sub: "check" | "ensure"; readonly flash: boolean }
   | { readonly tag: "otel-config" }
@@ -78,6 +79,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "weekly": return { tag: "weekly" };
     case "release": return { tag: "release" };
     case "retest": return { tag: "retest" };
+    case "verdict-sim": return { tag: "verdict-sim", label: rest.join(" ") || "REUSE" };
     case "otel": return { tag: "otel" };
     case "firmware": return { tag: "firmware", sub: rest[0] === "ensure" ? "ensure" : "check", flash: rest.includes("--flash") };
     case "otel-config": return { tag: "otel-config" };
@@ -181,6 +183,13 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "forensics": return forensicsMain(cmd.sub);
     case "otel": return otelBrowser(paths);
     case "release": { releaseMachine(paths.var); console.log("released: this machine now starts like a normal Debian machine (login prompt, ssh, weekly check); the device-oat screen is off"); return 0; }
+    case "verdict-sim": {   // TEST ONLY: store a final verdict as if the tests had finished, so the finished-boot path (release, normal login, no re-test) can be tried in a VM
+      const label = `${cmd.label} (SIMULATED)`;
+      writeFileSync(join(paths.var, "acceptance.done"), label); writeFileSync(join(paths.var, "final.txt"), `${label}\n\nSimulated verdict: no tests were run.\n`);
+      if (isReuseVerdict(label)) releaseMachine(paths.var);
+      console.log(`stored verdict: ${label}. Restart (sudo reboot): ${isReuseVerdict(label) ? "a normal login prompt and banner" : "the finished screen"} must appear and no test may start.`);
+      return 0;
+    }
     case "retest": {   // forget the verdict and let the next start (or this command) run the whole acceptance again
       for (const f of ["acceptance.done", "started.done", "attempts", "final.txt", "released", "phase"]) { try { rmSync(join(paths.var, f), { force: true }); } catch { /* absent */ } }
       try { rmSync("/etc/issue.d/20-device-oat.issue", { force: true }); } catch { /* absent */ }
