@@ -147,10 +147,11 @@ if [ -r $STICK/device-oat/watch.pub ] && ssh-keygen -l -f $STICK/device-oat/watc
 # forced command for the s-device-oat account: only these read-only commands, no shell, no arguments beyond one plain word
 c="${SSH_ORIGINAL_COMMAND:-}"
 case "$c" in
+  "forensics") exec /usr/local/sbin/fcr-forensics-verdict ;;
   "device-oat status"|"device-oat status --json"|"device-oat bundle"|"device-oat logs"|"device-oat report"|"device-oat rules"|"uptime") exec $c ;;
   "device-oat report "[A-Za-z0-9_.-]*|"device-oat rules "[A-Za-z0-9_.-]*) [[ "$c" =~ ^device-oat\ (report|rules)\ [A-Za-z0-9_.-]+$ ]] && exec $c ;;
 esac
-echo "s-device-oat may only run: device-oat status [--json] | bundle | logs | report | rules, uptime" >&2; exit 126
+echo "s-device-oat may only run: device-oat status [--json] | bundle | logs | report | rules, uptime, forensics" >&2; exit 126
 WATCH
   chmod 755 $T/opt/device-oat/bin/oat-watch
   printf 'Match User s-device-oat\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-watch\n' > $T/etc/ssh/sshd_config.d/99-s-device-oat.conf
@@ -182,6 +183,10 @@ ch nft -c -f /etc/nftables.conf >>"$LOG" 2>&1 || fail "the firewall rules do not
 mkdir -p $T/etc/sysctl.d; printf 'kernel.panic = 20\nkernel.panic_on_oops = 1\nkernel.softlockup_panic = 1\n' > $T/etc/sysctl.d/90-device-oat.conf   # a crashed kernel restarts itself and the next mail says so
 ch systemctl enable avahi-daemon >>"$LOG" 2>&1 || warn "avahi (name.local) not enabled"
 ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl enable nftables ssh >>"$LOG" 2>&1 || fail "could not enable the firewall and ssh"
+# forensic logging (fleet module): heartbeat, boot ledger (clean stop vs power loss vs hang), persistent journal, osquery snapshots.
+# F5 (watchdog) is already set by device-oat; F7 (second collector) and F9 (second account) are replaced by the device-oat collector and s-device-oat.
+FCR_SKIP="F5 F7 F9" ch bash /opt/device-oat/forensics.sh apply >>"$LOG" 2>&1 || warn "forensic logging module reported a problem (see log)"
+ch systemctl enable fcr-heartbeat.timer fcr-bootledger.service fcr-cleanstop.service fcr-osq.timer >>"$LOG" 2>&1 || warn "forensic logging units not enabled"
 ch dpkg --purge --force-depends live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >>"$LOG" 2>&1
 ch update-initramfs -u -k all >>"$LOG" 2>&1 || fail "initramfs build failed"
 extra=""; for w in $(cat /proc/cmdline); do case $w in processor.max_cstate=*|idle=*|nvme_core.*|nomodeset|usbcore.*|i8042.*|rootdelay=*) extra="$extra $w";; esac; done
