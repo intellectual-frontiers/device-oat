@@ -23,5 +23,5 @@ export type SurfaceRecordKeys = Expect<Equal<keyof SurfaceRecord, "library" | "d
 export type Scopes = Expect<Equal<Scope, "all-code" | "runtime" | "compiler" | "specs" | "docs" | "device" | "images" | "repo">>;
 export type Ids = Expect<Equal<[ArticleId, CapabilityId, DecisionId, IsoDate], [`art-${string}`, `cap-${number}`, `dec-${number}`, `${number}-${number}-${number}`]>>;
 export type SpecKeys = Expect<Equal<keyof Spec, "number" | "slug" | "title" | "ownersWords" | "blocks" | "requirements">>;
-export type SpecBlockKinds = Expect<Equal<SpecBlock["kind"], "heading" | "paragraph" | "bullets" | "numbered">>;
+export type SpecBlockKinds = Expect<Equal<SpecBlock["kind"], "heading" | "paragraph" | "bullets" | "numbered" | "requirements">>;
 export type SpecRequirementsAreExactlyTheUnion = Expect<Equal<keyof Spec<"a-1" | "a-2">["requirements"], "a-1" | "a-2">>;

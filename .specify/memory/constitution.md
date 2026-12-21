@@ -128,6 +128,7 @@ Anything another agent or session would need goes into the constitution, ontolog
 
 Checks:
 - `bun run lenses`
+- `bun run ontology`
 - no tool can check this: Whether a fact was put in the model and not left in chat cannot be proved by a tool; the generated-file check only proves the Markdown matches the model.
 
 ## Drift capabilities, built in this order

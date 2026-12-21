@@ -206,6 +206,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "evidence": console.log(evidenceReport()); return 0;
     case "firmware-facts": console.log(renderFacts(readFirmwareFacts())); return 0;
     case "otel": return otelBrowser(paths);
+    // @satisfies 012-R5
     case "release": { releaseMachine(paths.var); console.log("released: this machine now starts like a normal Debian machine (login prompt, ssh, weekly check); the device-oat screen is off"); return 0; }
     case "verdict-sim": {   // TEST ONLY: store a final verdict as if the tests had finished, so the finished-boot path (release, normal login, no re-test) can be tried in a VM
       const label = `${cmd.label} (SIMULATED)`;

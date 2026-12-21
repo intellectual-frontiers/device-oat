@@ -4,9 +4,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { $ } from "../src/runtime/port.ts";
 import { decisions } from "../model/decisions.ts";
+import { articles, capabilities } from "../model/constitution.ts";
+import { baseline as lintBaseline } from "../model/lint.ts";
 import { lenses } from "../model/lenses.ts";
+import { survivors } from "../model/mutation.ts";
+import { readme } from "../model/readme.ts";
+import { unbound } from "../model/requirements.ts";
+import { concepts, relations } from "../model/ontology.ts";
 import { specs } from "../model/specs/index.ts";
-import type { Lens, Spec } from "../model/schema.ts";
+import type { DocBlock, Lens, Spec } from "../model/schema.ts";
 import { assertNever } from "../src/core/result.ts";
 import { render as renderConstitution } from "./model.ts";
 
@@ -20,35 +26,95 @@ export const renderDecisions = (): string => {
   return out.join("\n");
 };
 
+export const renderOntology = (): string => {
+  const out = [`<!-- ${MARKER} from model/ontology.ts. Do not edit by hand. -->`, "# Ontology", "", "The device-oat domain. Each concept names the code type that implements it; `bun run ontology` fails when the two disagree.", ""];
+  const name = new Map<string, string>(concepts.map((c) => [c.id, c.name]));
+  for (const c of concepts) {
+    out.push(`## ${c.name}`, "", c.definition, "", `- id: \`${c.id}\``, `- source: ${c.source}`, `- code: ${c.code === null ? "not a code type" : `\`${c.code.type}\` in \`${c.code.module}\``}`);
+    if (c.variants !== null) out.push(`- cases: ${c.variants.map((v) => `\`${v}\``).join(", ")}`);
+    if (c.requirements.length > 0) out.push(`- requirements: ${c.requirements.join(", ")}`);
+    if (c.decisions.length > 0) out.push(`- decisions: ${c.decisions.join(", ")}`);
+    for (const r of relations.filter((x) => x.from === c.id)) out.push(`- ${r.kind} ${name.get(r.to) ?? r.to}${r.codeField === null ? "" : ` (property \`${r.codeField}\`)`}: ${r.words}`);
+    out.push("");
+  }
+  return out.join("\n");
+};
+
+const reqLines = (s: Spec): string[] => Object.entries(s.requirements).map(([id, r]) => `- ${id.slice(s.number.length + 1)}: ${r.text}`);
+
 export const renderSpec = (s: Spec): string => {
   const out = [`<!-- ${MARKER} from model/specs/spec${s.number}.ts. Do not edit by hand. -->`, `# ${s.number} ${s.title}`, ""];
   for (const q of s.ownersWords) out.push(`Owner (${q.date}): "${q.words}"`, "");
   for (const b of s.blocks) {
     switch (b.kind) {
-      case "heading": out.push(`## ${b.text}`, ""); break;
+      case "heading": out.push(`${"#".repeat(b.level ?? 2)} ${b.text}`, ""); break;
       case "paragraph": out.push(b.text, ""); break;
       case "bullets": out.push(...b.items.map((x) => `- ${x}`), ""); break;
       case "numbered": out.push(...b.items.map((x, i) => `${i + 1}. ${x}`), ""); break;
+      case "requirements": out.push(...reqLines(s), ""); break;
       default: assertNever(b, "spec block");
     }
   }
-  out.push("## Requirements");
-  for (const [id, r] of Object.entries(s.requirements)) out.push(`- ${id.slice(s.number.length + 1)}: ${r.text}`);
-  out.push("");
+  if (!s.blocks.some((b) => b.kind === "requirements") && Object.keys(s.requirements).length > 0) out.push("## Requirements", ...reqLines(s), "");
   return out.join("\n");
+};
+
+const cell = (c: string): string => c;
+
+export const renderBlocks = (blocks: readonly DocBlock[]): string => {
+  const out: string[] = [];
+  for (const b of blocks) {
+    switch (b.kind) {
+      case "heading": out.push(`${"#".repeat(b.level)} ${b.text}`, ""); break;
+      case "paragraph": out.push(b.text, ""); break;
+      case "bullets": out.push(...b.items.map((x) => `- ${x}`), ""); break;
+      case "numbered": out.push(...b.items.map((x, i) => `${i + 1}. ${x}`), ""); break;
+      case "code": out.push(`\`\`\`${b.lang}`, b.text, "```", ""); break;
+      case "table":
+        out.push(`| ${b.header.map(cell).join(" | ")} |`, `|${b.header.map(() => "---|").join("")}`, ...b.rows.map((r) => `| ${r.map(cell).join(" | ")} |`), "");
+        break;
+      default: assertNever(b, "doc block");
+    }
+  }
+  return out.join("\n").replace(/\n+$/, "\n");
+};
+
+export const renderReadme = (): string => `<!-- ${MARKER} from model/readme.ts. Do not edit by hand. -->\n${renderBlocks(readme)}`;
+
+/** The roadmap is what the model says is still open: it cannot drift from the checks. */
+export const renderRoadmap = (): string => {
+  const open = [
+    ...articles.flatMap((a) => a.checks.flatMap((c) => (c.kind === "unbuilt" ? [`${a.title}: ${c.what}`] : []))),
+    ...capabilities.flatMap((k) => (k.check.kind === "unbuilt" ? [`${k.title}: ${k.check.what}`] : [])),
+  ];
+  const lint = lintBaseline.reduce((n, b) => n + b.count, 0);
+  const blocks: readonly DocBlock[] = [
+    { kind: "heading", level: 1, text: "Roadmap" },
+    { kind: "paragraph", text: "Generated from the model: every item is a check, baseline or requirement that the gate already knows about. Per-feature task lists are in `specs/*/tasks.md`." },
+    { kind: "heading", level: 2, text: "Checks named but not built" },
+    { kind: "bullets", items: open.length === 0 ? ["none"] : open },
+    { kind: "heading", level: 2, text: "Baselines that may only shrink" },
+    { kind: "bullets", items: [`${unbound.length} requirements not yet bound to code (\`model/requirements.ts\`, \`bun run bind\`)`, `${lint} lint violations in ${lintBaseline.length} file and rule pairs (\`model/lint.ts\`, \`bun run lint\`)`, `${survivors.length} mutation survivors (\`model/mutation.ts\`, \`bun run mutate\`)`] },
+    { kind: "heading", level: 2, text: "Not done" },
+    { kind: "bullets", items: ["Real-hardware validation of `device-oat live` and the stick (temperatures, USB boot, the 4X4 freeze).", "Secure Boot documentation.", "The Spec Kit working files `plan.md` and `tasks.md` of specs 001 to 005 are still Markdown."] },
+  ];
+  return `<!-- ${MARKER} from tools/lenses.ts and the model. Do not edit by hand. -->\n${renderBlocks(blocks)}`;
 };
 
 export const renderLens = (l: Lens): string => {
   switch (l.generator) {
     case "constitution": return renderConstitution().replace("<!-- GENERATED by `bun run gen` from model/constitution.ts.", `<!-- ${MARKER} from model/constitution.ts.`);
     case "decisions": return renderDecisions();
+    case "ontology": return renderOntology();
+    case "readme": return renderReadme();
+    case "roadmap": return renderRoadmap();
     case "spec": { const sp = specs.find((x) => x.number === l.number); return sp === undefined ? `unknown spec ${l.number}` : renderSpec(sp); }
     default: return assertNever(l, "lens");
   }
 };
 
 /** Pure: the problems between the generated files rebuilt from scratch and the ones in the working tree. */
-export const lensProblems = (rebuilt: ReadonlyMap<string, string>, working: ReadonlyMap<string, string | null>, markedFiles: readonly string[]): readonly string[] => {
+export const lensProblems = (rebuilt: ReadonlyMap<string, string>, working: ReadonlyMap<string, string | null>, markedFiles: readonly string[], proseSpecs: readonly string[] = []): readonly string[] => {
   const out: string[] = [];
   const registered = new Set(lenses.map((l) => l.path));
   for (const [path, text] of rebuilt) {
@@ -58,6 +124,7 @@ export const lensProblems = (rebuilt: ReadonlyMap<string, string>, working: Read
     if (!text.includes(MARKER)) out.push(`${path} does not carry the generated-file marker`);
   }
   for (const f of markedFiles) if (!registered.has(f)) out.push(`${f} says it is generated but is not in model/lenses.ts`);
+  for (const f of proseSpecs) out.push(`${f} is hand-written Markdown; a spec is typed data in model/specs/ and its spec.md is generated`);
   return out;
 };
 
@@ -75,7 +142,8 @@ const check = async (): Promise<number> => {
     const rebuilt = new Map(lenses.map((l) => [l.path, readFileSync(join(work, l.path), "utf8")] as const));
     const working = new Map(lenses.map((l) => [l.path, existsSync(l.path) ? readFileSync(l.path, "utf8") : null] as const));
     const marked = listed.filter((f) => /\.(md|ts|json|yml|yaml|txt)$/.test(f) && !f.startsWith("tools/") && !f.startsWith("test/") && !f.startsWith("model/") && !f.startsWith(".claude/") && readFileSync(f, "utf8").slice(0, 200).includes(MARKER));
-    const bad = lensProblems(rebuilt, working, marked);
+    const prose = listed.filter((f) => /^specs\/[^/]+\/spec\.md$/.test(f) && !readFileSync(f, "utf8").slice(0, 200).includes(MARKER));
+    const bad = lensProblems(rebuilt, working, marked, prose);
     for (const b of bad) console.error(`lenses: ${b}`);
     console.log(`lenses: ${lenses.length} generated files rebuilt from a clean copy, ${bad.length === 0 ? "all identical" : `${bad.length} problems`}`);
     return bad.length === 0 ? 0 : 1;

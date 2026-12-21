@@ -120,6 +120,9 @@ export interface DecoderEntry { readonly name: string; readonly module: string; 
 export type Lens =
   | { readonly path: string; readonly generator: "constitution" }
   | { readonly path: string; readonly generator: "decisions" }
+  | { readonly path: string; readonly generator: "ontology" }
+  | { readonly path: string; readonly generator: "readme" }
+  | { readonly path: string; readonly generator: "roadmap" }
   | { readonly path: string; readonly generator: "spec"; readonly number: string };
 
 export type LintRule = "any" | "assertion" | "non-null" | "ts-directive" | "bun-api";
@@ -129,11 +132,21 @@ export interface LintBaseline { readonly file: string; readonly rule: LintRule; 
 export interface RuntimeMinimums { readonly bun: string; readonly typescript: string }
 
 export interface SpecQuote { readonly date: IsoDate; readonly words: string }
-export type SpecBlock =
-  | { readonly kind: "heading"; readonly text: string }
+/** A block of a generated guide such as the README. Lists and cells keep their inline Markdown; list items may carry indented continuation lines. */
+export type DocBlock =
+  | { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4; readonly text: string }
   | { readonly kind: "paragraph"; readonly text: string }
   | { readonly kind: "bullets"; readonly items: readonly string[] }
-  | { readonly kind: "numbered"; readonly items: readonly string[] };
+  | { readonly kind: "numbered"; readonly items: readonly string[] }
+  | { readonly kind: "code"; readonly lang: string; readonly text: string }
+  | { readonly kind: "table"; readonly header: readonly string[]; readonly rows: readonly (readonly string[])[] };
+export type SpecBlock =
+  | { readonly kind: "heading"; readonly text: string; /** 2 when absent */ readonly level?: 3 | 4 }
+  | { readonly kind: "paragraph"; readonly text: string }
+  | { readonly kind: "bullets"; readonly items: readonly string[] }
+  | { readonly kind: "numbered"; readonly items: readonly string[] }
+  /** Where the requirement list renders. A spec without this block has it appended under a "Requirements" heading. */
+  | { readonly kind: "requirements" };
 /**
  * A feature spec as typed data. `R` is the exact set of its requirement ids, so adding or dropping a requirement without
  * changing the union (and the other way round) does not compile. Its Markdown is a lens: `bun run gen`.
@@ -147,3 +160,33 @@ export interface Spec<R extends string = RequirementId> {
   /** Keyed by requirement id; the label is the id without the spec number (`017-FR-001` is FR-001). */
   readonly requirements: Readonly<Record<R, { readonly text: string }>>;
 }
+
+export type ConceptId = `concept-${string}`;
+export type RelationId = `rel-${string}`;
+/** A type exported by a module of the repository that implements a concept. */
+export interface CodeRef { readonly module: string; readonly type: string }
+/** One idea of the device-oat domain. `variants` is the exact set of cases of its sum type in code, checked against the code. */
+export interface Concept {
+  readonly id: ConceptId;
+  readonly name: string;
+  readonly definition: string;
+  /** Where the records or the code state it. */
+  readonly source: string;
+  /** The code type that is this concept, or null when it is not a code type (a framework, a report view). */
+  readonly code: CodeRef | null;
+  readonly variants: readonly string[] | null;
+  readonly requirements: readonly RequirementId[];
+  readonly decisions: readonly DecisionId[];
+}
+export type RelationKind = "has-one" | "has-many" | "refers-to" | "maps-to" | "produces";
+export interface Relation {
+  readonly id: RelationId;
+  readonly from: ConceptId;
+  readonly kind: RelationKind;
+  readonly to: ConceptId;
+  readonly words: string;
+  /** The property of the `from` code type that carries the relation, checked against the code; null when no property does. */
+  readonly codeField: string | null;
+}
+/** Exported types of a module that must each be a concept, except the listed ones; the list may only shrink. */
+export interface Coverage { readonly module: string; readonly unmodelled: readonly string[] }
