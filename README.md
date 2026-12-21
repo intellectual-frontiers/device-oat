@@ -66,6 +66,10 @@ You need: a USB stick of 8 GB or more (use a known brand; cheap unbranded sticks
 
 The install is **not** a from-scratch Debian installer run. It copies a ready-made Debian 13 image (the stick's own system) onto the first internal disk and **quick-formats** the disk: a new partition table, a FAT32 EFI partition and an ext4 system partition. Everything else on the disk is **not** overwritten, so old data outside the new file systems may still be recoverable. This is stated on the installer screen and in the INSTALL STARTED, INSTALL FINISHED and READY TO TRIAGE emails. To erase a disk completely, boot the stick's **WIPE** entry (spec 010): typed `ERASE`, then NVMe sanitize / ATA secure erase / discard with a zero-overwrite fallback, a read-back check of 64 sample areas, a certificate on the stick and an email.
 
+### Host name
+
+The installer names the machine after its hardware plus an index, for example `asrock4x4-4800u-01`, shows the name before it erases anything and lets you press Enter to accept or type another (20 s). Put a one-line `device-oat/hostname` file on the stick to fix the name without a question. Every email subject and the telemetry use this name from the first message on (spec 013).
+
 ## Using the stick on a machine
 
 1. Plug the stick into the machine, connect the network cable (DHCP), and power on. Open the boot menu (usually F12, F10 or Esc) and pick the USB stick (UEFI entry preferred).

@@ -27,6 +27,7 @@ import { firstboot } from "./commands/firstboot.ts";
 import { deliver } from "./mail/outbox.ts";
 import { collectDisks } from "./collect/inventory.ts";
 import { partitionArgs, planInstall, type Existing } from "./install/plan.ts";
+import { suggestHostname } from "./install/hostname.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
@@ -47,6 +48,7 @@ export type Command =
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
   | { readonly tag: "plan-install" }
+  | { readonly tag: "suggest-name"; readonly index: number }
   | { readonly tag: "sql"; readonly query: string }
   | { readonly tag: "drift" }
   | { readonly tag: "rules"; readonly runId: string | null }
@@ -79,6 +81,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "otel-config": return { tag: "otel-config" };
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "plan-install": return { tag: "plan-install" };
+    case "suggest-name": return { tag: "suggest-name", index: Number(rest[0] ?? "1") || 1 };
     case "sql": return { tag: "sql", query: rest.join(" ") };
     case "drift": return { tag: "drift" };
     case "rules": return { tag: "rules", runId: rest[0] ?? null };
@@ -165,6 +168,12 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "firmware": {
       const cfg = loadConfig(paths.config);
       return firmware(cmd.sub, cfg.firmwareAutoUpdate, async (subject, body) => { await Bun.spawn([process.argv[0] ?? "device-oat", "notify", subject, body], { stdout: "inherit", stderr: "inherit" }).exited; }, cmd.flash);
+    }
+    case "suggest-name": {   // used by the installer: physical hardware + index, e.g. asrock4x4-4800u-01 (spec 013)
+      const rd = (f: string): string => { try { return readFileSync(`/sys/class/dmi/id/${f}`, "utf8").trim(); } catch { return ""; } };
+      let cpu = ""; try { cpu = /model name\s*:\s*(.+)/.exec(readFileSync("/proc/cpuinfo", "utf8"))?.[1] ?? ""; } catch { /* none */ }
+      console.log(suggestHostname({ vendor: rd("sys_vendor") || rd("board_vendor"), product: rd("product_name"), board: rd("board_name"), cpu }, cmd.index));
+      return 0;
     }
     case "otel": return otelBrowser(paths);
     case "release": { releaseMachine(paths.var); console.log("released: this machine now starts like a normal Debian machine (login prompt, ssh, weekly check); the device-oat screen is off"); return 0; }
