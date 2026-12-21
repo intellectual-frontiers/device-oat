@@ -1,0 +1,62 @@
+/** Shapes of the typed constitution and decision records. Model files hold data only and import only types from here. */
+
+export type IsoDate = `${number}-${number}-${number}`;
+export type ArticleId = `art-${string}`;
+export type CapabilityId = `cap-${number}`;
+export type DecisionId = `dec-${number}`;
+
+/** Where an article or decision applies. */
+export type Scope = "all-code" | "runtime" | "compiler" | "specs" | "docs" | "device" | "images" | "repo";
+
+/**
+ * How a rule is verified. A rule has at least one check, or states why none can exist (`reason`).
+ * `unbuilt` is an honest gap: the check is named but nothing runs it yet.
+ */
+export type Check =
+  | { readonly kind: "command"; readonly run: string }
+  | { readonly kind: "capability"; readonly capability: CapabilityId }
+  | { readonly kind: "unbuilt"; readonly what: string }
+  | { readonly kind: "reason"; readonly why: string };
+
+export interface Article {
+  readonly id: ArticleId;
+  readonly title: string;
+  /** The owner's words (or the ratified wording), verbatim. */
+  readonly words: string;
+  readonly adopted: IsoDate;
+  readonly scope: readonly [Scope, ...Scope[]];
+  readonly checks: readonly [Check, ...Check[]];
+}
+
+export type CapabilityStatus = "not-started" | "in-progress" | "done";
+
+/** One anti-drift capability from the drift article; built one small change at a time, in `order`. */
+export interface Capability {
+  readonly id: CapabilityId;
+  readonly order: number;
+  readonly title: string;
+  readonly words: string;
+  readonly status: CapabilityStatus;
+  readonly check: Check;
+}
+
+export interface Decision {
+  readonly id: DecisionId;
+  readonly date: IsoDate;
+  readonly question: string;
+  readonly answer: string;
+  /** The owner's words, verbatim, as they were given. */
+  readonly ownersWords: string;
+  readonly scope: readonly [Scope, ...Scope[]];
+  readonly articles: readonly ArticleId[];
+  readonly check: Check;
+}
+
+export interface Constitution {
+  readonly title: string;
+  readonly intro: string;
+  readonly version: string;
+  readonly ratified: IsoDate;
+  readonly amended: IsoDate;
+  readonly governance: string;
+}
