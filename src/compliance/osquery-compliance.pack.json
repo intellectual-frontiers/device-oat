@@ -1,10 +1,71 @@
 {
   "platform": "linux",
   "queries": {
-    "accounts": { "query": "SELECT username, uid, gid, shell FROM users WHERE shell NOT LIKE '%nologin' AND shell NOT LIKE '%false'", "interval": 3600, "snapshot": true, "description": "NIST AC-2, ISO 27001 A.5.18: accounts that can log in" },
-    "ssh_keys": { "query": "SELECT u.username, k.key_file, k.algorithm, k.comment FROM users u JOIN authorized_keys k USING (uid)", "interval": 3600, "snapshot": true, "description": "NIST AC-2 and IA-5, ISO 27001 A.5.17: who can log in by key" },
-    "sudoers": { "query": "SELECT source, header, rule_details FROM sudoers", "interval": 3600, "snapshot": true, "description": "NIST AC-6, ISO 27001 A.8.2: who can become root" },
-    "kernel_modules": { "query": "SELECT name, size, status FROM kernel_modules", "interval": 3600, "snapshot": true, "description": "NIST CM-6 and CM-8, ISO 27001 A.8.9: loaded kernel modules" },
-    "packages": { "query": "SELECT name, version FROM deb_packages", "interval": 21600, "snapshot": true, "description": "NIST CM-8 and SI-2, ISO 27001 A.5.9: installed software" }
+    "accounts": {
+      "query": "SELECT username, uid, gid, shell FROM users WHERE shell NOT LIKE '%nologin' AND shell NOT LIKE '%false'",
+      "interval": 3600,
+      "snapshot": true,
+      "description": "NIST AC-2, ISO 27001 A.5.18: accounts that can log in"
+    },
+    "ssh_keys": {
+      "query": "SELECT u.username, k.key_file, k.algorithm, k.comment FROM users u JOIN authorized_keys k USING (uid)",
+      "interval": 3600,
+      "snapshot": true,
+      "description": "NIST AC-2 and IA-5, ISO 27001 A.5.17: who can log in by key"
+    },
+    "sudoers": {
+      "query": "SELECT source, header, rule_details FROM sudoers",
+      "interval": 3600,
+      "snapshot": true,
+      "description": "NIST AC-6, ISO 27001 A.8.2: who can become root"
+    },
+    "kernel_modules": {
+      "query": "SELECT name, size, status FROM kernel_modules",
+      "interval": 3600,
+      "snapshot": true,
+      "description": "NIST CM-6 and CM-8, ISO 27001 A.8.9: loaded kernel modules"
+    },
+    "packages": {
+      "query": "SELECT name, version FROM deb_packages",
+      "interval": 21600,
+      "snapshot": true,
+      "description": "NIST CM-8 and SI-2, ISO 27001 A.5.9: installed software"
+    },
+    "listening_ports": {
+      "query": "SELECT lp.pid, lp.port, lp.protocol, lp.address, p.name FROM listening_ports lp LEFT JOIN processes p USING (pid) WHERE lp.port != 0",
+      "interval": 3600,
+      "snapshot": true,
+      "description": "NIST CM-7, SC-7, ISO 27001 A.8.20: what listens on the network"
+    },
+    "os_version": {
+      "query": "SELECT name, version, major, minor, patch, build, platform FROM os_version",
+      "interval": 86400,
+      "snapshot": true,
+      "description": "NIST CM-8, SI-2, ISO 27001 A.5.9: operating system and release"
+    },
+    "patch_level": {
+      "query": "SELECT COUNT(*) AS packages FROM deb_packages",
+      "interval": 86400,
+      "snapshot": true,
+      "description": "NIST SI-2, CM-8, ISO 27001 A.8.8: installed package count (the update result is in compliance checks)"
+    },
+    "mounts": {
+      "query": "SELECT device, path, type, flags FROM mounts WHERE device LIKE '/dev/%'",
+      "interval": 86400,
+      "snapshot": true,
+      "description": "NIST SC-28, ISO 27001 A.8.24: file systems and encryption layout"
+    },
+    "system_info": {
+      "query": "SELECT hostname, cpu_brand, physical_memory, hardware_vendor, hardware_model FROM system_info",
+      "interval": 86400,
+      "snapshot": true,
+      "description": "NIST CM-8, ISO 27001 A.5.9: hardware inventory"
+    },
+    "logged_in_users": {
+      "query": "SELECT type, user, host, time FROM logged_in_users",
+      "interval": 3600,
+      "snapshot": true,
+      "description": "NIST AC-2, AU-14, ISO 27001 A.8.15: who is logged in"
+    }
   }
 }

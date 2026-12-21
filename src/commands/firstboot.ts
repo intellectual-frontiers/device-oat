@@ -190,6 +190,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
     if (cfg.afterFirstRun === "poweroff") await run("systemctl", ["poweroff"], { timeoutMs: 30_000 });
     return 0;
   }
+  void Bun.spawn([process.argv[0] ?? "device-oat", "comply"], { stdout: "ignore", stderr: "ignore" }).exited;   // first compliance evidence at once (spec 015); then daily by cron
   // Debian updates that failed or were skipped at install time are tried again now that the machine is on its own disk and network
   let updateLine = readUpdateResult(paths.var);
   if (needsRetry(updateLine)) { sayAsk(`Debian updates did not run at install (${updateLine}). Trying again now.`); updateLine = await applyUpdates(paths.var); (needsRetry(updateLine) ? sayAsk : sayOk)(`Debian updates: ${updateLine}`); }

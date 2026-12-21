@@ -1,0 +1,5 @@
+#!/bin/sh
+# device-oat: daily compliance evidence (spec 015): baseline checks and osquery snapshots as chained OpenTelemetry records.
+# Read-only on the machine; writes only /var/lib/fcr-forensics. Disable with: sudo chmod -x /etc/cron.daily/device-oat-evidence
+[ -x /opt/device-oat/bin/device-oat ] || exit 0
+exec /opt/device-oat/bin/device-oat comply >/var/log/device-oat-comply.log 2>&1

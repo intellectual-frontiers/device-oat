@@ -27,6 +27,7 @@ import { firstboot } from "./commands/firstboot.ts";
 import { deliver } from "./mail/outbox.ts";
 import { collectDisks } from "./collect/inventory.ts";
 import { partitionArgs, planInstall, type Existing } from "./install/plan.ts";
+import { comply, evidenceReport } from "./compliance/run.ts";
 import { forensicsMain } from "./forensics/main.ts";
 import { firstReal, suggestHostname } from "./install/hostname.ts";
 
@@ -50,6 +51,8 @@ export type Command =
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
   | { readonly tag: "plan-install" }
+  | { readonly tag: "comply" }
+  | { readonly tag: "evidence" }
   | { readonly tag: "forensics"; readonly sub: string }
   | { readonly tag: "suggest-name"; readonly index: number }
   | { readonly tag: "sql"; readonly query: string }
@@ -85,6 +88,8 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "otel-config": return { tag: "otel-config" };
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "plan-install": return { tag: "plan-install" };
+    case "comply": return { tag: "comply" };
+    case "evidence": return { tag: "evidence" };
     case "forensics": return { tag: "forensics", sub: rest[0] ?? "check" };
     case "suggest-name": return { tag: "suggest-name", index: Number(rest[0] ?? "1") || 1 };
     case "sql": return { tag: "sql", query: rest.join(" ") };
@@ -181,6 +186,14 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return 0;
     }
     case "forensics": return forensicsMain(cmd.sub);
+    case "comply": {
+      if (process.getuid?.() !== 0) { console.error("run as root (it reads /etc/shadow and sshd settings): sudo device-oat comply"); return 1; }
+      const r = await comply();
+      console.log(`compliance run ${r.runId}: ${r.pass} pass, ${r.fail} fail, ${r.unknown} unknown; ${r.snapshotQueries} osquery snapshots`);
+      for (const x of r.results.filter((y) => y.result !== "pass")) console.log(`  ${x.result.toUpperCase()} ${x.check.id}: ${x.check.title} -> ${x.check.remediation}`);
+      return 0;
+    }
+    case "evidence": console.log(evidenceReport()); return 0;
     case "otel": return otelBrowser(paths);
     case "release": { releaseMachine(paths.var); console.log("released: this machine now starts like a normal Debian machine (login prompt, ssh, weekly check); the device-oat screen is off"); return 0; }
     case "verdict-sim": {   // TEST ONLY: store a final verdict as if the tests had finished, so the finished-boot path (release, normal login, no re-test) can be tried in a VM
@@ -213,7 +226,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "top": return runTop({ once: cmd.once, kiosk: cmd.kiosk, ascii: cmd.ascii, view: "main" });
     case "acceptance-vm": return acceptanceVm(paths, { json: cmd.json, systemFaults: cmd.systemFaults, force: cmd.force, clock: 4 });
     case "bundle": {   // everything an investigator needs, streamed as a tar.gz on stdout; no secrets (mail.conf lives in /etc and is never included)
-      const r = Bun.spawnSync(["sh", "-c", 'd=$(mktemp -d) && journalctl -b --no-pager > "$d/journal-this-boot.txt" 2>&1; journalctl -b -1 --no-pager > "$d/journal-previous-boot.txt" 2>&1; journalctl -k -b --no-pager > "$d/kernel-log.txt" 2>&1; hostname -I > "$d/addresses.txt"; curl -s --max-time 5 http://127.0.0.1:9464/metrics > "$d/metrics-now.txt" 2>&1; mkdir -p "$d/job-logs"; for f in $(find "$0" -name "*.log" -path "*logs*" 2>/dev/null); do tr "\\r\\b" "\\n\\n" < "$f" | grep -v "^ *$" | tail -c 20000 > "$d/job-logs/$(echo "$f" | tr "/" "_")" 2>/dev/null; done; tar -czf - --exclude=outbox --exclude="*/logs/*.log" -C "$0" . -C "$d" . 2>"$d/tar.err"; rc=$?; [ -s "$d/tar.err" ] && { echo "bundle: some files could not be read, so they are missing from the bundle:" >&2; cat "$d/tar.err" >&2; }; rm -rf "$d"; exit $rc', paths.var], { stdout: "inherit", stderr: "inherit" });
+      const r = Bun.spawnSync(["sh", "-c", 'd=$(mktemp -d) && journalctl -b --no-pager > "$d/journal-this-boot.txt" 2>&1; journalctl -b -1 --no-pager > "$d/journal-previous-boot.txt" 2>&1; journalctl -k -b --no-pager > "$d/kernel-log.txt" 2>&1; hostname -I > "$d/addresses.txt"; curl -s --max-time 5 http://127.0.0.1:9464/metrics > "$d/metrics-now.txt" 2>&1; cp -a /var/lib/fcr-forensics "$d/forensics" 2>/dev/null; mkdir -p "$d/job-logs"; for f in $(find "$0" -name "*.log" -path "*logs*" 2>/dev/null); do tr "\\r\\b" "\\n\\n" < "$f" | grep -v "^ *$" | tail -c 20000 > "$d/job-logs/$(echo "$f" | tr "/" "_")" 2>/dev/null; done; tar -czf - --exclude=outbox --exclude="*/logs/*.log" -C "$0" . -C "$d" . 2>"$d/tar.err"; rc=$?; [ -s "$d/tar.err" ] && { echo "bundle: some files could not be read, so they are missing from the bundle:" >&2; cat "$d/tar.err" >&2; }; rm -rf "$d"; exit $rc', paths.var], { stdout: "inherit", stderr: "inherit" });
       return r.exitCode ?? 1;
     }
     case "status": {
