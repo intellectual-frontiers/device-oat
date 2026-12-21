@@ -213,7 +213,7 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
     for (const sig of ["CONT", "TERM", "KILL"]) Bun.spawnSync(["pkill", `-${sig}`, "-f", "stress-ng|memtester|fio"]);
     try {
       const deadline = new Promise<null>((res) => setTimeout(() => { timedOut = true; res(null); }, 120_000));
-      r = await Promise.race([runTests(paths, { depth: "quick", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: false, fullLoad: true, tickMs: 250, profile: { burnSecs: Math.max(8, Math.round(30 / o.clock)), memPasses: 1, memPercent: 1, memMaxSecs: 60, diskSampleGiB: 0.02, diskMaxSecs: 20 }, note: async () => undefined }), deadline]);
+      r = await Promise.race([runTests(paths, { depth: "quick", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: false, fullLoad: true, tickMs: 250, profile: { burnSecs: Math.max(8, Math.round(30 / o.clock)), memPasses: 1, memPercent: 1, memMaxSecs: 60, diskSampleGiB: 0.02, diskMaxSecs: 20, fast: null }, note: async () => undefined }), deadline]);
     } finally { process.stdout.write = realWrite; console.log = realLog; }
     if (r === null) { /* a SIGSTOPped load must be continued before it can die */ for (const sig of ["CONT", "TERM", "KILL"]) Bun.spawnSync(["pkill", `-${sig}`, "-f", "stress-ng|memtester|fio"]); return { ok: false, detail: timedOut ? "the pipeline run did not finish in time (a stuck load program or a missing tool: stress-ng, memtester, fio)" : "no result" }; }
     const ok = r.text.length > 200 && r.verdict.length > 0 && existsSync(join(paths.runs, r.runId, "report.txt"));

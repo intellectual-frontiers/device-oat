@@ -351,4 +351,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "command", run: "bun test test/firmware-facts.test.ts" },
   },
+  {
+    id: "dec-36",
+    date: "2026-12-21",
+    question: "Which burn-in speed-ups are built, and what is the default test?",
+    answer: "Spec 022: the default is a 15-minute fast tier (parallel CPU, memory and sampled disk reads, stop when the temperature settles, heat curve judged against known-good machines, proven disks sampled lightly); marginal machines get the long soak at night with a later verdict mail. Network load (FR-008) and memory-while-hot as a separate address-spread tester (FR-004 uses concurrent memtester regions) are the open parts.",
+    ownersWords: "proceed with all of these and tell me when I can rebuild all three boxes using the new sticks",
+    scope: ["device"],
+    articles: ["art-never-silent"],
+    check: { kind: "command", run: "bun test test/fast.test.ts" },
+  },
 ];

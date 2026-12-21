@@ -70,7 +70,7 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
   const idx = step === "" ? 0 : HUMAN[step] ?? 0;
   const start = id === null ? null : runStart(id);
   const depth = (() => { try { return loadConfig(paths.config).depth; } catch { return "standard" as const; } })();
-  const boundS = { quick: 1, moderate: 0.5, standard: 3, thorough: 10 }[depth] * 3600;
+  const boundS = { fast: 0.3, quick: 1, moderate: 0.5, standard: 3, thorough: 10 }[depth] * 3600;
   const hot = hottest(cpuSensors());
   const load1 = otel.loadFromProm ?? (Number(read("/proc/loadavg").split(" ")[0] ?? 0) || 0);   // the graph is fed by OpenTelemetry when the collector answers
   const mi = (k: string): number => { const m = new RegExp(`^${k}:\\s+(\\d+)`, "m").exec(read("/proc/meminfo")); return m === null ? 0 : Math.round(Number(m[1]) / 1024); };

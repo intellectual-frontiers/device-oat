@@ -23,6 +23,8 @@ import { boostOff, boostRestore } from "../thermal/boost.ts";
 import { defaultTiming, initial, limitsFromTjmax, step as thermalStep, type State as ThermalState } from "../thermal/policy.ts";
 import { cpuSensors, cpuTjmax, driveSensors, hottest, throttleCount } from "../thermal/sensors.ts";
 import { endTick, mmss, sayAsk, sayBad, sayOk, step as banner, tick } from "../ui/screen.ts";
+import { diskSampleJobs, heatCurve, judgeCurve, plateaued, proven, type TempSample } from "../run/fast.ts";
+import { knownHeatCurves } from "../../model/heat-baselines.ts";
 import { renderReport } from "./render.ts";
 import { kernelHealth } from "./interrogate.ts";
 import { assessRemote, gatherRemote } from "../collect/remote.ts";
@@ -41,6 +43,7 @@ class Watchdog {
   private peak = 0; private peakSensor = "none"; private driveMax = 0; private stopped = false;
   private readonly levelSecs: Record<Level, number> = { 25: 0, 50: 0, 75: 0, 100: 0 };
   private minLevel: Level = 100; private simulated = false; private noSensor = false; private boostIsOff = false; private easedMailed = false;
+  readonly samples: TempSample[] = []; private t0 = Date.now();
   private tempNow = 0; private lastDir: "up" | "down" | "none" = "none";
   readonly cap: Level;
   aborted = false;
@@ -85,6 +88,7 @@ class Watchdog {
         this.simulated = fake !== null;
         const cpu = fake !== null ? celsius(fake) : (c?.value ?? celsius(0));
         this.tempNow = cpu; this.last = cpu;
+        if (cpu > 0 && this.ts.phase === "running" && this.gov.level === this.cap) this.samples.push({ atSec: (Date.now() - this.t0) / 1000, c: Number(cpu) });
         this.noSensor = cpu <= 0;
         if (cpu > this.peak) { this.peak = cpu; this.peakSensor = fake !== null ? "SIMULATED" : (c?.sensor ?? "none"); }
         if ((d?.value ?? 0) > this.driveMax) this.driveMax = d?.value ?? 0;
@@ -122,6 +126,7 @@ class Watchdog {
   stop(): void { this.stopped = true; resumeAll(); boostRestore(join(this.h.stateDir, "boost.orig")); this.boostIsOff = false; this.publish("finished"); }
   get paused(): boolean { return this.ts.phase === "paused"; }
   get current(): { readonly peak: number; readonly limit: number } { return { peak: this.peak, limit: this.limits.pause }; }
+  steady(): boolean { return plateaued(this.samples); }
   last = 0;   // latest CPU reading (0 = no sensor)
   summary(): ThermalSummary {
     return { tjmax: this.limits.tjmax, tjmaxSource: this.tj.source, pauseLimit: this.limits.pause, abortLimit: this.limits.abort, peak: celsius(this.peak), peakSensor: this.peakSensor, pauses: this.ts.pauses, aborted: this.aborted, driveMax: this.driveMax > 0 ? celsius(this.driveMax) : null, driveLimit: celsius(70), throttleEvents: this.aborted ? null : throttleCount(),
@@ -234,6 +239,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     const memJob = async (): Promise<Outcome<MemoryResult>> => {
       const avail = memAvailMiB(); const mb = Math.max(64, Math.min(Math.floor(avail * prof.memPercent / 100), avail - 700));
       const n = Math.min(4, Math.max(1, inventory.cpu.threads)); const per = Math.max(16, Math.floor(mb / (mb < 512 ? 1 : n)));
+      // @satisfies 022-FR-004
       const procs = Array.from({ length: mb < 512 ? 1 : n }, (_, i) => startJob("memtester", "memtester", [`${per}M`, String(prof.memPasses)], join(logs, `memtester-${i}.log`), prof.memMaxSecs * 1000));
       const t0 = Date.now(); const codes = await Promise.all(procs.map((p) => p.exited));
       const secs = seconds((Date.now() - t0) / 1000);
@@ -250,6 +256,25 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     // ---- disk read scans (concurrent) ----
     const diskScans = ids.filter((d) => d.role.tag !== "boot-media").map((d) => (async (): Promise<readonly [DiskIdentity, Outcome<SurfaceResult>]> => {
       if (d.sizeBytes < 1024 ** 3) return [d, { tag: "not-run", why: "disk is under 1 GiB, too small to test" }] as const;
+      const fastP = prof.fast;
+      if (fastP !== null) {   // @satisfies 022-FR-003
+        const sm = smartBefore.get(d.name); const skip = sm !== undefined && proven(sm);
+        const plan = { edgePercent: fastP.edgePercent, randomRegions: skip ? Math.floor(fastP.randomRegions / 3) : fastP.randomRegions, regionMiB: fastP.regionMiB };
+        let total = 0; let errs = 0; let k = 0;
+        for (const args of diskSampleJobs(d.path, d.sizeBytes, plan)) {
+          const out = join(logs, `fio-${d.name}-${k}.json`);
+          const job = startJob("fio", "fio", [...args, `--runtime=${prof.diskMaxSecs}`, `--output=${out}`], join(logs, `fio-${d.name}-${k}.log`), (prof.diskMaxSecs + 300) * 1000);
+          if ((await job.exited) === 124) return [d, { tag: "failed", data: { writtenBytes: bytes(0), verifiedBytes: bytes(0), errorJobs: 1, sampled: true }, why: "the disk stopped answering (read did not finish in time)" }] as const;
+          if (wd.aborted) return [d, { tag: "aborted", why: "overheated" }] as const;
+          const fl = (() => { try { return readFileSync(join(logs, `fio-${d.name}-${k}.log`), "utf8"); } catch { return ""; } })();
+          if (/failed opening|Operation not permitted|No such file/.test(fl)) return [d, { tag: "not-run", why: "the disk could not be opened for reading (permissions)" }] as const;
+          const r = parseFio((() => { try { return readFileSync(out, "utf8"); } catch { return ""; } })());
+          if (r === null) return [d, { tag: "not-run", why: "fio produced no result" }] as const;
+          total += r.bytesRead; errs += r.errors; k++;
+        }
+        const data: SurfaceResult = { writtenBytes: bytes(0), verifiedBytes: bytes(total), errorJobs: errs, sampled: true };
+        return [d, errs === 0 ? { tag: "passed", data } : { tag: "failed", data, why: "read errors" }] as const;
+      }
       const size = prof.diskSampleGiB === null ? d.sizeBytes : Math.min(d.sizeBytes, prof.diskSampleGiB * 1024 ** 3);
       const out = join(logs, `fio-${d.name}.json`);
       const job = startJob("fio", "fio", ["--name=scan", `--filename=${d.path}`, "--rw=read", "--bs=1M", "--readonly", "--direct=1", `--size=${size}`, `--runtime=${prof.diskMaxSecs}`, "--output-format=json", `--output=${out}`], join(logs, `fio-${d.name}.log`), (prof.diskMaxSecs + 300) * 1000);
@@ -265,11 +290,20 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
 
     // ---- CPU burn until time is up and disks are done ----
     const cpuJob = async (memDone: Promise<unknown>, disksDone: Promise<unknown>): Promise<Outcome<CpuResult>> => {
-      await memDone; setStep("cpu");
+      // @satisfies 022-FR-002
+      if (prof.fast === null) await memDone;
+      setStep("cpu");
       let memDoneFlag = false; void disksDone.then(() => { memDoneFlag = true; });
       const t0 = Date.now(); let failed = false; let chunk = 0;
-      while (!wd.aborted && (Date.now() - t0 < prof.burnSecs * 1000 || !memDoneFlag)) {
-        const secs = Math.max(30, Math.min(300, prof.burnSecs - Math.floor((Date.now() - t0) / 1000)));
+      const fastP = prof.fast;
+      const stillNeeded = (): boolean => {
+        const el = Date.now() - t0;
+        if (fastP === null) return el < prof.burnSecs * 1000 || !memDoneFlag;
+        if (el >= fastP.maxSecs * 1000) return false;                                   // @satisfies 022-FR-001
+        return el < fastP.minSecs * 1000 || !(wd.steady() && memDoneFlag);              // stop on first proof: temperature settled and the other tests are done
+      };
+      while (!wd.aborted && stillNeeded()) {
+        const secs = fastP !== null ? 30 : Math.max(30, Math.min(300, prof.burnSecs - Math.floor((Date.now() - t0) / 1000)));
         const vm = Math.max(64, Math.floor(memAvailMiB() * 0.4));
         const jobs: Job[] = [startJob("stress-ng", "stress-ng", ["--cpu", "0", "--cpu-method", "matrixprod", "--cache", "2", "--timeout", `${secs}s`, "--verify", "--metrics-brief"], join(logs, `stress-ng-${chunk}.log`), (secs + 120) * 1000)];
         if (Bun.which("stressapptest") !== null) jobs.push(startJob("stressapptest", "stressapptest", ["-s", String(secs), "-M", String(vm), "-m", String(inventory.cpu.threads), "-W"], join(logs, `stressapptest-${chunk}.log`)));
@@ -315,7 +349,15 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
 
     setStep("verdict");
     banner(5, 6, "Working out the verdict");
-    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), installOk: null, remote: await remoteFindings(paths), vanished: [...new Map(missing.map((m) => [`${m.kind}|${m.id}`, m])).values()] };
+    const curve = heatCurve(wd.samples);
+    const curveFindings: Finding[] = [];
+    if (curve !== null) {   // @satisfies 022-FR-005
+      const j = judgeCurve(curve, knownHeatCurves(inventory.cpu.model));
+      await t.log(j.tag === "outlier" ? "WARN" : "INFO", `heat curve: rise ${curve.risePerMinFirst3.toFixed(1)} C/min, plateau ${curve.plateauC.toFixed(0)} C, ${j.tag}${j.tag === "outlier" ? `: ${j.why}` : ""}`);
+      try { writeAtomic(join(paths.var, "heat-curve.json"), JSON.stringify({ cpu: inventory.cpu.model, ...curve, judgement: j, at: now() })); } catch { /* evidence only */ }
+      if (j.tag === "outlier") curveFindings.push({ severity: "warn", code: "heat-outlier", message: `Heats differently from known-good machines of this model: ${j.why}. Check fan, dust, thermal paste.`, subject: { tag: "machine" } });
+    }
+    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), installOk: null, remote: [...(await remoteFindings(paths)), ...curveFindings], vanished: [...new Map(missing.map((m) => [`${m.kind}|${m.id}`, m])).values()] };
     const report = evaluate(evidence);
     const text = renderReport(report);
     setStep("report");
@@ -325,6 +367,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     for (const f of [...report.machineFindings, ...report.disks.flatMap((d) => d.findings)]) ledger?.addFinding({ runId, severity: f.severity, code: f.code, subject: f.subject.tag === "disk" ? f.subject.name : "machine", message: f.message, traceId: t.traceId });
     ledger?.finishRun(runId, report.verdict.tag);
     if (report.verdict.tag.startsWith("reuse")) ledger?.addComponents(toRows(runId, "accepted", partsAfter));   // the accepted parts list that `device-oat drift` compares against
+    if (prof.fast !== null && (report.verdict.tag === "reuse-with-caution" || curveFindings.length > 0)) { try { writeAtomic(join(paths.var, "soak.pending"), `${now()} ${report.verdict.tag}`); } catch { /* optional */ } }   // @satisfies 022-FR-006
     finishedFlag = true;
     saveState(statePath, { tag: "finished", runId, at: now(), verdict: report.verdict.tag });
     await mail(`DONE: ${report.verdict.tag}`, text);

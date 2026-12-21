@@ -39,7 +39,7 @@ import { firstReal, suggestHostname } from "./install/hostname.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
-  | { readonly tag: "test"; readonly depth: "quick" | "moderate" | "standard" | "thorough"; readonly full: boolean }
+  | { readonly tag: "test"; readonly depth: "fast" | "quick" | "moderate" | "standard" | "thorough"; readonly full: boolean }
   | { readonly tag: "simtemp"; readonly value: string }
   | { readonly tag: "wipe-disks" }
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
@@ -47,6 +47,7 @@ export type Command =
   | { readonly tag: "bundle" }
   | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
+  | { readonly tag: "soak" }
   | { readonly tag: "release" }
   | { readonly tag: "retest" }
   | { readonly tag: "verdict-sim"; readonly label: string }
@@ -80,7 +81,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case undefined: case "help": case "--help": case "-h": return { tag: "help" };
     case "version": case "--version": return { tag: "version" };
     case "interrogate": return { tag: "interrogate", email: !rest.includes("--no-email") };
-    case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "quick" || d === "moderate" || d === "thorough" ? d : "standard", full: flag("--load") === "full" }; }
+    case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "fast" || d === "quick" || d === "moderate" || d === "thorough" || d === "standard" ? d : "fast", full: flag("--load") === "full" }; }
     case "simtemp": return { tag: "simtemp", value: rest[0] ?? "off" };
     case "wipe-disks": return { tag: "wipe-disks" };
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
@@ -88,6 +89,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "bundle": return { tag: "bundle" };
     case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
+    case "soak": return { tag: "soak" };
     case "release": return { tag: "release" };
     case "retest": return { tag: "retest" };
     case "verdict-sim": return { tag: "verdict-sim", label: rest.join(" ") || "REUSE" };
@@ -117,7 +119,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
 const HELP = `device-oat: device/hardware operational acceptance test controller
 
   device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
-  device-oat test [--depth quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
+  device-oat test [--depth fast|quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
   device-oat wipe-disks                 from the stick only (boot entry WIPE): erase EVERY internal disk completely, typed ERASE, certificate + email
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
   device-oat simtemp <C|off>            TEST ONLY: simulate a CPU temperature to exercise the heat governor
@@ -125,6 +127,7 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat firmware check|ensure [--flash]  firmware behind? check reads only; ensure installs through safety gates or emails how (spec 011)
   device-oat otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
   device-oat release | retest           release: boot like a normal machine from now on (done by itself after a REUSE verdict); retest: forget the verdict and test again
+  device-oat soak                       the long second-tier test, run at night by cron after a fast test left a marginal machine (does nothing otherwise)
   device-oat weekly                     the moderate read-only check that cron runs every week and emails
   device-oat top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
   device-oat status [--json]            the latest run, in brief (JSON for scripts and AI assistants)
@@ -222,6 +225,15 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       Bun.spawnSync(["systemctl", "start", "device-oat-top.service"]);
       console.log("verdict cleared. Restart the machine (sudo reboot): the tests run again from the beginning and a new verdict mail follows.");
       return 0;
+    }
+    case "soak": {   // @satisfies 022-FR-006
+      const marker = join(paths.var, "soak.pending");
+      if (!existsSync(marker)) { console.log("soak: nothing pending"); return 0; }
+      const id = latestRun(paths.runs); const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
+      if (st !== null && st.tag === "running" && Date.now() - Date.parse(st.heartbeat) < 120_000) { console.log("soak: a run is active; skipping"); return 0; }
+      rmSync(marker, { force: true });
+      const r = await runTests(paths, { depth: "standard", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, maxLevel: 75 });
+      return r.verdict === "retire" ? 1 : 0;
     }
     case "weekly": {   // run by cron/anacron: a moderate, read-only check that emails its report; never powers off, never overlaps a run, waits until the first acceptance is finished
       if (!existsSync(join(paths.var, "acceptance.done"))) { console.log("weekly: the first acceptance run is not finished; nothing to do"); return 0; }

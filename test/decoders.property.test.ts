@@ -60,7 +60,7 @@ describe("decoder properties", () => {
   });
   test("prop-config-round-trip", async () => {
     const arb = fc.record({
-      depth: fc.constantFrom("quick", "moderate", "standard", "thorough"), afterFirstRun: fc.constantFrom("poweroff", "stay"), removeMailKeyAtEnd: fc.boolean(),
+      depth: fc.constantFrom("fast", "quick", "moderate", "standard", "thorough"), afterFirstRun: fc.constantFrom("poweroff", "stay"), removeMailKeyAtEnd: fc.boolean(),
       tjmax: fc.option(fc.integer({ min: 1, max: 150 }), { nil: null }), firmwareAutoUpdate: fc.constantFrom("install", "report"), otlpForward: fc.option(fc.webUrl(), { nil: null }),
     });
     await property("prop-config-round-trip", arb, (c: Config) => scratch((d) => { const p = join(d, "c.json"); writeFileSync(p, JSON.stringify(c)); return canon(loadConfig(p)) === canon(c); }), 60);
@@ -68,7 +68,7 @@ describe("decoder properties", () => {
   test("prop-config-total", async () => {
     await property("prop-config-total", fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), (t) => scratch((d) => {
       const p = join(d, "c.json"); writeFileSync(p, t); const c = loadConfig(p);
-      return ["quick", "moderate", "standard", "thorough"].includes(c.depth) && ["poweroff", "stay"].includes(c.afterFirstRun) && (c.tjmax === null || typeof c.tjmax === "number");
+      return ["fast", "quick", "moderate", "standard", "thorough"].includes(c.depth) && ["poweroff", "stay"].includes(c.afterFirstRun) && (c.tjmax === null || typeof c.tjmax === "number");
     }), 60);
   });
   const steps = fc.constantFrom("inventory", "smart-before", "wipe", "memory", "cpu", "disks", "smart-after", "verdict", "report");

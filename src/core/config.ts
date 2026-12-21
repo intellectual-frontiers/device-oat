@@ -12,9 +12,9 @@ export interface Config {
   readonly firmwareAutoUpdate: "install" | "report";   // spec 011: "report" (default) only emails; "install" flashes through the safety gates
   readonly otlpForward: string | null;   // OTLP/HTTP endpoint for a copy of all telemetry; null disables
 }
-export const defaults: Config = { depth: "standard", afterFirstRun: "poweroff", removeMailKeyAtEnd: false, tjmax: null, firmwareAutoUpdate: "report", otlpForward: DEFAULT_FORWARD };
+export const defaults: Config = { depth: "fast", afterFirstRun: "poweroff", removeMailKeyAtEnd: false, tjmax: null, firmwareAutoUpdate: "report", otlpForward: DEFAULT_FORWARD };
 
-const depth: Decoder<Depth> = (u, p = "$") => (u === "quick" || u === "moderate" || u === "standard" || u === "thorough" ? { tag: "ok", value: u } : { tag: "err", error: { path: p, expected: "quick|moderate|standard|thorough", got: String(u) } });
+const depth: Decoder<Depth> = (u, p = "$") => (u === "fast" || u === "quick" || u === "moderate" || u === "standard" || u === "thorough" ? { tag: "ok", value: u } : { tag: "err", error: { path: p, expected: "fast|quick|moderate|standard|thorough", got: String(u) } });
 const after: Decoder<"poweroff" | "stay"> = (u, p = "$") => (u === "poweroff" || u === "stay" ? { tag: "ok", value: u } : { tag: "err", error: { path: p, expected: "poweroff|stay", got: String(u) } });
 
 const fwMode: Decoder<"install" | "report"> = (u, p = "$") => (u === "install" || u === "report" ? { tag: "ok", value: u } : { tag: "err", error: { path: p, expected: "install|report", got: String(u) } });

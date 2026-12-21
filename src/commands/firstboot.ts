@@ -199,7 +199,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   let updateLine = readUpdateResult(paths.var);
   if (needsRetry(updateLine)) { sayAsk(`Debian updates did not run at install (${updateLine}). Trying again now.`); updateLine = await applyUpdates(paths.var); (needsRetry(updateLine) ? sayAsk : sayOk)(`Debian updates: ${updateLine}`); }
   if (!existsSync(startedMarker)) {
-    const expect = new Date(Date.now() + ({ quick: 1, moderate: 0.5, standard: 3, thorough: 10 }[cfg.depth]) * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+    const expect = new Date(Date.now() + ({ fast: 0.3, quick: 1, moderate: 0.5, standard: 3, thorough: 10 }[cfg.depth]) * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
     const body = `${connectText(hostname(), addrs(), "snshah", expect)}\n\nSYSTEM\n${inv.system.manufacturer} ${inv.system.product} serial ${inv.system.serial}\nCPU ${inv.cpu.model} (${inv.cpu.threads} threads)\nRAM ${inv.memory.totalMiB} MiB\nEmail configured: ${mail !== null ? "yes" : "NO"}\n\nFIRMWARE\n${renderFacts(readFirmwareFacts())}\n\nDebian updates: ${updateLine === "" ? "not recorded (older install)" : updateLine}\nDisks and network are listed in the report.`;
     sayOk("tests starting: sending the current address"); console.log(body);
     await note("TRIAGE STARTED", body, 120_000);
