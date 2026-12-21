@@ -1,0 +1,90 @@
+/** Shapes of the typed constitution and decision records. Model files hold data only and import only types from here. */
+
+export type IsoDate = `${number}-${number}-${number}`;
+export type ArticleId = `art-${string}`;
+export type CapabilityId = `cap-${number}`;
+export type DecisionId = `dec-${number}`;
+
+/** Where an article or decision applies. */
+export type Scope = "all-code" | "runtime" | "compiler" | "specs" | "docs" | "device" | "images" | "repo";
+
+/**
+ * How a rule is verified. A rule has at least one check, or states why none can exist (`reason`).
+ * `unbuilt` is an honest gap: the check is named but nothing runs it yet.
+ */
+export type Check =
+  | { readonly kind: "command"; readonly run: string }
+  | { readonly kind: "capability"; readonly capability: CapabilityId }
+  | { readonly kind: "unbuilt"; readonly what: string }
+  | { readonly kind: "reason"; readonly why: string };
+
+export interface Article {
+  readonly id: ArticleId;
+  readonly title: string;
+  /** The owner's words (or the ratified wording), verbatim. */
+  readonly words: string;
+  readonly adopted: IsoDate;
+  readonly scope: readonly [Scope, ...Scope[]];
+  readonly checks: readonly [Check, ...Check[]];
+}
+
+export type CapabilityStatus = "not-started" | "in-progress" | "done";
+
+/** One anti-drift capability from the drift article; built one small change at a time, in `order`. */
+export interface Capability {
+  readonly id: CapabilityId;
+  readonly order: number;
+  readonly title: string;
+  readonly words: string;
+  readonly status: CapabilityStatus;
+  readonly check: Check;
+}
+
+export interface Decision {
+  readonly id: DecisionId;
+  readonly date: IsoDate;
+  readonly question: string;
+  readonly answer: string;
+  /** The owner's words, verbatim, as they were given. */
+  readonly ownersWords: string;
+  readonly scope: readonly [Scope, ...Scope[]];
+  readonly articles: readonly ArticleId[];
+  readonly check: Check;
+}
+
+export interface Constitution {
+  readonly title: string;
+  readonly intro: string;
+  readonly version: string;
+  readonly ratified: IsoDate;
+  readonly amended: IsoDate;
+  readonly governance: string;
+}
+
+/** One compiler option of the base tsconfig and the value it must keep. */
+export interface RequiredFlag {
+  readonly flag: string;
+  readonly value: boolean;
+}
+
+/** A public library of the repository: a named set of source files whose declarations form its surface. */
+export interface Library {
+  readonly name: string;
+  /** Repository-relative path prefixes; every .ts file under one of them is part of the library. */
+  readonly paths: readonly [string, ...string[]];
+}
+
+/**
+ * The recorded digest of a library's public declarations. Records are append-only per library: the last one is
+ * current, and each cites a decision no other record of that library cites, so a changed surface names a new decision.
+ */
+export interface SurfaceRecord {
+  readonly library: string;
+  readonly digest: string;
+  readonly decision: DecisionId;
+}
+
+/** `<spec number>-<label>`, for example `010-R3` or `001-FR-002`. */
+export type RequirementId = `${number}-${string}`;
+export type RequirementStatus = "active" | "retired";
+export interface Requirement { readonly id: RequirementId; readonly status: RequirementStatus }

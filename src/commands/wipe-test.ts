@@ -27,6 +27,7 @@ export const describeRefusal = (r: Refusal): string => {
 };
 
 /** Every safety rule in one pure function: only a `test-target` disk, and only with its exact serial typed. */
+// @satisfies 001-FR-002
 export const planWipe = (disks: readonly DiskIdentity[], asked: string, confirm: string | null): Result<DiskIdentity, Refusal> => {
   const name = asked.replace(/^\/dev\//, "");
   const d = disks.find((x) => x.name === name);

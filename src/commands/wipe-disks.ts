@@ -12,9 +12,11 @@ export type WipeMethod = "nvme-sanitize" | "nvme-format" | "ata-secure-erase" | 
 export interface Caps { readonly nvmeSanitize: boolean; readonly ataSecureErase: boolean }
 
 /** Which disks a wipe may touch: internal disks only. The stick and removable USB disks are never listed. */
+// @satisfies 010-R6
 export const wipeTargets = (disks: readonly DiskIdentity[]): readonly DiskIdentity[] => disks.filter((d) => d.role.tag === "test-target");
 
 /** Method order for a disk (spec 010 R3). `overwrite` is always last. */
+// @satisfies 010-R3
 export const methodChain = (kind: DiskKind, caps: Caps): readonly WipeMethod[] => {
   switch (kind) {
     case "nvme": return [...(caps.nvmeSanitize ? (["nvme-sanitize"] as const) : []), "nvme-format", "blkdiscard-secure", "blkdiscard", "overwrite"];
@@ -26,6 +28,7 @@ export const methodChain = (kind: DiskKind, caps: Caps): readonly WipeMethod[] =
 };
 
 /** 64 sample offsets (1 MiB each) over the disk, always including the first and the last MiB. */
+// @satisfies 010-R4
 export const sampleOffsets = (sizeBytes: number, n = 64): readonly number[] => {
   const mib = 1024 * 1024; const last = Math.max(0, sizeBytes - mib);
   const out: number[] = [0];

@@ -8,6 +8,7 @@ export interface Timing { readonly pauseAfterSecs: number; readonly abortAfterSe
 export const defaultTiming: Timing = { pauseAfterSecs: 10, abortAfterSecs: 30, maxHoldSecs: 20 * 60, driveResumeMargin: 5 };
 
 /** Freeze at Tjmax-10, stop at Tjmax-3, resume 12 C under the freeze limit. */
+// @satisfies 001-FR-005
 export const limitsFromTjmax = (tjmax: number): Limits => ({
   tjmax: celsius(tjmax), pause: celsius(tjmax - 10), abort: celsius(tjmax - 3), resume: celsius(tjmax - 22),
 });

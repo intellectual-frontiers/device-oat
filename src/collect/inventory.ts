@@ -94,4 +94,4 @@ export const collectDisks = async (): Promise<readonly DiskIdentity[]> => {
   });
 };
 
-export const dmiString = digStr;
+export const dmiString: typeof digStr = digStr;

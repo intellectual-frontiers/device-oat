@@ -5,17 +5,28 @@
   "license": "MIT",
   "private": true,
   "type": "module",
-  "engines": { "bun": ">=1.5.0" },
-  "bin": { "device-oat": "src/cli.ts" },
+  "engines": {
+    "bun": ">=1.5.0"
+  },
+  "bin": {
+    "device-oat": "src/cli.ts"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test ./test",
-    "check": "bun run typecheck && bun run test",
+    "check": "bun run typecheck && bun run ratchet && bun run surface && bun run gates && bun run bind && bun run model && bun run test",
     "build": "bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/device-oat",
-    "start": "bun src/cli.ts"
+    "start": "bun src/cli.ts",
+    "gen": "bun tools/model.ts gen",
+    "model": "bun tools/model.ts check",
+    "ratchet": "bun tools/ratchet.ts",
+    "surface": "bun tools/surface.ts",
+    "gates": "bun tools/gates.ts",
+    "bind": "bun tools/bind.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "z3-solver": "5.5.0"
   }
 }

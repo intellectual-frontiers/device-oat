@@ -50,5 +50,5 @@ export const readSmart = async (path: string): Promise<SmartReading> => {
 export const kindOf = (name: string, tran: string, rota: boolean): DiskKind =>
   name.startsWith("nvme") ? "nvme" : tran === "usb" ? "usb" : rota ? "hdd" : tran === "sata" || tran === "ata" ? "ssd" : "unknown";
 
-export const sizeOf = bytes;
+export const sizeOf: typeof bytes = bytes;
 export type { DiskIdentity };
