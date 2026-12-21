@@ -15,11 +15,18 @@ export const cpuToken = (model: string): string => {
   return m?.[1] !== undefined ? alnum(m[1]) : "";
 };
 
+/** The first value that is a real name, not an empty string or a firmware placeholder. */
+export const firstReal = (...values: readonly string[]): string => values.map((v) => v.trim()).find((v) => v !== "" && !PLACEHOLDER.test(v)) ?? "";
+
+const NOISE_WORDS = new Set(["box", "pc", "mini", "desktop", "computer", "series", "system"]);
+/** "4X4 BOX-4800U" with cpu "4800u" -> "4x4": generic words and the CPU number are dropped, the name adds the CPU number once. */
+const modelCore = (raw: string, cpu: string): string => raw.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t !== "" && !NOISE_WORDS.has(t) && t !== cpu).join("");
+
 export const hostnameBase = (h: HardwareNames): string => {
   const vendorRaw = unmark(clean(h.vendor)).replace(VENDOR_NOISE, " ").trim().split(/\s+/)[0] ?? "";
   const vendor = alnum(vendorRaw);
-  const model = alnum(clean(h.product) || clean(h.board));
   const cpu = cpuToken(h.cpu);
+  const model = modelCore(clean(h.product) || clean(h.board), cpu);
   const modelPart = model === "" ? "" : model.startsWith(vendor) ? model : `${vendor}${model}`;
   const parts = [modelPart === "" ? vendor : modelPart, cpu !== "" && !modelPart.includes(cpu) ? cpu : ""].filter((p) => p !== "");
   const base = parts.join("-").replace(/^-+|-+$/g, "").slice(0, 55).replace(/-+$/g, "");

@@ -4,6 +4,7 @@
  *  A machine whose acceptance is finished never re-tests itself at boot. */
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { networkInterfaces, hostname } from "node:os";
+import { lookup } from "node:dns/promises";
 import { join } from "node:path";
 import { type Paths } from "../core/paths.ts";
 import { loadConfig } from "../core/config.ts";
@@ -109,7 +110,15 @@ import { subjectFor } from "../mail/subject.ts";
 export const fillIp = (subject: string): string => subject.replace("{ip}", addresses()[0] ?? "no network");
 
 const clockOk = async (): Promise<boolean> => { const r = await run("timedatectl", ["show", "-p", "NTPSynchronized", "--value"], { timeoutMs: 5000 }); return r.tag === "ok" && r.value.stdout.trim() === "yes"; };
-const waitForNetwork = async (secs: number): Promise<void> => { for (let i = 0; i < secs; i++) { if (addresses().length > 0 && await clockOk()) return; await Bun.sleep(1000); } };
+/** The relay's host name from mail.conf (SMTP_URL=smtp://host:port), or "" when mail goes another way. */
+export const mailHost = (conf: string | null): string => /^SMTP_URL=\w+:\/\/([^:/\s]+)/m.exec(conf ?? "")?.[1] ?? "";
+/** Waits for an address, a sane clock and, when mail goes through a named relay, for that name to resolve (a second wired port or a slow DHCP lease must not cost the first mail). */
+const waitForNetwork = async (secs: number, relayHost = ""): Promise<void> => {
+  for (let i = 0; i < secs; i++) {
+    if (addresses().length > 0 && await clockOk()) { if (relayHost === "") return; try { await lookup(relayHost); return; } catch { /* not yet */ } }
+    await Bun.sleep(1000);
+  }
+};
 
 const evidence = async (): Promise<string> => {
   const j = await run("journalctl", ["-b", "-1", "-p", "warning", "-n", "40", "--no-pager"], { timeoutMs: 15_000 });
@@ -140,14 +149,14 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   // released by `device-oat release` (a person or the REUSE verdict): a normal machine, never re-tested at boot
   if (existsSync(join(paths.var, "released")) && !existsSync(finishedMarker)) {
     sayOk("this machine was released: it starts normally; run `device-oat retest` to test it again");
-    if (mail !== null && pending(paths.var).length > 0) { await waitForNetwork(60); await flush(paths.var, mail, mailLog, fillIp); }
+    if (mail !== null && pending(paths.var).length > 0) { await waitForNetwork(60, mailHost(confText)); await flush(paths.var, mail, mailLog, fillIp); }
     return 0;
   }
   // acceptance already finished on an earlier boot: never re-test a machine at boot; just deliver anything still queued
   if (existsSync(finishedMarker)) {
     if (isReuseVerdict(readFileSync(finishedMarker, "utf8")) && !existsSync(join(paths.var, "released"))) releaseMachine(paths.var);   // machines finished before this rule existed
     sayOk("acceptance already finished on this machine; run `device-oat test` to repeat it");
-    if (mail !== null && pending(paths.var).length > 0) { await waitForNetwork(60); await flush(paths.var, mail, mailLog, fillIp); }
+    if (mail !== null && pending(paths.var).length > 0) { await waitForNetwork(60, mailHost(confText)); await flush(paths.var, mail, mailLog, fillIp); }
     return 0;
   }
 
@@ -166,7 +175,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   // 2. first time: system information and how to connect
   const doneMarker = join(paths.var, "firstboot.done");
   writeAtomic(join(paths.var, "phase"), existsSync(doneMarker) ? "testing" : "ready");   // written BEFORE the network wait, so the screen never shows the previous boot's phase
-  await waitForNetwork(90);
+  await waitForNetwork(90, mailHost(confText));
   const startedMarker = join(paths.var, "started.done");
   if (!existsSync(doneMarker)) {
     // first boot of the installed system: prove it boots and has a network, say READY, switch off. The tests start on the NEXT power-on.

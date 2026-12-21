@@ -28,7 +28,7 @@ import { deliver } from "./mail/outbox.ts";
 import { collectDisks } from "./collect/inventory.ts";
 import { partitionArgs, planInstall, type Existing } from "./install/plan.ts";
 import { forensicsMain } from "./forensics/main.ts";
-import { suggestHostname } from "./install/hostname.ts";
+import { firstReal, suggestHostname } from "./install/hostname.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
@@ -177,7 +177,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "suggest-name": {   // used by the installer: physical hardware + index, e.g. asrock4x4-4800u-01 (spec 013)
       const rd = (f: string): string => { try { return readFileSync(`/sys/class/dmi/id/${f}`, "utf8").trim(); } catch { return ""; } };
       let cpu = ""; try { cpu = /model name\s*:\s*(.+)/.exec(readFileSync("/proc/cpuinfo", "utf8"))?.[1] ?? ""; } catch { /* none */ }
-      console.log(suggestHostname({ vendor: rd("sys_vendor") || rd("board_vendor"), product: rd("product_name"), board: rd("board_name"), cpu }, cmd.index));
+      console.log(suggestHostname({ vendor: firstReal(rd("sys_vendor"), rd("board_vendor"), rd("chassis_vendor"), rd("bios_vendor")), product: rd("product_name"), board: rd("board_name"), cpu }, cmd.index));
       return 0;
     }
     case "forensics": return forensicsMain(cmd.sub);

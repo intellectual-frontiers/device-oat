@@ -35,6 +35,12 @@ install -d -m 0750 /etc/device-oat
 b=$(cat /etc/device-oat/build-epoch 2>/dev/null || echo 0); [ "$(date +%s)" -lt "$b" ] && date -s "@$b" >/dev/null
 hwclock --systohc 2>/dev/null || true; timedatectl set-ntp true 2>/dev/null || true
 
+# network: every wired port with a cable gets its own DHCP lease (systemd-networkd, en*/eth*); wait until the mail relay's name resolves, so the first mail does not fail
+RELAY=$(sed -n 's|^SMTP_URL=[a-z]*://\([^:/]*\).*|\1|p' /etc/device-oat/mail.conf 2>/dev/null | head -1)
+if [ -n "$RELAY" ]; then
+  n=0; until getent hosts "$RELAY" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt 45 ] && break; [ $n = 1 ] && echo "Waiting for the network (the mail service name $RELAY must resolve)..."; [ $n = 20 ] && networkctl reconfigure $(ls /sys/class/net | grep -E '^(en|eth)') >/dev/null 2>&1; sleep 1; done
+  if getent hosts "$RELAY" >/dev/null 2>&1; then log "network ready after ${n}s: $(ip -br addr show scope global 2>/dev/null | tr '\n' ';')"; else warn "the network is not ready after 45 s (mail will be retried in the background). Ports seen: $(ip -br link | grep -E '^(en|eth)' | tr '\n' ';')"; log "network NOT ready: $(ip -br addr | tr '\n' ';')"; fi
+fi
 mid=$(tr -cd "A-Za-z0-9" </sys/class/dmi/id/product_serial 2>/dev/null | head -c 12); [ -n "$mid" ] || mid=$(tr -d ":" </sys/class/net/$(ls /sys/class/net | grep -E "^(en|eth)" | head -1)/address 2>/dev/null)
 HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"
 # host name = physical hardware + index (spec 013); a stick file device-oat/hostname wins; the console may change it before the erase question
