@@ -9,7 +9,7 @@ export const decisions: readonly Decision[] = [
     ownersWords: "Chose \"model/ folder, data-only TS\" on the decision card.",
     scope: ["repo", "specs"],
     articles: ["art-language", "art-facts"],
-    check: { kind: "command", run: "bun run model" },
+    check: { kind: "command", run: "bun run lenses" },
   },
   {
     id: "dec-2",
@@ -29,7 +29,7 @@ export const decisions: readonly Decision[] = [
     ownersWords: "no rule without a check or a stated reason",
     scope: ["repo"],
     articles: ["art-drift", "art-facts"],
-    check: { kind: "command", run: "bun run model" },
+    check: { kind: "command", run: "bun run lenses" },
   },
   {
     id: "dec-4",
@@ -110,5 +110,15 @@ export const decisions: readonly Decision[] = [
     scope: ["all-code"],
     articles: ["art-language", "art-drift"],
     check: { kind: "command", run: "bun run decoders" },
+  },
+  {
+    id: "dec-12",
+    date: "2026-12-21",
+    question: "How are generated files kept honest?",
+    answer: "model/lenses.ts lists every generated file (the constitution and docs/decisions.md so far). `bun run lenses` copies the repository without them into an empty directory, regenerates there, and fails on a hand edit, a stale or missing file, or a file that says it is generated but is not listed. `bun run gen` writes them. The README is still handwritten; turning it into a lens is a later step. CI runs `bun run check` on every push in .github/workflows/check.yml.",
+    ownersWords: "lens regeneration: every generated file is rebuilt from scratch on a clean checkout, and a hand edit or stale file fails",
+    scope: ["repo", "docs"],
+    articles: ["art-drift", "art-facts"],
+    check: { kind: "command", run: "bun run lenses" },
   },
 ];

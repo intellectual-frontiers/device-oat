@@ -1,0 +1,19 @@
+name: check
+# The gate on a clean checkout: type check, compiler ratchet, surface digests, gates, bindings, pins, decoders, model, lenses and tests.
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run check

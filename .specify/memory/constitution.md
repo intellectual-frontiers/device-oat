@@ -127,7 +127,7 @@ Checks:
 Anything another agent or session would need goes into the constitution, ontology or specs in the same piece of work, never into an agent's working memory or chat. Generated guides and READMEs state what is true now, with no history.
 
 Checks:
-- `bun run model`
+- `bun run lenses`
 - no tool can check this: Whether a fact was put in the model and not left in chat cannot be proved by a tool; the generated-file check only proves the Markdown matches the model.
 
 ## Drift capabilities, built in this order
@@ -139,7 +139,7 @@ Checks:
 5. **Mutation testing** (`cap-5`, done): A periodic run breaks the code on purpose and fails where the tests do not notice. Check: `bun run mutate`
 6. **Live against model** (`cap-6`, done): A typed reader of live state reports each difference from the records and never fixes one. Check: `bun test test/live.test.ts`
 7. **Property tests** (`cap-7`, done): Every decoder has a round-trip property with its failing seeds kept. Check: `bun run decoders`
-8. **Lens regeneration** (`cap-8`, in-progress): Every generated file is rebuilt from scratch on a clean checkout, and a hand edit or stale file fails. Check: `bun run model`
+8. **Lens regeneration** (`cap-8`, done): Every generated file is rebuilt from scratch on a clean checkout, and a hand edit or stale file fails. Check: `bun run lenses`
 
 ## Governance
 

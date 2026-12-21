@@ -147,7 +147,7 @@ export const articles: readonly Article[] = [
     adopted: "2026-12-21",
     scope: ["repo", "docs"],
     checks: [
-      { kind: "command", run: "bun run model" },
+      { kind: "command", run: "bun run lenses" },
       { kind: "reason", why: "Whether a fact was put in the model and not left in chat cannot be proved by a tool; the generated-file check only proves the Markdown matches the model." },
     ],
   },
@@ -215,7 +215,7 @@ export const capabilities: readonly Capability[] = [
     order: 8,
     title: "Lens regeneration",
     words: "Every generated file is rebuilt from scratch on a clean checkout, and a hand edit or stale file fails.",
-    status: "in-progress",
-    check: { kind: "command", run: "bun run model" },
+    status: "done",
+    check: { kind: "command", run: "bun run lenses" },
   },
 ];

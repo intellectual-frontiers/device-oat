@@ -15,4 +15,5 @@ export const surfaces: readonly SurfaceRecord[] = [
   { library: "model-schema", digest: "dde7dcd32fd69065dcb60795390ba55cee828cf9e8b3603457d9c4c124ed4ac9", decision: "dec-9" },
   { library: "model-schema", digest: "452882b8c16f23816e026eaaa412e8287b5c3b0cdc85b305661b941c5aa52c13", decision: "dec-10" },
   { library: "model-schema", digest: "a5ef14eba13a033626c4d0bd00526b5d5d7cf6cf6165933a6521b5647fc7ec98", decision: "dec-11" },
+  { library: "model-schema", digest: "a1aba2de51551c8e6eceb9eff1d69a8f0378e3022dd4be61cbe80e67e5df508e", decision: "dec-12" },
 ];
