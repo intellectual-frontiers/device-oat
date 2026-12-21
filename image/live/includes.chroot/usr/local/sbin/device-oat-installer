@@ -10,6 +10,10 @@ c() { printf '\033[%sm%s\033[0m\n' "$1" "$2"; }
 ok() { c "1;32" "$*"; }; warn() { c "1;33" "$*"; }; bad() { c "1;37;41" " $* "; }
 # evidence that survives a sudden power loss: every step is also written to the stick itself (best effort)
 mount -o remount,rw "$STICK" 2>/dev/null; SLOG=$STICK/device-oat/installer-last.log
+# an earlier run that never reached its end (power cut, crash): keep its evidence and say so before doing anything else
+PREV_INTERRUPTED=""; if [ -e "$STICK/device-oat/install-in-progress" ]; then PREV_INTERRUPTED=$(cat "$STICK/device-oat/install-in-progress" 2>/dev/null); cp "$STICK/device-oat/installer-full.log" "$STICK/device-oat/installer-interrupted.log" 2>/dev/null; cp "$STICK/device-oat/vitals.log" "$STICK/device-oat/vitals-interrupted.log" 2>/dev/null; rm -f "$STICK/device-oat/install-in-progress"; sync -f "$STICK" 2>/dev/null; fi
+# every 5 s: temperatures, load and free memory next to the log, so a sudden power-off can be told from heat or memory trouble
+( while :; do printf '%s temps=%s load=%s memfree=%sMB\n' "$(date -u +%FT%TZ)" "$(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | awk '{printf "%d ", $1/1000}')" "$(cut -d' ' -f1 /proc/loadavg)" "$(free -m | awk '/Mem/{print $7}')" >>"$STICK/device-oat/vitals.log" 2>/dev/null; sync -f "$STICK/device-oat/vitals.log" 2>/dev/null; sleep 5; done ) &
 ( while :; do cp "$LOG" "$STICK/device-oat/installer-full.log" 2>/dev/null && sync -f "$STICK/device-oat/installer-full.log" 2>/dev/null; sleep 3; done ) &   # the whole screen log, also after "copying the system"
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >>"$SLOG" && sync -f "$SLOG"; } 2>/dev/null || true; }
 have_tty() { [ "$HAVE_TTY" = 1 ]; }
@@ -37,6 +41,12 @@ HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"
 sugg=$("$OAT" suggest-name 2>/dev/null | head -1); [[ $sugg =~ ^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$ ]] && HOST=$sugg
 if [ -r $STICK/device-oat/hostname ]; then h=$(tr 'A-Z' 'a-z' < $STICK/device-oat/hostname | head -1 | tr -d ' \r'); [[ $h =~ ^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$ ]] && { HOST=$h; NAME_FIXED=1; }; fi
 
+if [ -n "$PREV_INTERRUPTED" ]; then
+  bad "THE PREVIOUS INSTALL WAS INTERRUPTED ($PREV_INTERRUPTED). The machine's disk may be half written (it may show 'grub rescue'). It is being installed again from the start."
+  notify "$HOST: PREVIOUS INSTALL WAS INTERRUPTED" "WHAT HAPPENED: an earlier install from this stick never finished (the computer lost power or switched itself off part-way): $PREV_INTERRUPTED. If that computer showed 'grub rescue', that is why: its disk was left half written.
+WHAT IS HAPPENING NOW: this run starts the install again from the beginning.
+EVIDENCE: the stick folder device-oat holds installer-interrupted.log (every screen line of the interrupted run) and vitals-interrupted.log (temperature, load and memory every 5 seconds until it stopped). If it stops again at the same step, suspect the computer: power supply, heat or memory (run the INTERROGATE menu entry)." &
+fi
 plan=$("$OAT" plan-install 2>>"$LOG") || plan=''
 tag=$(echo "$plan" | jq -r .tag 2>/dev/null)
 if [ "$tag" != "install" ]; then
@@ -108,6 +118,8 @@ sq0=$STICK/live/filesystem.squashfs; [ -r "$sq0" ] || sq0=$(ls /run/live/medium/
 log "checking that the whole system image on the stick can be read (nothing is erased yet)"
 { [ -r "$sq0" ] && unsquashfs -s "$sq0" >/dev/null 2>&1 && cat "$sq0" >/dev/null 2>>"$LOG"; } || { bad "The USB stick cannot be read completely (bad stick or loose port). NOTHING WAS ERASED."; notify "$HOST: INSTALL NOT STARTED, STICK UNREADABLE" "WHAT HAPPENED: the USB stick could not be read to the end, so nothing was erased.
 WHAT TO DO: try another USB port (a back port is best) or another stick, then start again."; poweroff_after "nothing erased; powering off in 120 s." 120; }
+echo "$(date -u +%FT%TZ) onto $disk $model $serial, host $HOST" > "$STICK/device-oat/install-in-progress"; sync -f "$STICK" 2>/dev/null   # removed again only when the install passed its checks
+( while :; do sync; sleep 4; done ) &   # flush the new disk often: a sudden power-off must not leave unwritten superblocks behind
 log "partitioning $disk"
 for p in $(lsblk -lnpo NAME "$disk" | tail -n +2 | tac); do umount -f "$p" 2>/dev/null; done
 command -v mdadm >/dev/null && mdadm --stop --scan >/dev/null 2>&1; command -v vgchange >/dev/null && vgchange -an >/dev/null 2>&1
@@ -217,6 +229,7 @@ wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/o
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
 log "INSTALLED mode=$([ $efi = 1 ] && echo UEFI || echo BIOS) disk=$disk"
+rm -f "$STICK/device-oat/install-in-progress"; sync -f "$STICK" 2>/dev/null   # the install passed its checks: nothing was interrupted
 # the tests start by themselves at the next power-on: no second "READY" boot
 FIN="Press any key on the screen (or wait 10 minutes): the computer switches itself off. Then 1) PULL OUT THE USB STICK, 2) press the power button."
 timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, REMOVE THE USB STICK" "WHAT HAPPENED: the minimal system (Debian 13 slim with the latest updates, SSH and the device-oat test software) is installed on $SUMMARY and passed its own checks. It was COPIED from the stick and the disk was only quick-formatted: old data elsewhere on the disk was NOT securely wiped. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)"). Computer name: $HOST.
