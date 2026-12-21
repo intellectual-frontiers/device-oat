@@ -261,7 +261,8 @@ NFT
 ch nft -c -f /etc/nftables.conf >>"$LOG" 2>&1 || fail "the firewall rules do not load"
 mkdir -p $T/etc/sysctl.d; printf 'kernel.panic = 20\nkernel.panic_on_oops = 1\nkernel.softlockup_panic = 1\n' > $T/etc/sysctl.d/90-device-oat.conf   # a crashed kernel restarts itself and the next mail says so
 ch systemctl enable avahi-daemon >>"$LOG" 2>&1 || warn "avahi (name.local) not enabled"
-ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl enable nftables ssh >>"$LOG" 2>&1 || fail "could not enable the firewall and ssh"
+ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl disable device-oat-installer.service device-oat-wipe.service device-oat-interrogate-live.service >>"$LOG" 2>&1   # live-stick units: their old Conflicts= stopped the login prompt on the installed disk
+ch systemctl enable nftables ssh >>"$LOG" 2>&1 || fail "could not enable the firewall and ssh"
 # latest Debian updates: the result is always stated (N upgraded / already current / FAILED: reason / SKIPPED: no network), shown, mailed and kept for the first boot to retry
 APTC() { timeout 900 chroot $T /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C "$@"; }
 for f in $T/etc/apt/sources.list $T/etc/apt/sources.list.d/*; do [ -f "$f" ] && sed -i '\|file:/packages|d' "$f"; done   # the image build's private package folder does not exist on the installed machine

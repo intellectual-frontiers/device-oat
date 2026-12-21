@@ -21,3 +21,12 @@ test("the login banner shows host name, address and the verdict", () => {
   expect(t).toContain("\\4");
   expect(t).toContain("REUSE");
 });
+
+import { readFileSync } from "node:fs";
+test("no unit that can be skipped on an installed disk may carry Conflicts=getty@tty1 (012-R1)", () => {
+  for (const u of ["top", "installer", "wipe", "interrogate-live"]) {
+    const text = readFileSync(`image/live/includes.chroot/etc/systemd/system/device-oat-${u}.service`, "utf8");
+    expect(text).not.toContain("Conflicts=getty@tty1.service");
+  }
+  for (const u of ["installer", "wipe", "interrogate-live"]) expect(readFileSync(`image/live/includes.chroot/etc/systemd/system/device-oat-${u}.service`, "utf8")).toContain("ExecStartPre=-/bin/systemctl stop getty@tty1.service");
+});

@@ -5,6 +5,10 @@ import { run } from "../core/exec.ts";
 
 export const grubDropIn = "/etc/default/grub.d/10-oat.cfg";
 export const topUnit = "/etc/systemd/system/device-oat-top.service";
+/** Units that own tty1 only while the stick runs or tests are on. Their Conflicts= stopped the login prompt even when a Condition skipped them. */
+export const consoleUnits: readonly string[] = ["device-oat-top", "device-oat-installer", "device-oat-wipe", "device-oat-interrogate-live"];
+/** The live-stick units: of no use on an installed disk. */
+export const liveOnlyUnits: readonly string[] = ["device-oat-installer", "device-oat-wipe", "device-oat-interrogate-live"];
 const QUIET = /\b(quiet|loglevel=0|systemd\.show_status=false|vt\.global_cursor_default=0|splash)\b/g;
 
 /** Pure: the grub drop-in text without the kiosk options (quiet, loglevel=0, no status, hidden cursor); other options such as workarounds stay. */
@@ -28,10 +32,13 @@ export const applyNormalBoot = async (): Promise<readonly string[]> => {
       const before = readFileSync(grubDropIn, "utf8"); const after = normalCmdlineDropIn(before);
       if (before !== after) { writeFileSync(grubDropIn, after); const g = await run("update-grub", [], { timeoutMs: 120_000 }); changed.push(g.tag === "ok" && g.value.code === 0 ? "boot messages are shown again (grub)" : "grub options changed but update-grub failed"); }
     }
-    if (existsSync(topUnit)) {
-      const before = readFileSync(topUnit, "utf8"); const after = unitWithoutGettyConflict(before);
-      if (before !== after) { writeFileSync(topUnit, after); changed.push("status screen no longer stops the login prompt"); }
+    for (const name of consoleUnits) {
+      const path = `/etc/systemd/system/${name}.service`;
+      if (!existsSync(path)) continue;
+      const before = readFileSync(path, "utf8"); const after = unitWithoutGettyConflict(before);
+      if (before !== after) { writeFileSync(path, after); changed.push(`${name}: no longer stops the login prompt`); }
     }
+    for (const name of liveOnlyUnits) { const r = await run("systemctl", ["disable", `${name}.service`], { timeoutMs: 30_000 }); if (r.tag === "ok" && r.value.code === 0 && /Removed|disabled/i.test(r.value.stderr + r.value.stdout)) changed.push(`${name} disabled (live stick only)`); }
     await run("systemctl", ["daemon-reload"], { timeoutMs: 30_000 });
     await run("systemctl", ["enable", "getty@tty1.service"], { timeoutMs: 30_000 });
     await run("systemctl", ["start", "getty@tty1.service"], { timeoutMs: 30_000 });

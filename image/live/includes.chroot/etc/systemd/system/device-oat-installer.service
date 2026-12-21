@@ -4,10 +4,10 @@ After=local-fs.target live-config.service systemd-networkd.service
 ConditionKernelCommandLine=boot=live
 ConditionKernelCommandLine=!oat.mode=interrogate
 ConditionKernelCommandLine=!oat.mode=wipe
-Conflicts=getty@tty1.service
 After=getty@tty1.service
 
 [Service]
+ExecStartPre=-/bin/systemctl stop getty@tty1.service
 Type=idle
 ExecStart=/usr/local/sbin/device-oat-installer
 StandardInput=tty-force

@@ -3,10 +3,10 @@ Description=device-oat: read-only interrogation from the stick (nothing is insta
 After=local-fs.target live-config.service systemd-networkd.service network-online.target time-sync.target
 Wants=network-online.target
 ConditionKernelCommandLine=oat.mode=interrogate
-Conflicts=getty@tty1.service
 After=getty@tty1.service
 
 [Service]
+ExecStartPre=-/bin/systemctl stop getty@tty1.service
 Type=idle
 ExecStartPre=-/bin/sh -c "install -d -m 0750 /etc/device-oat; cp /run/live/medium/device-oat/mail.conf /etc/device-oat/mail.conf && chmod 600 /etc/device-oat/mail.conf"
 ExecStart=/opt/device-oat/bin/device-oat interrogate
