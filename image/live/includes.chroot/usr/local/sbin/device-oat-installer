@@ -147,7 +147,8 @@ if [ -r $STICK/device-oat/watch.pub ] && ssh-keygen -l -f $STICK/device-oat/watc
 # forced command for the s-device-oat account: only these read-only commands, no shell, no arguments beyond one plain word
 c="${SSH_ORIGINAL_COMMAND:-}"
 case "$c" in
-  "forensics") exec /usr/local/sbin/fcr-forensics-verdict ;;
+  "forensics") exec /opt/device-oat/bin/device-oat forensics status ;;
+  "device-oat forensics status"|"device-oat forensics ledger"|"device-oat forensics beats") exec $c ;;
   "device-oat status"|"device-oat status --json"|"device-oat bundle"|"device-oat logs"|"device-oat report"|"device-oat rules"|"uptime") exec $c ;;
   "device-oat report "[A-Za-z0-9_.-]*|"device-oat rules "[A-Za-z0-9_.-]*) [[ "$c" =~ ^device-oat\ (report|rules)\ [A-Za-z0-9_.-]+$ ]] && exec $c ;;
 esac
@@ -187,8 +188,8 @@ ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl enable nftables ssh 
 ok "Applying the latest Debian 13 updates (up to 15 minutes)..."
 { timeout 900 chroot $T /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C sh -c 'apt-get update -qq && apt-get -y -qq -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade'; } >>"$LOG" 2>&1 || warn "could not apply updates now (no network or mirror busy); the machine can update itself later"
 # forensic logging (fleet module): heartbeat, boot ledger (clean stop vs power loss vs hang), persistent journal, osquery snapshots.
-# F5 (watchdog) is already set by device-oat; F7 (second collector) and F9 (second account) are replaced by the device-oat collector and s-device-oat.
-FCR_SKIP="F5 F7 F9" ch bash /opt/device-oat/forensics.sh apply >>"$LOG" 2>&1 || warn "forensic logging module reported a problem (see log)"
+# TypeScript module src/forensics (spec 014); the watchdog, collector and read-only account are device-oat's own.
+ch /opt/device-oat/bin/device-oat forensics apply >>"$LOG" 2>&1 || warn "forensic logging module reported a problem (see log)"
 ch systemctl enable fcr-heartbeat.timer fcr-bootledger.service fcr-cleanstop.service fcr-osq.timer >>"$LOG" 2>&1 || warn "forensic logging units not enabled"
 ch dpkg --purge --force-depends live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >>"$LOG" 2>&1
 ch update-initramfs -u -k all >>"$LOG" 2>&1 || fail "initramfs build failed"

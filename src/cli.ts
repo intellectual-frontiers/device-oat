@@ -27,6 +27,7 @@ import { firstboot } from "./commands/firstboot.ts";
 import { deliver } from "./mail/outbox.ts";
 import { collectDisks } from "./collect/inventory.ts";
 import { partitionArgs, planInstall, type Existing } from "./install/plan.ts";
+import { forensicsMain } from "./forensics/main.ts";
 import { suggestHostname } from "./install/hostname.ts";
 
 export type Command =
@@ -48,6 +49,7 @@ export type Command =
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firstboot" }
   | { readonly tag: "plan-install" }
+  | { readonly tag: "forensics"; readonly sub: string }
   | { readonly tag: "suggest-name"; readonly index: number }
   | { readonly tag: "sql"; readonly query: string }
   | { readonly tag: "drift" }
@@ -81,6 +83,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "otel-config": return { tag: "otel-config" };
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "plan-install": return { tag: "plan-install" };
+    case "forensics": return { tag: "forensics", sub: rest[0] ?? "check" };
     case "suggest-name": return { tag: "suggest-name", index: Number(rest[0] ?? "1") || 1 };
     case "sql": return { tag: "sql", query: rest.join(" ") };
     case "drift": return { tag: "drift" };
@@ -175,6 +178,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       console.log(suggestHostname({ vendor: rd("sys_vendor") || rd("board_vendor"), product: rd("product_name"), board: rd("board_name"), cpu }, cmd.index));
       return 0;
     }
+    case "forensics": return forensicsMain(cmd.sub);
     case "otel": return otelBrowser(paths);
     case "release": { releaseMachine(paths.var); console.log("released: this machine now starts like a normal Debian machine (login prompt, ssh, weekly check); the device-oat screen is off"); return 0; }
     case "retest": {   // forget the verdict and let the next start (or this command) run the whole acceptance again
