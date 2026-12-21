@@ -20,3 +20,8 @@ The owner wrote "NIST 800-52". This spec assumes **NIST SP 800-53 Rev. 5** (secu
 - S4: other distributions (package-manager abstraction), fleet-wide OSCAL profile shared with the fleet repo.
 
 The forensics thread's OSCAL / evidence-map work in the fleet repo is the source for the profile and control ids; reconcile there before S2.
+
+## Requirements
+- FR-001: control checks are typed data (probe, rule, NIST 800-53 and ISO 27001 ids, remediation) and `device-oat comply` runs them read-only.
+- FR-002: every result is an OpenTelemetry log record in a hash chain; a broken chain is detected by `device-oat evidence`.
+- FR-003: `device-oat oscal` renders OSCAL assessment-results from the stored records (stage S2, not built).
