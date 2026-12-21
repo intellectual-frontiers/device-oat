@@ -43,14 +43,52 @@ b=$(cat /etc/device-oat/build-epoch 2>/dev/null || echo 0); [ "$(date +%s)" -lt 
 hwclock --systohc 2>/dev/null || true; timedatectl set-ntp true 2>/dev/null || true
 
 netreport() { local i car ad gw; for i in $(ls /sys/class/net | grep -E '^(en|eth)'); do car=$(cat /sys/class/net/$i/carrier 2>/dev/null); ad=$(ip -4 -br addr show "$i" 2>/dev/null | awk '{print $3}'); gw=$(ip route show default dev "$i" 2>/dev/null | awk '{print $3; exit}'); echo "  port $i: $([ "$car" = 1 ] && echo "cable connected" || echo "NO CABLE") | address ${ad:-none} | gateway ${gw:-none}"; done
-  echo "  DNS: $(getent hosts deb.debian.org >/dev/null 2>&1 && echo works || echo FAILS) | Debian mirror: $(curl -fsI --max-time 10 http://deb.debian.org/debian/dists/trixie/InRelease >/dev/null 2>&1 && echo reachable || echo UNREACHABLE) | mail service ${RELAY:-(none)}: $([ -n "${RELAY:-}" ] && { getent hosts "$RELAY" >/dev/null 2>&1 && echo name resolves || echo name does NOT resolve; })"; }
+  echo "  DNS servers in use: $(resolvectl dns 2>/dev/null | sed 's/^Global:\s*//' | tr '\n' ';' | cut -c1-120)"; echo "  DNS: $(getent hosts deb.debian.org >/dev/null 2>&1 && echo works || echo FAILS) | Debian mirror: $(curl -fsI --max-time 10 http://deb.debian.org/debian/dists/trixie/InRelease >/dev/null 2>&1 && echo reachable || echo UNREACHABLE) | mail service ${RELAY:-(none)}: $([ -n "${RELAY:-}" ] && { getent hosts "$RELAY" >/dev/null 2>&1 && echo name resolves || echo name does NOT resolve; })"; }
 # network: every wired port with a cable gets its own DHCP lease (systemd-networkd, en*/eth*); wait until the mail relay's name resolves, so the first mail does not fail
-RELAY=$(sed -n 's|^SMTP_URL=[a-z]*://\([^:/]*\).*|\1|p' /etc/device-oat/mail.conf 2>/dev/null | head -1)
-if [ -n "$RELAY" ]; then
-  n=0; until getent hosts "$RELAY" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt 45 ] && break; printf '\r\033[K  Waiting for the network ... %ss of 45 (the mail service name %s must resolve; normal: 5 to 20 s; no cable in any port will not get past this)' "$n" "$RELAY"; [ $n = 20 ] && networkctl reconfigure $(ls /sys/class/net | grep -E '^(en|eth)') >/dev/null 2>&1; sleep 1; done; printf '\r\033[K'
-  if getent hosts "$RELAY" >/dev/null 2>&1; then log "network ready after ${n}s: $(ip -br addr show scope global 2>/dev/null | tr '\n' ';')"; else warn "the network is not ready after 45 s (mail will be retried in the background). Ports seen: $(ip -br link | grep -E '^(en|eth)' | tr '\n' ';')"; log "network NOT ready: $(ip -br addr | tr '\n' ';')"; fi
+# remote view while the stick runs: sshd with the watch key, read-only commands only (spec 019). The key is public; no password login exists.
+LIVE_SSH=""
+if [ -r $STICK/device-oat/watch.pub ] && ssh-keygen -l -f $STICK/device-oat/watch.pub >/dev/null 2>&1; then
+  id s-device-oat >/dev/null 2>&1 || useradd -m -s /bin/bash s-device-oat; usermod -p '*' s-device-oat
+  install -d -m 0700 -o s-device-oat -g s-device-oat /home/s-device-oat/.ssh; install -m 0600 -o s-device-oat -g s-device-oat $STICK/device-oat/watch.pub /home/s-device-oat/.ssh/authorized_keys
+  cat > /usr/local/sbin/oat-watch-live <<'WATCHLIVE'
+#!/bin/bash
+# forced command of s-device-oat on the live stick: read-only views, no shell
+case "${SSH_ORIGINAL_COMMAND:-}" in
+  installer-log) tail -n 300 /var/log/device-oat-installer.log ;;
+  status) echo "== uptime"; uptime; echo "== addresses"; ip -br addr; echo "== disks"; lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,TRAN,MODEL; echo "== memory"; free -m; echo "== vitals (last 5)"; tail -n 5 /run/live/medium/device-oat/vitals.log 2>/dev/null; echo "== installer (last 20)"; tail -n 20 /var/log/device-oat-installer.log ;;
+  *) echo "allowed: installer-log status" >&2; exit 126 ;;
+esac
+WATCHLIVE
+  chmod 755 /usr/local/sbin/oat-watch-live; mkdir -p /etc/ssh/sshd_config.d
+  printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\nPermitRootLogin no\nMatch User s-device-oat\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /usr/local/sbin/oat-watch-live\n' > /etc/ssh/sshd_config.d/99-live-watch.conf
+  ssh-keygen -A >/dev/null 2>&1; systemctl unmask ssh.service >/dev/null 2>&1; systemctl restart ssh.service >/dev/null 2>&1 && LIVE_SSH=1
 fi
-NETREP=$(netreport); echo "Network:"; echo "$NETREP"; log "NETWORK: $(echo "$NETREP" | tr '\n' ';')"
+live_ssh_text() { [ -n "$LIVE_SSH" ] || { echo "REMOTE VIEW: not available (no device-oat/watch.pub on the stick)."; return; }; local ips; ips=$(ip -4 -br addr show scope global 2>/dev/null | awk '{print $3}' | cut -d/ -f1 | tr '\n' ' '); echo "REMOTE VIEW NOW (while the stick runs): ssh s-device-oat@${ips:-<address not known yet>} installer-log   or   status   (read-only, key login only)"; }
+RELAY=$(sed -n 's|^SMTP_URL=[a-z]*://\([^:/]*\).*|\1|p' /etc/device-oat/mail.conf 2>/dev/null | head -1)
+RELAYPORT=$(sed -n 's|^SMTP_URL=[a-z]*://[^:/]*:\([0-9]*\).*|\1|p' /etc/device-oat/mail.conf 2>/dev/null | head -1); RELAYPORT=${RELAYPORT:-25}
+# NETGATE: nothing is erased or installed until the Internet and the mail service answer. The stick waits, says what is missing, re-tests every 3 s
+# and continues by itself. Typing OFFLINE (capital letters) overrides it for an install without Internet (no updates, mails wait in the outbox).
+netstate() { local i car n=0 up=0 ad; for i in $(ls /sys/class/net | grep -E '^(en|eth)'); do n=$((n+1)); car=$(cat /sys/class/net/$i/carrier 2>/dev/null); [ "$car" = 1 ] && up=$((up+1)); done
+  NG_PORTS="$n network port(s), $up with a cable"; NG_ADDR=0; ip -4 -br addr show scope global 2>/dev/null | grep -q . && NG_ADDR=1
+  NG_GW=0; ip route show default 2>/dev/null | grep -q . && NG_GW=1
+  NG_DNS=0; getent hosts deb.debian.org >/dev/null 2>&1 && NG_DNS=1
+  NG_MIRROR=0; curl -fsI --max-time 6 http://deb.debian.org/debian/dists/trixie/InRelease >/dev/null 2>&1 && NG_MIRROR=1
+  NG_RELAY=1; [ -n "$RELAY" ] && { NG_RELAY=0; getent hosts "$RELAY" >/dev/null 2>&1 && timeout 5 bash -c "exec 3<>/dev/tcp/$RELAY/$RELAYPORT" 2>/dev/null && NG_RELAY=1; }
+  NG_OK=0; [ $NG_ADDR = 1 ] && [ $NG_GW = 1 ] && [ $NG_DNS = 1 ] && [ $NG_MIRROR = 1 ] && [ $NG_RELAY = 1 ] && NG_OK=1; }
+yn() { [ "$1" = 1 ] && printf '\033[1;32mOK\033[0m' || printf '\033[1;31mMISSING\033[0m'; }
+netstate; if [ $NG_OK != 1 ]; then
+  t0=$SECONDS; warn "NO WORKING INTERNET YET. The installer will not erase or install anything until it works."
+  while [ $NG_OK != 1 ]; do e=$((SECONDS-t0)); [ $e = 20 ] && networkctl reconfigure $(ls /sys/class/net | grep -E '^(en|eth)') >/dev/null 2>&1
+    printf '\033[2J\033[H'; warn "WAITING FOR THE NETWORK ... ${e}s   (re-testing every few seconds; it continues by itself)"
+    echo "  Ports: $NG_PORTS"; echo "  Address from the router : $(yn $NG_ADDR)"; echo "  Gateway (route out)     : $(yn $NG_GW)"; echo "  DNS names resolve       : $(yn $NG_DNS)"; echo "  Debian mirror reachable : $(yn $NG_MIRROR)"; echo "  Mail service ${RELAY:-(none configured)} : $(yn $NG_RELAY)"
+    echo "  DNS servers given by the router: $(resolvectl dns 2>/dev/null | sed 's/^Global:\s*//' | tr '\n' ';' | cut -c1-110)"; live_ssh_text
+    echo; echo "  WHAT TO DO: plug a network cable into the router (any port; on a box with two ports try the other one), check the router gives out addresses, and wait."
+    echo "  After 5 minutes of nothing: look at the router or ask the network owner; the stick keeps trying."
+    echo "  To install WITHOUT Internet instead, type OFFLINE (capital letters) and press Enter: no updates, and emails wait until a network exists."
+    if have_tty; then read -r -t 3 ans && [ "$ans" = OFFLINE ] && { warn "OFFLINE install chosen: no updates now, emails wait."; log "NETGATE overridden by typed OFFLINE after ${e}s"; break; }; else sleep 3; fi
+    netstate; done; clear; [ $NG_OK = 1 ] && ok "Network and mail service are working (after ${e}s)."; log "NETGATE passed after ${e}s ok=$NG_OK"
+else log "NETGATE passed at once"; fi
+NETREP=$(netreport); echo "Network:"; echo "$NETREP"; live_ssh_text; log "NETWORK: $(echo "$NETREP" | tr '\n' ';')"
 mid=$(tr -cd "A-Za-z0-9" </sys/class/dmi/id/product_serial 2>/dev/null | head -c 12); [ -n "$mid" ] || mid=$(tr -d ":" </sys/class/net/$(ls /sys/class/net | grep -E "^(en|eth)" | head -1)/address 2>/dev/null)
 HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"
 # host name = physical hardware + index (spec 013); a stick file device-oat/hostname wins; the console may change it before the erase question
@@ -120,6 +158,7 @@ plan2=$("$OAT" plan-install 2>>"$LOG") || plan2=''
 [ "$(echo "$plan2" | jq -r .tag)" = install ] || { bad "The target is no longer eligible. Nothing was erased."; poweroff_after "powering off." 30; }
 notify "$HOST: INSTALL STARTED" "WHAT IS HAPPENING: this computer is being set up. It is installing Debian 13 and the device-oat test software on: $SUMMARY. Existing content: $existing. Other internal disks: $others.
 HOW: this is NOT a from-scratch Debian installer run. A ready-made Debian 13 system image is COPIED from the stick onto the disk, and the disk is only quick-formatted (new partitions and file systems). Old data elsewhere on the disk is NOT securely wiped and may stay recoverable. A full wipe is a separate stick menu entry (WIPE).
+$(live_ssh_text)
 WHAT TO DO: nothing yet, and please do NOT switch it off. The install takes about 10 to 20 minutes.
 WHAT HAPPENS NEXT: when the install is finished the computer either restarts or switches itself off, and a second email called INSTALL FINISHED tells you exactly what to do (pull out the USB stick, then press the power button). Then a third email, READY TO TRIAGE, arrives within a few minutes.
 IF NO FINISHED EMAIL ARRIVES WITHIN 30 MINUTES: look at the screen. It says what went wrong, and a failure email is also sent." &
