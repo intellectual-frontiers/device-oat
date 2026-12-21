@@ -17,6 +17,13 @@ PREV_INTERRUPTED=""; if [ -e "$STICK/device-oat/install-in-progress" ]; then PRE
 ( while :; do cp "$LOG" "$STICK/device-oat/installer-full.log" 2>/dev/null && sync -f "$STICK/device-oat/installer-full.log" 2>/dev/null; sleep 3; done ) &   # the whole screen log, also after "copying the system"
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >>"$SLOG" && sync -f "$SLOG"; } 2>/dev/null || true; }
 have_tty() { [ "$HAVE_TTY" = 1 ]; }
+# long WHAT EXPECTED cmd...: runs a step that can take more than 15 s in the background and shows a live line every 3 s
+# (elapsed time, optional progress from $LONG_PROG, what is normal, what to do if nothing changes). Returns the command's status.
+LONG_STEP_SECONDS=15
+long() { local what=$1 expect=$2; shift 2; "$@" & local p=$! t0=$SECONDS e pr
+  while kill -0 $p 2>/dev/null; do sleep 1; e=$((SECONDS-t0))
+    if [ $((e%3)) -eq 0 ]; then pr=""; [ -n "${LONG_PROG:-}" ] && pr=" | $(eval "$LONG_PROG" 2>/dev/null)"; printf '\r\033[K  %s ... %ss%s  (normal: %s%s)' "$what" "$e" "$pr" "$expect" "$([ $e -gt 90 ] && echo "; if the numbers stop changing for 5 minutes, take a photo of this screen and switch off")"; fi; done
+  wait $p; local rc=$?; printf '\r\033[K'; log "$what: finished in $((SECONDS-t0)) s (exit $rc)"; LONG_PROG=""; return $rc; }
 countdown() { # countdown SECONDS "message": any key cancels (returns 1). Without a console it never proceeds.
   have_tty || return 1
   local n=$1; while [ "$n" -gt 0 ]; do printf '\r\033[K%s  %ss  (press any key to CANCEL)' "$2" "$n"; if read -rsn1 -t1 _; then echo; return 1; fi; n=$((n-1)); done; echo; return 0; }
@@ -40,7 +47,7 @@ netreport() { local i car ad gw; for i in $(ls /sys/class/net | grep -E '^(en|et
 # network: every wired port with a cable gets its own DHCP lease (systemd-networkd, en*/eth*); wait until the mail relay's name resolves, so the first mail does not fail
 RELAY=$(sed -n 's|^SMTP_URL=[a-z]*://\([^:/]*\).*|\1|p' /etc/device-oat/mail.conf 2>/dev/null | head -1)
 if [ -n "$RELAY" ]; then
-  n=0; until getent hosts "$RELAY" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt 45 ] && break; [ $n = 1 ] && echo "Waiting for the network (the mail service name $RELAY must resolve)..."; [ $n = 20 ] && networkctl reconfigure $(ls /sys/class/net | grep -E '^(en|eth)') >/dev/null 2>&1; sleep 1; done
+  n=0; until getent hosts "$RELAY" >/dev/null 2>&1; do n=$((n+1)); [ $n -gt 45 ] && break; printf '\r\033[K  Waiting for the network ... %ss of 45 (the mail service name %s must resolve; normal: 5 to 20 s; no cable in any port will not get past this)' "$n" "$RELAY"; [ $n = 20 ] && networkctl reconfigure $(ls /sys/class/net | grep -E '^(en|eth)') >/dev/null 2>&1; sleep 1; done; printf '\r\033[K'
   if getent hosts "$RELAY" >/dev/null 2>&1; then log "network ready after ${n}s: $(ip -br addr show scope global 2>/dev/null | tr '\n' ';')"; else warn "the network is not ready after 45 s (mail will be retried in the background). Ports seen: $(ip -br link | grep -E '^(en|eth)' | tr '\n' ';')"; log "network NOT ready: $(ip -br addr | tr '\n' ';')"; fi
 fi
 NETREP=$(netreport); echo "Network:"; echo "$NETREP"; log "NETWORK: $(echo "$NETREP" | tr '\n' ';')"
@@ -127,9 +134,8 @@ sq0=$STICK/live/filesystem.squashfs; [ -r "$sq0" ] || sq0=$(ls /run/live/medium/
 log "reading the whole system image from the stick into memory, with progress (nothing is erased yet)"
 RAMSQ=""; sz=$(stat -c%s "$sq0" 2>/dev/null || echo 0); avail=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo); shm=$(df -m /dev/shm | awk 'NR==2{print $4}')
 if [ "$sz" -gt 0 ] && [ "$avail" -gt $(( sz/1048576*2 + 512 )) ] && [ "$shm" -gt $(( sz/1048576 + 64 )) ]; then
-  dd if="$sq0" of=/dev/shm/filesystem.squashfs bs=4M status=none 2>>"$LOG" & dpid=$!
-  last=-1; while kill -0 $dpid 2>/dev/null; do now=$(stat -c%s /dev/shm/filesystem.squashfs 2>/dev/null || echo 0); [ $(( now/67108864 )) -ne "$last" ] && { last=$(( now/67108864 )); log "read $((now/1048576)) of $((sz/1048576)) MB from the stick"; }; sleep 1; done
-  wait $dpid && [ "$(stat -c%s /dev/shm/filesystem.squashfs)" = "$sz" ] && RAMSQ=/dev/shm/filesystem.squashfs
+  LONG_PROG='echo "$(( $(stat -c%s /dev/shm/filesystem.squashfs 2>/dev/null || echo 0)/1048576 )) of $((sz/1048576)) MB read"' long "Reading the system image from the USB stick into memory" "20 to 120 seconds" dd if="$sq0" of=/dev/shm/filesystem.squashfs bs=4M status=none 2>>"$LOG"
+  [ "$(stat -c%s /dev/shm/filesystem.squashfs 2>/dev/null)" = "$sz" ] && RAMSQ=/dev/shm/filesystem.squashfs
   [ -n "$RAMSQ" ] && log "image is in memory ($((sz/1048576)) MB); the stick is no longer needed for the copy"
 fi
 chk=${RAMSQ:-$sq0}
@@ -146,12 +152,12 @@ mapfile -t sg < <(echo "$plan" | jq -r '.sgdisk[]')
 sgdisk "${sg[@]}" >/dev/null || fail "sgdisk failed on $disk (the drive may be failing or write-protected)"
 partprobe "$disk"; udevadm settle; sleep 1
 mkfs.vfat -F32 -n EFI "${P}2" >/dev/null || fail "mkfs.vfat failed"
-mkfs.ext4 -F -q -L oat-root "${P}3" || fail "mkfs.ext4 failed: the drive rejects writes"
+long "Preparing the system partition" "a few seconds" mkfs.ext4 -F -q -L oat-root "${P}3" || fail "mkfs.ext4 failed: the drive rejects writes"
 mkdir -p $T; mount "${P}3" $T || fail "mount of the new root failed"
 mkdir -p $T/boot/efi; mount "${P}2" $T/boot/efi || fail "mount of the EFI partition failed"
 sq=${RAMSQ:-$STICK/live/filesystem.squashfs}; [ -r $sq ] || sq=$(ls /run/live/medium/live/*.squashfs 2>/dev/null | head -1); [ -r "$sq" ] || fail "cannot find the system image on the stick"
 log "copying the system from the stick (a few minutes); free memory: $(free -m | awk '/Mem/{print $7}') MB, $(nproc) cpus"
-unsquashfs -f -n -p 2 -d $T "$sq" >/dev/null 2>>"$LOG" || fail "copying the system failed (disk full, read error, or a bad stick)"
+LONG_PROG='echo "$(df -m --output=used $T | tail -1 | tr -d " ") MB written"' long "Copying the system onto the disk" "2 to 10 minutes" unsquashfs -f -n -p 2 -d $T "$sq" >/dev/null 2>>"$LOG" || fail "copying the system failed (disk full, read error, or a bad stick)"
 for m in dev proc sys run; do mount --rbind /$m $T/$m && mount --make-rslave $T/$m; done
 ch() { chroot $T /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C "$@"; }
 efi=0; [ -d /sys/firmware/efi ] && efi=1
@@ -220,12 +226,12 @@ ok "Applying the latest Debian 13 updates (up to 15 minutes)..."
 if ! curl -fsI --max-time 15 http://deb.debian.org/debian/dists/trixie/InRelease >/dev/null 2>&1; then
   UPD="SKIPPED: the Debian mirror deb.debian.org cannot be reached from this machine (no network, no DNS or a blocked firewall). The first start tries again."
 else
-  uo=$(APTC apt-get update 2>&1); rc=$?; echo "$uo" | tail -15 >>"$LOG"
+  long "Fetching the list of Debian updates" "10 to 60 seconds" APTC apt-get update >/tmp/apt.out 2>&1; rc=$?; uo=$(cat /tmp/apt.out); echo "$uo" | tail -15 >>"$LOG"
   if [ $rc -ne 0 ]; then UPD="FAILED: apt-get update: $(echo "$uo" | grep -E '^(E|W):' | tail -1 | cut -c1-160). The first start tries again."
   else
     n=$(APTC apt-get -s upgrade 2>/dev/null | grep -c '^Inst '); n=${n:-0}
     if [ "$n" -eq 0 ]; then UPD="already current (no package updates were waiting)"
-    else uo=$(APTC apt-get -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade 2>&1); rc=$?; echo "$uo" | tail -15 >>"$LOG"
+    else long "Downloading and installing $n Debian updates" "1 to 15 minutes" APTC apt-get -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade >/tmp/apt.out 2>&1; rc=$?; uo=$(cat /tmp/apt.out); echo "$uo" | tail -15 >>"$LOG"
       if [ $rc -eq 0 ]; then UPD="$n packages upgraded"; else UPD="FAILED: apt-get upgrade stopped: $(echo "$uo" | grep -E '^(E|W):' | tail -1 | cut -c1-160). The first start tries again."; fi
     fi
   fi
@@ -241,12 +247,12 @@ ch update-initramfs -u -k all >>"$LOG" 2>&1 || fail "initramfs build failed"
 extra=""; for w in $(cat /proc/cmdline); do case $w in processor.max_cstate=*|idle=*|nvme_core.*|nomodeset|usbcore.*|i8042.*|rootdelay=*) extra="$extra $w";; esac; done
 mkdir -p $T/etc/default/grub.d; echo "GRUB_CMDLINE_LINUX_DEFAULT=\"quiet loglevel=0 systemd.show_status=false vt.global_cursor_default=0$extra\"" > $T/etc/default/grub.d/10-oat.cfg
 if [ $efi = 1 ]; then
-  ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable >>"$LOG" 2>&1 || fail "grub-install (EFI) failed"
-  ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=device-oat >>"$LOG" 2>&1 || log "NVRAM entry not written (the removable path still boots)"
+  long "Installing the boot loader" "under a minute" ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable >>"$LOG" 2>&1 || fail "grub-install (EFI) failed"
+  long "Registering the boot entry" "a few seconds" ch grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=device-oat >>"$LOG" 2>&1 || log "NVRAM entry not written (the removable path still boots)"
 else
-  ch grub-install --target=i386-pc "$disk" >>"$LOG" 2>&1 || fail "grub-install (BIOS) failed"
+  long "Installing the boot loader" "under a minute" ch grub-install --target=i386-pc "$disk" >>"$LOG" 2>&1 || fail "grub-install (BIOS) failed"
 fi
-ch update-grub >>"$LOG" 2>&1 || fail "update-grub failed"
+long "Writing the boot menu" "under a minute" ch update-grub >>"$LOG" 2>&1 || fail "update-grub failed"
 install -d -m 0755 $T/etc/device-oat; [ -r /etc/device-oat/mail.conf ] && install -m 0600 /etc/device-oat/mail.conf $T/etc/device-oat/mail.conf
 # self-check of what was just built
 okk=1; ls $T/boot/vmlinuz-* >/dev/null 2>&1 || okk=0; ch getent passwd snshah >/dev/null || okk=0; [ ! -e $T/etc/ssh/sshd_config.d/99-s-device-oat.conf ] || ch getent passwd s-device-oat >/dev/null || okk=0; ch sshd -t 2>>"$LOG" || okk=0
@@ -258,14 +264,14 @@ grep -q "$uuid_root" $T/boot/grub/grub.cfg || okk=0
 mkdir -p $T/var/device-oat; date -u +%FT%TZ > $T/var/device-oat/firstboot.done   # first start goes straight to the tests (no READY boot); written BEFORE the unmount
 date -u +%FT%TZ > $T/etc/device-oat/installed          # written last: only a verified install carries the marker
 cp "$LOG" $T/var/device-oat/installer.log 2>/dev/null
-wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chown -R root:adm $T/var/device-oat 2>/dev/null; ch chown -R root:adm /var/device-oat; chmod 2750 $T/var/device-oat; chmod -R g+rX,o-rwx $T/var/device-oat   # adm (snshah) may read state and verdicts; the mail key stays root-only 0600
+waitmail() { for _i in $(seq 60); do kill -0 $NOTIFY_PID 2>/dev/null || return 0; sleep 1; done; }; long "Waiting for the INSTALL STARTED email to be delivered (the install does not depend on it)" "up to 60 seconds" waitmail; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chown -R root:adm $T/var/device-oat 2>/dev/null; ch chown -R root:adm /var/device-oat; chmod 2750 $T/var/device-oat; chmod -R g+rX,o-rwx $T/var/device-oat   # adm (snshah) may read state and verdicts; the mail key stays root-only 0600
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
 log "INSTALLED mode=$([ $efi = 1 ] && echo UEFI || echo BIOS) disk=$disk"
 rm -f "$STICK/device-oat/install-in-progress"; sync -f "$STICK" 2>/dev/null   # the install passed its checks: nothing was interrupted
 # the tests start by themselves at the next power-on: no second "READY" boot
 FIN="Press any key on the screen (or wait 10 minutes): the computer switches itself off. Then 1) PULL OUT THE USB STICK, 2) press the power button."
-timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, REMOVE THE USB STICK" "WHAT HAPPENED: the minimal system (Debian 13 slim with the latest updates, SSH and the device-oat test software) is installed on $SUMMARY and passed its own checks. It was COPIED from the stick and the disk was only quick-formatted: old data elsewhere on the disk was NOT securely wiped. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)"). Computer name: $HOST.
+long "Sending the INSTALL FINISHED email" "up to 90 seconds; the install itself is complete" timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, REMOVE THE USB STICK" "WHAT HAPPENED: the minimal system (Debian 13 slim with the latest updates, SSH and the device-oat test software) is installed on $SUMMARY and passed its own checks. It was COPIED from the stick and the disk was only quick-formatted: old data elsewhere on the disk was NOT securely wiped. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)"). Computer name: $HOST.
 NETWORK AT INSTALL TIME:
 $NETREP
 DEBIAN UPDATES: $UPD
