@@ -49,7 +49,7 @@ export const renderLens = (l: Lens): string => {
 };
 
 /** Pure: the problems between the generated files rebuilt from scratch and the ones in the working tree. */
-export const lensProblems = (rebuilt: ReadonlyMap<string, string>, working: ReadonlyMap<string, string | null>, markedFiles: readonly string[]): readonly string[] => {
+export const lensProblems = (rebuilt: ReadonlyMap<string, string>, working: ReadonlyMap<string, string | null>, markedFiles: readonly string[], proseSpecs: readonly string[] = []): readonly string[] => {
   const out: string[] = [];
   const registered = new Set(lenses.map((l) => l.path));
   for (const [path, text] of rebuilt) {
@@ -59,6 +59,7 @@ export const lensProblems = (rebuilt: ReadonlyMap<string, string>, working: Read
     if (!text.includes(MARKER)) out.push(`${path} does not carry the generated-file marker`);
   }
   for (const f of markedFiles) if (!registered.has(f)) out.push(`${f} says it is generated but is not in model/lenses.ts`);
+  for (const f of proseSpecs) out.push(`${f} is hand-written Markdown; a spec is typed data in model/specs/ and its spec.md is generated`);
   return out;
 };
 
@@ -76,7 +77,8 @@ const check = async (): Promise<number> => {
     const rebuilt = new Map(lenses.map((l) => [l.path, readFileSync(join(work, l.path), "utf8")] as const));
     const working = new Map(lenses.map((l) => [l.path, existsSync(l.path) ? readFileSync(l.path, "utf8") : null] as const));
     const marked = listed.filter((f) => /\.(md|ts|json|yml|yaml|txt)$/.test(f) && !f.startsWith("tools/") && !f.startsWith("test/") && !f.startsWith("model/") && !f.startsWith(".claude/") && readFileSync(f, "utf8").slice(0, 200).includes(MARKER));
-    const bad = lensProblems(rebuilt, working, marked);
+    const prose = listed.filter((f) => /^specs\/[^/]+\/spec\.md$/.test(f) && !readFileSync(f, "utf8").slice(0, 200).includes(MARKER));
+    const bad = lensProblems(rebuilt, working, marked, prose);
     for (const b of bad) console.error(`lenses: ${b}`);
     console.log(`lenses: ${lenses.length} generated files rebuilt from a clean copy, ${bad.length === 0 ? "all identical" : `${bad.length} problems`}`);
     return bad.length === 0 ? 0 : 1;

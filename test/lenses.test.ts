@@ -19,6 +19,7 @@ describe("lenses", () => {
     expect(lensProblems(rebuilt, w, [])[0]).toContain("missing");
   });
   test("an unlisted generated file is named", () => expect(lensProblems(rebuilt, same, ["README.md"])[0]).toContain("not in model/lenses.ts"));
+  test("a hand-written spec is named", () => expect(lensProblems(rebuilt, same, [], ["specs/021-x/spec.md"])[0]).toContain("typed data in model/specs"));
   test("the decisions lens states every decision", () => expect(renderDecisions().match(/^## dec-/gm)?.length).toBeGreaterThan(5));
   test("a spec renders its owner's words, blocks and requirement labels", () => {
     const md = renderSpec({ number: "099", slug: "x", title: "T", ownersWords: [{ date: "2026-12-21", words: "w" }], blocks: [{ kind: "numbered", items: ["a", "b"] }, { kind: "bullets", items: ["c"] }], requirements: { "099-FR-001": { text: "t" } } });

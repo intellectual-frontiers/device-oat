@@ -18,6 +18,7 @@ import { spec016 } from "./spec016.ts";
 import { spec017 } from "./spec017.ts";
 import { spec018 } from "./spec018.ts";
 import { spec019 } from "./spec019.ts";
+import { spec020 } from "./spec020.ts";
 
 /** Every spec is typed data; its spec.md is generated (`bun run gen`). */
 export const specs: readonly Spec[] = [
@@ -40,4 +41,5 @@ export const specs: readonly Spec[] = [
   spec017,
   spec018,
   spec019,
+  spec020,
 ];

@@ -187,7 +187,7 @@ Check: `bun run lenses`
 
 2026-12-21 · scope: specs, docs · articles: art-language, art-facts
 
-Decision: All 19 (001 to 019): model/specs/specNNN.ts, each with its requirement ids as a compile-time union, and every specs/NNN-*/spec.md generated from them. Content was checked to be unchanged apart from line joining, bold marks and the requirement label style (`R1:` for `R1.`). The Spec Kit working files plan.md and tasks.md (specs 001 to 005), the README, docs/roadmap.md and the owner's statements inside older specs (kept as paragraphs, not yet separate decision records) are still prose.
+Decision: All 20 (001 to 020, and `bun run lenses` fails on any new hand-written spec.md): model/specs/specNNN.ts, each with its requirement ids as a compile-time union, and every specs/NNN-*/spec.md generated from them. Content was checked to be unchanged apart from line joining, bold marks and the requirement label style (`R1:` for `R1.`). The Spec Kit working files plan.md and tasks.md (specs 001 to 005), the README, docs/roadmap.md and the owner's statements inside older specs (kept as paragraphs, not yet separate decision records) are still prose.
 
 Owner's words: In `device-oat` repository specs, ontology and constitution must be written as typed TypeScript. Treat them as the source of truth, never prose or Markdown tables.
 
