@@ -88,3 +88,33 @@ export interface SurfaceRecord {
 export type RequirementId = `${number}-${string}`;
 export type RequirementStatus = "active" | "retired";
 export interface Requirement { readonly id: RequirementId; readonly status: RequirementStatus }
+
+/** A source file whose logic is mutated on purpose, and the tests that must notice. */
+export interface MutationTarget { readonly file: string; readonly tests: readonly [string, ...string[]] }
+/** A mutant the tests did not notice when the baseline was taken: `<file>#<line hash>:<operator>:<nth in line>`. The list may only shrink. */
+export type SurvivorId = `${string}#${string}:${string}:${number}`;
+
+export type ExpectationId = `exp-${string}`;
+/** What to look at on a live device. Every probe only reads. */
+export type Observe =
+  | { readonly kind: "path-type"; readonly path: string; readonly expect: "dir" | "file" }
+  | { readonly kind: "file-mode"; readonly path: string; readonly mode: number; readonly presence: "required" | "optional" }
+  | { readonly kind: "unit-active"; readonly unit: string }
+  | { readonly kind: "command-contains"; readonly cmd: string; readonly args: readonly string[]; readonly text: string };
+/** A fact the records state about a live device, with the record it comes from. */
+export interface Expectation {
+  readonly id: ExpectationId;
+  readonly words: string;
+  /** Where the records state it: an article id, a spec requirement or a file. */
+  readonly source: string;
+  readonly applies: "always" | "installed";
+  readonly observe: Observe;
+}
+export interface Pin { readonly name: string; readonly version: string; readonly sha256: string | null; readonly source: string }
+
+/** A property test registered for a decoder: `round-trip` decodes what an encoder wrote and gets it back; `total` feeds arbitrary input and demands a typed result, never a throw or a malformed value. */
+export interface DecoderProperty { readonly id: string; readonly kind: "round-trip" | "total" }
+export interface DecoderEntry { readonly name: string; readonly module: string; readonly properties: readonly [DecoderProperty, ...DecoderProperty[]] }
+
+/** A generated file (a lens over the model). Hand edits are lost: `bun run lenses` rebuilds every lens from a clean copy and fails on any difference. */
+export interface Lens { readonly path: string; readonly generator: "constitution" | "decisions" }

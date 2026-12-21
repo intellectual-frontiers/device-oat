@@ -14,18 +14,23 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test ./test",
-    "check": "bun run typecheck && bun run ratchet && bun run surface && bun run gates && bun run bind && bun run model && bun run test",
+    "check": "bun run typecheck && bun run ratchet && bun run surface && bun run gates && bun run bind && bun run pins && bun run decoders && bun run model && bun run lenses && bun run test",
     "build": "bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/device-oat",
     "start": "bun src/cli.ts",
-    "gen": "bun tools/model.ts gen",
-    "model": "bun tools/model.ts check",
+    "gen": "bun tools/lenses.ts gen",
+    "model": "bun tools/model.ts",
+    "lenses": "bun tools/lenses.ts",
     "ratchet": "bun tools/ratchet.ts",
     "surface": "bun tools/surface.ts",
     "gates": "bun tools/gates.ts",
-    "bind": "bun tools/bind.ts"
+    "bind": "bun tools/bind.ts",
+    "mutate": "bun tools/mutate.ts",
+    "pins": "bun tools/pins.ts",
+    "decoders": "bun tools/decoders.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "fast-check": "5.0.1",
     "typescript": "^7.1.2",
     "z3-solver": "5.5.0"
   }

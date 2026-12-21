@@ -1,5 +1,8 @@
 #!/usr/bin/env bun
 /** device-oat: device/hardware operational acceptance test controller. */
+import { expectations } from "../model/expected.ts";
+import { realHost } from "./live/host.ts";
+import { describe, differences, readLive } from "./live/reader.ts";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
 import { acceptanceVm } from "./commands/acceptance-vm.ts";
@@ -57,6 +60,7 @@ export type Command =
   | { readonly tag: "suggest-name"; readonly index: number }
   | { readonly tag: "sql"; readonly query: string }
   | { readonly tag: "drift" }
+  | { readonly tag: "live" }
   | { readonly tag: "rules"; readonly runId: string | null }
   | { readonly tag: "notify"; readonly subject: string; readonly body: string }
   | { readonly tag: "report"; readonly runId: string | null }
@@ -94,6 +98,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "suggest-name": return { tag: "suggest-name", index: Number(rest[0] ?? "1") || 1 };
     case "sql": return { tag: "sql", query: rest.join(" ") };
     case "drift": return { tag: "drift" };
+    case "live": return { tag: "live" };
     case "rules": return { tag: "rules", runId: rest[0] ?? null };
     case "notify": return { tag: "notify", subject: rest[0] ?? "(no subject)", body: normaliseBody(rest[1] ?? "") };
     case "logs": return { tag: "logs", follow: rest.includes("-f") };
@@ -123,6 +128,7 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat sql "<select ...>"         query the ledger (runs, findings, components, emails, flight) as JSON
   device-oat rules [run-id]             verdict rules as SQL: rows appear only for what is wrong, each with its rerunnable query
   device-oat drift                      compare the parts now with the accepted parts list
+  device-oat live                       compare this machine with what the records say it is (read-only, never fixes)
   device-oat report [run-id]            print a saved report
   device-oat paths                      where configuration, code and state live
 `;
@@ -280,6 +286,13 @@ export const main = async (argv: readonly string[]): Promise<number> => {
         else { bad += rule.severity === "fail" ? 1 : 0; console.log(`${rule.severity.toUpperCase().padEnd(6)} ${rule.name}: ${rule.why}\n       rerun: device-oat sql "${rule.sql(runId)}"\n${rows.map((r) => `       ${JSON.stringify(r)}`).join("\n")}`); }
       }
       return bad === 0 ? 0 : 1;
+    }
+    case "live": {
+      const lines = await readLive(realHost(process.env["DEVICE_OAT_ROOT"] ?? "/"), expectations);
+      for (const l of lines) console.log(`${l.outcome.kind === "agrees" ? "ok      " : l.outcome.kind === "skipped" ? "skipped " : "DIFFERS "}${l.expectation.id}: ${l.expectation.words}: ${describe(l.outcome)}  [${l.expectation.source}]`);
+      const diff = differences(lines);
+      console.log(diff.length === 0 ? "the machine agrees with the records" : `${diff.length} difference${diff.length === 1 ? "" : "s"} from the records; nothing was changed`);
+      return diff.length === 0 ? 0 : 1;
     }
     case "drift": {
       if (process.getuid?.() !== 0) { console.error("device-oat drift needs root (memory modules are read from the firmware tables): run  sudo device-oat drift"); return 3; }

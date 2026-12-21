@@ -1,11 +1,8 @@
-/** `bun tools/model.ts gen` writes the generated Markdown; `bun tools/model.ts check` validates the model and the generated file. */
-import { readFileSync, writeFileSync } from "node:fs";
+/** Validates the typed model (ids, citations) and renders the constitution. Writing generated files is tools/lenses.ts. */
 import { articles, capabilities, constitution } from "../model/constitution.ts";
 import { decisions } from "../model/decisions.ts";
 import type { Check } from "../model/schema.ts";
 import { assertNever } from "../src/core/result.ts";
-
-const OUT = ".specify/memory/constitution.md";
 
 const checkText = (c: Check): string => {
   switch (c.kind) {
@@ -58,13 +55,8 @@ const problems = (): string[] => {
   return out;
 };
 
-const main = (mode: string): number => {
-  if (mode === "gen") { writeFileSync(OUT, render()); console.log(`wrote ${OUT}`); return 0; }
-  if (mode !== "check") { console.error("usage: tools/model.ts gen|check"); return 2; }
+export const main = (): number => {
   const bad = problems();
-  let current = "";
-  try { current = readFileSync(OUT, "utf8"); } catch { /* missing file is reported below */ }
-  if (current !== render()) bad.push(`${OUT} is stale or was edited by hand; run \`bun run gen\``);
   const unbuilt = checks().filter((c) => c.kind === "unbuilt").length;
   for (const b of bad) console.error(`model: ${b}`);
   console.log(`model: ${articles.length} articles, ${capabilities.length} capabilities, ${decisions.length} decisions, ${unbuilt} unbuilt checks listed`);
@@ -77,4 +69,4 @@ const checks = (): Check[] => [
   ...decisions.map((d) => d.check),
 ];
 
-if (import.meta.main) process.exit(main(process.argv[2] ?? "check"));
+if (import.meta.main) process.exit(main());

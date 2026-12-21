@@ -1,0 +1,9 @@
+{
+  "seeds": [
+    {
+      "property": "prop-state-total",
+      "seed": 1816911202,
+      "path": "0"
+    }
+  ]
+}

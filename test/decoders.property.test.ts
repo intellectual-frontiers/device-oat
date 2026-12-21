@@ -1,0 +1,94 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as fc from "fast-check";
+import { parseArgs } from "../src/cli.ts";
+import { decodeSmart } from "../src/collect/smart.ts";
+import { parseDimms } from "../src/collect/inventory.ts";
+import { parseFwupd } from "../src/commands/firmware.ts";
+import { array, bool, nullable, num, object, orElse, str } from "../src/core/decode.ts";
+import { loadConfig, type Config } from "../src/core/config.ts";
+import { parseMailConf } from "../src/mail/mail.ts";
+import { decodeRows } from "../src/osq/query.ts";
+import { loadState } from "../src/run/state.ts";
+import { property } from "./prop.ts";
+
+const scratch = <T>(f: (dir: string) => T): T => { const d = mkdtempSync(join(tmpdir(), "oat-prop-")); try { return f(d); } finally { rmSync(d, { recursive: true, force: true }); } };
+const canon = (u: unknown): string => JSON.stringify(u, (_k, v: unknown) => (typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
+const word = fc.stringMatching(/^[A-Za-z0-9]{1,12}$/);
+
+describe("decoder properties", () => {
+  test("prop-combinators-round-trip", async () => {
+    const shape = object({ a: str, b: num, c: array(bool), d: nullable(str), e: orElse(num, 7) });
+    await property("prop-combinators-round-trip", fc.record({ a: fc.string(), b: fc.double({ noNaN: true, noDefaultInfinity: true }).filter((x) => !Object.is(x, -0)), c: fc.array(fc.boolean()), d: fc.option(fc.string(), { nil: null }), e: fc.integer() }), (v) => {
+      const r = shape(JSON.parse(JSON.stringify(v)));
+      return r.tag === "ok" && canon(r.value) === canon(v);
+    });
+  });
+  test("prop-combinators-refuse-wrong-shape", async () => {
+    const shape = object({ a: str, b: num });
+    await property("prop-combinators-refuse-wrong-shape", fc.record({ a: fc.oneof(fc.integer(), fc.boolean(), fc.constant(null)), b: fc.string() }), (v) => shape(v).tag === "err");
+  });
+  test("prop-parse-args-total", async () => {
+    await property("prop-parse-args-total", fc.array(fc.string(), { maxLength: 6 }), (argv) => typeof parseArgs(argv).tag === "string");
+  });
+  test("prop-mail-conf-round-trip", async () => {
+    await property("prop-mail-conf-round-trip", fc.record({ user: word, pass: word, host: word, local: word }), (v) => {
+      const text = `MAIL_TO=${v.local}@${v.host}.org\nMAIL_FROM=Device OAT Service <s-device-oat@erga.fyi>\nSMTP_URL=smtp://${v.host}.net:25\nSMTP_USER=${v.user}\nSMTP_PASS=${v.pass}\n`;
+      const r = parseMailConf(text);
+      return r.tag === "ok" && r.value.tag === "smtp" && r.value.to === `${v.local}@${v.host}.org` && r.value.url === `smtp://${v.host}.net:25` && r.value.user === v.user && r.value.pass === v.pass;
+    });
+  });
+  test("prop-mail-conf-total", async () => {
+    await property("prop-mail-conf-total", fc.string({ maxLength: 300 }), (t) => { const r = parseMailConf(t); return r.tag === "ok" || r.tag === "err"; });
+  });
+  test("prop-smart-total", async () => {
+    await property("prop-smart-total", fc.jsonValue(), (j) => { const r = decodeSmart(j); return r.tag === "available" || r.tag === "unavailable"; });
+  });
+  test("prop-rows-round-trip", async () => {
+    await property("prop-rows-round-trip", fc.array(fc.dictionary(word, fc.string(), { maxKeys: 4 }), { maxLength: 5 }), (rows) => {
+      const r = decodeRows(JSON.stringify(rows));
+      return r.tag === "ok" && canon(r.value) === canon(rows);
+    });
+  });
+  test("prop-rows-total", async () => {
+    await property("prop-rows-total", fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), (t) => { const r = decodeRows(t); return r.tag === "ok" || r.tag === "err"; });
+  });
+  test("prop-dimms-total", async () => {
+    await property("prop-dimms-total", fc.string({ maxLength: 400 }), (t) => parseDimms(t).every((d) => typeof d.slot === "string" && typeof d.size === "string"));
+  });
+  test("prop-config-round-trip", async () => {
+    const arb = fc.record({
+      depth: fc.constantFrom("quick", "moderate", "standard", "thorough"), afterFirstRun: fc.constantFrom("poweroff", "stay"), removeMailKeyAtEnd: fc.boolean(),
+      tjmax: fc.option(fc.integer({ min: 1, max: 150 }), { nil: null }), firmwareAutoUpdate: fc.constantFrom("install", "report"), otlpForward: fc.option(fc.webUrl(), { nil: null }),
+    });
+    await property("prop-config-round-trip", arb, (c: Config) => scratch((d) => { const p = join(d, "c.json"); writeFileSync(p, JSON.stringify(c)); return canon(loadConfig(p)) === canon(c); }), 60);
+  });
+  test("prop-config-total", async () => {
+    await property("prop-config-total", fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), (t) => scratch((d) => {
+      const p = join(d, "c.json"); writeFileSync(p, t); const c = loadConfig(p);
+      return ["quick", "moderate", "standard", "thorough"].includes(c.depth) && ["poweroff", "stay"].includes(c.afterFirstRun) && (c.tjmax === null || typeof c.tjmax === "number");
+    }), 60);
+  });
+  const steps = fc.constantFrom("inventory", "smart-before", "wipe", "memory", "cpu", "disks", "smart-after", "verdict", "report");
+  test("prop-state-round-trip", async () => {
+    const arb = fc.oneof(
+      fc.record({ tag: fc.constant("pending"), runId: word }),
+      fc.record({ tag: fc.constant("running"), runId: word, step: steps, since: word, heartbeat: word }),
+      fc.record({ tag: fc.constant("finished"), runId: word, at: word, verdict: word }),
+      fc.record({ tag: fc.constant("crashed"), runId: word, step: steps, lastHeartbeat: word, count: fc.integer({ min: 0, max: 9 }) }),
+    );
+    await property("prop-state-round-trip", arb, (s) => scratch((d) => { const p = join(d, "s.json"); writeFileSync(p, JSON.stringify(s)); return canon(loadState(p)) === canon(s); }), 60);
+  });
+  test("prop-state-total", async () => {
+    await property("prop-state-total", fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), (t) => scratch((d) => {
+      const p = join(d, "s.json"); writeFileSync(p, t); const s = loadState(p);
+      return s === null || (typeof s === "object" && ["pending", "running", "finished", "crashed"].includes(s.tag) && typeof s.runId === "string");
+    }), 100);
+  });
+  test("prop-fwupd-total", async () => {
+    await property("prop-fwupd-total", fc.tuple(fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j)))), ([a, b]) => Array.isArray(parseFwupd(a, b)));
+  });
+  test("kept seeds file is decodable", async () => { await property("prop-none", fc.constant(1), () => true, 1); expect(true).toBe(true); });
+});
