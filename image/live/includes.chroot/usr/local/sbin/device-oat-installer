@@ -91,7 +91,7 @@ else log "NETGATE passed at once"; fi
 NETREP=$(netreport); echo "Network:"; echo "$NETREP"; live_ssh_text;
 FWFACTS=$("$OAT" firmware-facts 2>/dev/null); echo; echo "Firmware (BIOS, board, microcode, drives):"; echo "$FWFACTS"; log "FIRMWARE: $(echo "$FWFACTS" | head -3 | tr '\n' ';')" log "NETWORK: $(echo "$NETREP" | tr '\n' ';')"
 mid=$(tr -cd "A-Za-z0-9" </sys/class/dmi/id/product_serial 2>/dev/null | head -c 12); [ -n "$mid" ] || mid=$(tr -d ":" </sys/class/net/$(ls /sys/class/net | grep -E "^(en|eth)" | head -1)/address 2>/dev/null)
-HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"
+HOST="oat-$(echo "${mid:-unknown}" | tr 'A-Z' 'a-z')"; export OAT_HOST="$HOST"
 # host name = physical hardware + index (spec 013); a stick file device-oat/hostname wins; the console may change it before the erase question
 sugg=$("$OAT" suggest-name 2>/dev/null | head -1); [[ $sugg =~ ^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$ ]] && HOST=$sugg
 if [ -r $STICK/device-oat/hostname ]; then h=$(tr 'A-Z' 'a-z' < $STICK/device-oat/hostname | head -1 | tr -d ' \r'); [[ $h =~ ^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$ ]] && { HOST=$h; NAME_FIXED=1; }; fi
@@ -136,7 +136,7 @@ if [ -z "${NAME_FIXED:-}" ]; then
   printf 'Press Enter to accept, or type another name (letters, digits, dashes) within 20 s: '
   if read -r -t 20 nm; then nm=$(echo "$nm" | tr 'A-Z' 'a-z' | tr -d ' '); if [ -n "$nm" ]; then [[ $nm =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] && HOST=$nm || warn "not a valid name, keeping $HOST"; fi; else echo; fi
 fi
-log "HOSTNAME $HOST"
+log "HOSTNAME $HOST"; export OAT_HOST="$HOST"
 
 abort_interrogate() { warn "cancelled: running a read-only interrogation instead (nothing is erased)."; "$OAT" interrogate; poweroff_after "done; powering off." 120; }
 case $existing in
