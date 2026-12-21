@@ -69,7 +69,7 @@ export const headline = (s: Snapshot): { readonly kind: "ok" | "warn" | "ask" | 
   switch (s.phase) {
     case "ready": return { kind: "ask", text: "READY: REMOVE THE USB STICK, THEN PRESS THE POWER BUTTON" };
     case "crashed": return { kind: "bad", text: "THE LAST RUN STOPPED UNEXPECTEDLY" };
-    case "finished": return { kind: s.verdict !== null && /RETIRE|FAIL/i.test(s.verdict) ? "bad" : "ok", text: `FINISHED: ${s.verdict ?? "see the report"}` };
+    case "finished": return { kind: s.verdict !== null && /RETIRE|FAIL/i.test(s.verdict) ? "bad" : "ok", text: `FINISHED: ${s.verdict ?? "see the report"}. Nothing more will run; the machine stays on until you switch it off` };
     case "idle": return { kind: "ok", text: "IDLE - no test running" };
     case "testing":
       if (s.heartbeatAgeS !== null && s.heartbeatAgeS > 90) return { kind: "bad", text: `NO SIGN OF LIFE FROM THE TEST FOR ${Math.round(s.heartbeatAgeS)} s` };

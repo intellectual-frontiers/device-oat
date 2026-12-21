@@ -24,8 +24,9 @@ export const stepGov = (g: Gov, tempC: number, soft: number, dt: number): { read
   const sinceChange = g.sinceChange + dt;
   const base = { ...g, hotSecs, coolSecs, sinceChange, prevTemp: tempC, hist };
   const fastRise = rate >= 3 && tempC >= soft - 6;
-  if ((hotSecs >= 6 || fastRise) && g.level > 25 && sinceChange >= 10) {
-    const level = down(g.level);
+  const severe = tempC >= soft + 5;   // far over the comfort limit: cut two steps at once instead of one (4X4 BOX overshot 90 C to 102 C with single steps)
+  if ((hotSecs >= 6 || fastRise || severe) && g.level > 25 && sinceChange >= (severe ? 4 : 10)) {
+    const level = severe ? down(down(g.level)) : down(g.level);
     return { state: { ...base, level, hotSecs: 0, coolSecs: 0, sinceChange: 0, eased: true }, action: { tag: "set", level, why: fastRise ? "rising-fast" : "too-warm" } };
   }
   if (coolSecs >= 20 && g.level < g.cap && sinceChange >= 20) {

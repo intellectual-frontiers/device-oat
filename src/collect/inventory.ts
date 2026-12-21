@@ -33,6 +33,8 @@ const nics = (): readonly NicInfo[] =>
   });
 
 /** Serial if it looks real, else first wired MAC, else DMI uuid prefix. */
+/** BIOS placeholders ("To Be Filled By O.E.M.", "Default string"...) are not serial numbers. */
+export const isJunkSerial = (serial: string): boolean => { const s = serial.toLowerCase().replace(/[^a-z0-9]/g, ""); return s === "" || /^(none|default|tobefilled|systemserial|notspecified|unknown|0+$|123456789)/.test(s); };
 export const pickMachineId = (serial: string, firstMac: string, uuid: string): MachineId => {
   const s = serial.toLowerCase().replace(/[^a-z0-9]/g, "");
   const junk = s === "" || /^(none|default|tobefilled|systemserial|notspecified|unknown|0|123456789)/.test(s);
@@ -51,7 +53,8 @@ export const collectInventory = async (): Promise<Inventory> => {
   const dimmText = await run("dmidecode", ["-t", "memory"], { timeoutMs: 10_000 });
   const gpu = await run("lspci", [], { timeoutMs: 10_000 });
   const network = nics();
-  const serial = await dmi("system-serial-number");
+  const rawSerial = await dmi("system-serial-number");
+  const serial = isJunkSerial(rawSerial) ? "" : rawSerial;   // mails then fall back to the MAC-based machine id
   const uuid = await dmi("system-uuid");
   const firstMac = network.find((n) => n.kind === "ethernet")?.mac ?? "";
   return {

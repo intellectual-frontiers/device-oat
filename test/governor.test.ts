@@ -23,3 +23,17 @@ describe("load governor", () => {
     expect(run(startGov(100, 25), rising.slice(0, 12), 85).level).toBeLessThan(100);
   });
 });
+
+import { isJunkSerial } from "../src/collect/inventory.ts";
+import { describe as d2, expect as e2, test as t2 } from "bun:test";
+d2("heat and identity", () => {
+  t2("far over the comfort limit cuts two steps at once", () => {
+    const s: Gov = { ...startGov(), level: 100, sinceChange: 20 };
+    e2(stepGov(s, 96, 90, 2).state.level).toBe(50);
+  });
+  t2("BIOS placeholder serials are not serials", () => {
+    e2(isJunkSerial("To Be Filled By O.E.M.")).toBe(true);
+    e2(isJunkSerial("Default string")).toBe(true);
+    e2(isJunkSerial("G6BE84600D8K")).toBe(false);
+  });
+});

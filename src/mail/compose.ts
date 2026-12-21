@@ -13,7 +13,7 @@ export const captureCtx = (): Ctx => {
   if (cached !== null) return { ...cached, at: new Date().toISOString() };
   const nic = Object.values(networkInterfaces()).flatMap((l) => l ?? []).find((a) => !a.internal && a.mac !== "00:00:00:00:00:00");
   const fp = (() => { try { const r = Bun.spawnSync(["ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub"], { stdout: "pipe", stderr: "ignore", timeout: 3000 }); return r.stdout.toString().trim().split(" ")[1] ?? ""; } catch { return ""; } })();
-  cached = { host: hostname(), model: `${dmi("sys_vendor")} ${dmi("product_name")}`.trim(), serial: dmi("product_serial"), mac: nic?.mac ?? "", fingerprint: fp, at: "" };
+  cached = { host: hostname(), model: `${dmi("sys_vendor")} ${dmi("product_name")}`.trim(), serial: /^(none|default|tobefilled|systemserial|notspecified|unknown|0+$|123456789)/.test(dmi("product_serial").toLowerCase().replace(/[^a-z0-9]/g, "")) ? "" : dmi("product_serial"), mac: nic?.mac ?? "", fingerprint: fp, at: "" };
   return { ...cached, at: new Date().toISOString() };
 };
 export const liveAddresses = (): readonly string[] => Object.values(networkInterfaces()).flatMap((l) => l ?? []).filter((a) => !a.internal && a.family === "IPv4").map((a) => a.address);
