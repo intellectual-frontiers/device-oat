@@ -61,7 +61,7 @@ class Watchdog {
     boostRestore(join(h.stateDir, "boost.orig"));   // undo anything an earlier crashed run left behind
   }
   get level(): Level { return this.gov.level; }
-  get softCeiling(): number { return Number(this.limits.tjmax) - 15; }
+  get softCeiling(): number { return Number(this.limits.tjmax) - 20; }
   private publish(state: string): void {
     try { writeAtomic(join(this.h.stateDir, "thermal.json"), JSON.stringify({ running: !this.stopped, state, level: this.gov.level, cap: this.cap, tempC: this.tempNow > 0 ? this.tempNow : null, soft: this.softCeiling, tjmax: Number(this.limits.tjmax), boostOff: this.boostIsOff, simulated: this.simulated, noSensor: this.noSensor, avgLevel: averageLevel(this.levelSecs), eased: this.gov.eased, at: now() })); } catch { /* never stops a run */ }
   }

@@ -13,7 +13,7 @@ export type GovAction = { readonly tag: "none" } | { readonly tag: "set"; readon
 const down = (l: Level): Level => (l === 100 ? 75 : l === 75 ? 50 : 25);
 const up = (l: Level): Level => (l === 25 ? 50 : l === 50 ? 75 : 100);
 
-/** soft = the temperature the governor tries to stay under (about 15 C below the chip's limit). Ticks are dt seconds apart. */
+/** soft = the temperature the governor tries to stay under (about 20 C below the chip's limit). Ticks are dt seconds apart. */
 export const stepGov = (g: Gov, tempC: number, soft: number, dt: number): { readonly state: Gov; readonly action: GovAction } => {
   const rate = g.prevTemp === null ? 0 : tempC - g.prevTemp;   // C per tick: noisy (the duty cycle itself makes the temperature wobble by 1-3 C)
   const hist = [...g.hist, tempC].slice(-6);                   // last 10 s: the trend that decides whether the chip is really still heating up
