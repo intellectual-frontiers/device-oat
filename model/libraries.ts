@@ -1,0 +1,14 @@
+import type { Library, SurfaceRecord } from "./schema.ts";
+
+export const libraries: readonly Library[] = [
+  { name: "core", paths: ["src/core/"] },
+  { name: "domain", paths: ["src/domain/"] },
+  { name: "model-schema", paths: ["model/schema.ts"] },
+];
+
+/** Append a record (never edit one) when a library's public declarations change; cite a decision no earlier record of that library cites. */
+export const surfaces: readonly SurfaceRecord[] = [
+  { library: "core", digest: "484b288af53bbafd40169d6dc9a06a1bf9c9dd42bcdeb8d6e1f4ccd08e9dbc86", decision: "dec-5" },
+  { library: "domain", digest: "4826717b7cad6795184f18939c2e2ea19ca74cbaa663a43a9545cf793dd3a77c", decision: "dec-5" },
+  { library: "model-schema", digest: "b35325a0dc78804db5299afb68c1f5849c915c8fd9ac05ee9c68b5ba3ada8b0e", decision: "dec-5" },
+];

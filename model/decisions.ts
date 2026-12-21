@@ -41,4 +41,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-compiler"],
     check: { kind: "command", run: "bun run ratchet" },
   },
+  {
+    id: "dec-5",
+    date: "2026-12-21",
+    question: "How are public declarations digested, and what is the baseline?",
+    answer: "Declarations of each library in model/libraries.ts are emitted without comments and hashed; the digests recorded under this decision are the baseline, and every later change appends a record citing its own decision.",
+    ownersWords: "each library's public declarations are digested so a surface change names its decision",
+    scope: ["all-code", "compiler"],
+    articles: ["art-drift"],
+    check: { kind: "command", run: "bun run surface" },
+  },
 ];

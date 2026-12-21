@@ -167,8 +167,8 @@ export const capabilities: readonly Capability[] = [
     order: 2,
     title: "Type tests",
     words: "Each spec carries compile-time assertions of its own shape, and each library's public declarations are digested so a surface change names its decision.",
-    status: "not-started",
-    check: { kind: "unbuilt", what: "compile-time shape assertions and a public-declaration digest" },
+    status: "done",
+    check: { kind: "command", run: "bun run typecheck && bun run surface" },
   },
   {
     id: "cap-3",

@@ -66,3 +66,20 @@ export interface RequiredFlag {
   readonly flag: string;
   readonly value: boolean;
 }
+
+/** A public library of the repository: a named set of source files whose declarations form its surface. */
+export interface Library {
+  readonly name: string;
+  /** Repository-relative path prefixes; every .ts file under one of them is part of the library. */
+  readonly paths: readonly [string, ...string[]];
+}
+
+/**
+ * The recorded digest of a library's public declarations. Records are append-only per library: the last one is
+ * current, and each cites a decision no other record of that library cites, so a changed surface names a new decision.
+ */
+export interface SurfaceRecord {
+  readonly library: string;
+  readonly digest: string;
+  readonly decision: DecisionId;
+}
