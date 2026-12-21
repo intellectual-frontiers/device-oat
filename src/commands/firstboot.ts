@@ -103,9 +103,8 @@ export const readyText = (f: ReadyFacts): string => {
   ].join("\n");
 };
 
-/** Subject lines sort and scan in an inbox: verdict first, then which machine. */
-export const subjectFor = (label: string, product: string, serial: string, addrs: readonly string[]): string =>
-  `${label} | ${product.trim() || "unknown model"} | ${serial.trim().slice(0, 16) || "no serial"} | ${addrs[0] ?? "{ip}"}`;
+export { subjectFor } from "../mail/subject.ts";
+import { subjectFor } from "../mail/subject.ts";
 /** Subjects are composed while offline; the address is filled in when the mail is actually sent. */
 export const fillIp = (subject: string): string => subject.replace("{ip}", addresses()[0] ?? "no network");
 
@@ -129,7 +128,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
   if (mail === null && !existsSync(join(paths.var, "acceptance.done"))) sayBad(confText === null ? "NO mail.conf on this machine: no email can be sent. Results stay on this disk." : `mail.conf unusable: ${parsed !== null && parsed.tag === "err" ? parsed.error.why : ""}`);
   const inv = await collectInventory();
   const addrs = (): readonly string[] => addresses();
-  const subj = (label: string): string => subjectFor(label, inv.system.product, inv.system.serial || String(inv.machineId), addrs());
+  const subj = (label: string): string => subjectFor(label, hostname(), addrs());
   const ledger = (() => { try { return openLedger(join(paths.var, "ledger.db")); } catch { return null; } })();
   const mailLog = (m: string): void => { if (m.startsWith("email sent")) { try { ledger?.addEmail(m.slice(12), "sent"); } catch { /* ignore */ } endTick(); sayOk(m); } else if (m.startsWith("email REJECTED")) { try { ledger?.addEmail(m, "rejected"); } catch { /* ignore */ } tick(m.split("\n")[0] ?? m); } else tick(m.split("\n")[0] ?? m); };   // retries update one line instead of flooding the screen
   const note = (label: string, body: string, patienceMs = 0, ephemeral = false): Promise<Delivery> => { try { ledger?.addEmail(subj(label), "queued"); } catch { /* ignore */ } return deliver(paths.var, mail, subj(label), body, mailLog, patienceMs, 30_000, { ephemeral, expand: fillIp }); };

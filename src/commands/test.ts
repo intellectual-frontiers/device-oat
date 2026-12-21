@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { bytes, celsius, newRunId, seconds, type RunId } from "../core/brand.ts";
 import { type Paths } from "../core/paths.ts";
 import { collectDisks, collectInventory } from "../collect/inventory.ts";
+import { subjectFor } from "../mail/subject.ts";
+import { hostname } from "node:os";
 import { readSmart } from "../collect/smart.ts";
 import type { Finding, CpuResult, DiskEvidence, DiskIdentity, Evidence, MemoryResult, Outcome, SurfaceResult, ThermalSummary } from "../domain/types.ts";
 import { evaluate } from "../evaluate/verdict.ts";
@@ -189,7 +191,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     if (o.note !== undefined) { if (!subject.startsWith("DONE")) await o.note(subject, body); return; }
     if (!o.email || /^(START|MIDDLE):/.test(subject)) return;   // a manual or weekly run sends the verdict and any heat alerts, not a mail per step
     const label = subject.startsWith("DONE: ") ? subject.slice(6).replaceAll("-", " ").toUpperCase() : subject;
-    const subj = `${label} | ${`${inventory.system.manufacturer} ${inventory.system.product}`.trim() || "unknown model"} | ${(inventory.system.serial || String(inventory.machineId)).slice(0, 16)} | {ip}`;
+    const subj = subjectFor(label, hostname(), []);
     const d = await deliver(paths.var, mailCfg, subj, body, () => undefined, 0, 30_000, { ephemeral: !subject.startsWith("DONE"), expand: (x) => x.replace("{ip}", liveAddresses()[0] ?? "no network") });
     const say = d === "sent" ? "sent" : d === "no-mail-config" ? "NOT sent: no usable /etc/device-oat/mail.conf (kept in the outbox)" : d === "rejected" ? "REJECTED by the mail service" : "queued: the mail service is unreachable, it will be retried";
     await t.log(d === "sent" ? "INFO" : "WARN", `email ${label}: ${say}`);
