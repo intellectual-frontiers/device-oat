@@ -4,9 +4,8 @@ export const spec011: Spec<never> = {
   number: "011",
   slug: "firmware",
   title: "Firmware: detect, find the latest, update or explain",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-20", words: "Detect hardware and BIOS version, find the latest BIOS online, and either install it automatically or send a separate email saying it may be behind and how to update it. Every device with firmware should be on the latest version." }],
   blocks: [
-    { kind: "paragraph", text: "Owner request 2026-12-20: detect hardware and BIOS version, find the latest BIOS online, and either install it automatically or send a separate email saying it may be behind and how to update it. Every device with firmware should be on the latest version." },
     { kind: "heading", text: "Commands" },
     {
       kind: "bullets",

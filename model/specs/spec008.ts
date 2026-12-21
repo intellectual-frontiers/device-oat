@@ -4,9 +4,8 @@ export const spec008: Spec<never> = {
   number: "008",
   slug: "heat-governor",
   title: "Heat governor: test at \"good enough\" load instead of freezing",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-20", words: "Scale the CPU load back instead of only pausing; some PCs cut power when too hot; default to good-enough loads; make it clear in `top` and the emails." }],
   blocks: [
-    { kind: "paragraph", text: "Owner (2026-12-20): scale the CPU load back instead of only pausing; some PCs cut power when too hot; default to good-enough loads; make it clear in `top` and the emails." },
     {
       kind: "bullets",
       items: [

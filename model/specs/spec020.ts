@@ -16,9 +16,8 @@ export const spec020: Spec<Spec020Requirements> = {
   number: "020",
   slug: "capture-everything",
   title: "Capture everything (owner, 2026-12-21)",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-21", words: "Each server captures all diagnostics, forensics, compliance and other data through osquery, osquery ATC and OpenTelemetry, so reports can be prepared later." }],
   blocks: [
-    { kind: "paragraph", text: "Owner: each server captures all diagnostics, forensics, compliance and other data through osquery, osquery ATC and OpenTelemetry, so reports can be prepared later." },
     { kind: "heading", text: "Design" },
     { kind: "paragraph", text: "**osquery pack** (`osquery-compliance.pack.json`, scheduled by osqueryd, results logged differentially to the filesystem logger and tailed by the collector):" },
     {

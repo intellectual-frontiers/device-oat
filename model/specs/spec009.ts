@@ -4,9 +4,8 @@ export const spec009: Spec<never> = {
   number: "009",
   slug: "acceptance-vm",
   title: "Fast VM acceptance (`device-oat acceptance-vm`)",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-20", words: "VM tests must be much faster; test only what a VM can really tell (functionality), keep physical tests for physical servers; shorten the dev / VM-test / real-test cycle." }],
   blocks: [
-    { kind: "paragraph", text: "Owner (2026-12-20): VM tests must be much faster; test only what a VM can really tell (functionality), keep physical tests for physical servers; shorten the dev / VM-test / real-test cycle." },
     {
       kind: "bullets",
       items: [

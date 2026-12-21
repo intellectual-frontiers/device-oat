@@ -202,3 +202,133 @@ Decision: model/ontology.ts holds 46 concepts (machine, run, step, verdict, find
 Owner's words: In `device-oat` repository specs, ontology and constitution must be written as typed TypeScript. Treat them as the source of truth, never prose or Markdown tables.
 
 Check: `bun run ontology`
+
+## dec-21: What must the stick do after the install?
+
+2026-12-20 · scope: device · articles: art-observable
+
+Decision: Spec 006: after the install, email that the machine is ready to be triaged, shut down, and give complete instructions (how to turn it on, an AI prompt to watch over SSH). Spec 016 later superseded the READY boot. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: The stick experience was poor. After the install, send an email that the machine is ready to be triaged, shut down, and give complete instructions: how to turn it on and how to give an AI assistant a prompt to watch progress over SSH.
+
+Check: `bun run bind`
+
+## dec-22: How should the machine show its state and keep testing?
+
+2026-12-20 · scope: device · articles: art-observable
+
+Decision: Spec 007: a btop-style `device-oat top` on console and SSH showing emails sent and OTel liveness, screenshots in the README, and a weekly moderate read-only test by cron that reports by email. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: btop-inspired visuals that work on the console and over SSH; show emails sent and make OpenTelemetry visibly work; screenshots in the README; a weekly moderate test by cron that reports by email.
+
+Check: `bun run bind`
+
+## dec-23: How is heat handled during burn-in?
+
+2026-12-20 · scope: device · articles: art-safe-by-default
+
+Decision: Spec 008: a heat governor scales the CPU load (25, 50, 75, 100% duty cycle) instead of only pausing, defaults to good-enough loads, and says so in `top` and the emails. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: Scale the CPU load back instead of only pausing; some PCs cut power when too hot; default to good-enough loads; make it clear in `top` and the emails.
+
+Check: `bun run bind`
+
+## dec-24: What should VM tests cover?
+
+2026-12-20 · scope: device · articles: art-test-first
+
+Decision: Spec 009: `device-oat acceptance-vm` tests functionality only and finishes in about a minute; physical checks stay for physical servers. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: VM tests must be much faster; test only what a VM can really tell (functionality), keep physical tests for physical servers; shorten the dev / VM-test / real-test cycle.
+
+Check: `bun run bind`
+
+## dec-25: Can the stick erase every internal disk completely?
+
+2026-12-20 · scope: device, images · articles: art-safe-by-default
+
+Decision: Spec 010: yes, as an explicit stick entry WIPE; the install itself only re-partitions and says so. The wipe rules are proved by the gates (decision dec-6). Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: After a machine has been triaged, the owner may want every internal disk completely erased, not just re-partitioned.
+
+Check: `bun run gates`
+
+## dec-26: What does device-oat do about BIOS and firmware?
+
+2026-12-20 · scope: device · articles: art-honest-reporting
+
+Decision: Spec 011: detect hardware and BIOS version, look up the latest online, and either install it or email that it may be behind with update steps. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: Detect hardware and BIOS version, find the latest BIOS online, and either install it automatically or send a separate email saying it may be behind and how to update it. Every device with firmware should be on the latest version.
+
+Check: `bun run bind`
+
+## dec-27: How does a machine behave after a good test?
+
+2026-12-21 · scope: device · articles: art-safe-by-default
+
+Decision: Spec 012: after a good verdict the machine boots as a normal machine; device-oat's job ends in either reuse or retire/wipe. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: Once a test has finished with a good result, the machine should start like a normal machine, not like device-oat. device-oat exists to answer "put it into use" or "retire / wipe it".
+
+Check: `bun run bind`
+
+## dec-28: What is the default host name?
+
+2026-12-21 · scope: device · articles: art-observable
+
+Decision: Spec 013: hardware plus `-NN`, suggested at install and used from the first email. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: The default host name is the physical hardware with a `-NN` index, for example `asrock4x4-4800u-01`. It is chosen as early as possible so every email subject, body, log and telemetry record uses it.
+
+Check: `bun run bind`
+
+## dec-29: How does a host record what it does?
+
+2026-12-21 · scope: device · articles: art-observable
+
+Decision: Spec 014: OTel-shaped logs, local first and forwarded when a collector answers, so an agent can tell a power loss from a hang or a commanded shutdown; SOC 2 evidence is a report view. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: Every Linux host logs what it does so an agent can tell a power loss from a hang or a commanded shutdown; OTel-shaped, local first, forwarded when a collector answers; also SOC 2 evidence.
+
+Check: `bun run bind`
+
+## dec-30: What does a server capture?
+
+2026-12-21 · scope: device · articles: art-observable
+
+Decision: Spec 020: everything through osquery, osquery ATC and OpenTelemetry, so reports can be prepared later. Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: Each server captures all diagnostics, forensics, compliance and other data through osquery, osquery ATC and OpenTelemetry, so reports can be prepared later.
+
+Check: `bun run bind`
+
+## dec-31: How honest must the install be about what it does?
+
+2026-12-20 · scope: device · articles: art-honest-reporting
+
+Decision: Specs 003 and 006: the install says in plain words that it copies a prebuilt image and only quick-formats, so nobody assumes a from-scratch install or a secure erase. Taken from the spec, which records it as the owner's direction; verbatim words not verified.
+
+Owner's words: The install copies a prebuilt Debian 13 image from the stick and only quick-formats the disk; old data is not securely wiped. The installer screen, INSTALL STARTED, INSTALL FINISHED and READY TO TRIAGE must say so in plain words, so nobody assumes a from-scratch install or a secure erase.
+
+Check: `bun run bind`
+
+## dec-32: How is osquery used?
+
+2026-12-20 · scope: device · articles: art-observable
+
+Decision: Spec 005: osquery is integrated into the stick and the install, used for whatever it supports, with reports served through ATCs and combined with OpenTelemetry. The owner approved the plan with "proceed". Wording taken from the spec text, which records it as the owner's direction; the owner's verbatim words are not verified.
+
+Owner's words: Fully integrate osquery into the USB stick and initial installation; when interrogating, testing, evaluating use osquery for whatever it supports and bespoke or existing libraries for the rest. Serve any device-oat reports on the machine through osquery ATCs in a creative, under-the-radar way. Combine osquery and OTEL in the most creatively contrarian but practical way.
+
+Check: `bun run bind`
+
+## dec-33: What is the toolchain rule?
+
+2026-12-21 · scope: all-code, runtime · articles: art-language, art-runtime
+
+Decision: Spec 016 states it; it is the same rule as art-language and art-runtime and is enforced by `bun run lint` and `bun run engines`. Wording taken from the spec; verbatim words not verified.
+
+Owner's words: All TypeScript is 7.1+ on Bun 1.5+, and glue uses Bun Shell (`$` from "bun") instead of shell scripts.
+
+Check: `bun run lint`

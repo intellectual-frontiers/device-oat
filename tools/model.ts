@@ -2,6 +2,7 @@
 import { articles, capabilities, constitution } from "../model/constitution.ts";
 import { decisions } from "../model/decisions.ts";
 import type { Check } from "../model/schema.ts";
+import { specs } from "../model/specs/index.ts";
 import { assertNever } from "../src/core/result.ts";
 
 const checkText = (c: Check): string => {
@@ -52,6 +53,9 @@ const problems = (): string[] => {
   ];
   for (const [owner, c] of checks) if (c.kind === "capability" && !capIds.has(c.capability)) out.push(`${owner} cites unknown ${c.capability}`);
   for (const d of decisions) for (const a of d.articles) if (!artIds.has(a)) out.push(`${d.id} cites unknown ${a}`);
+  for (const sp of specs) for (const q of sp.ownersWords) {
+    if (!decisions.some((d) => d.date === q.date && d.ownersWords === q.words)) out.push(`spec ${sp.number} quotes the owner (${q.date}) with no decision record holding the same words`);
+  }
   return out;
 };
 

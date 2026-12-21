@@ -4,9 +4,8 @@ export const spec013: Spec<never> = {
   number: "013",
   slug: "hostname",
   title: "Host name: physical hardware plus an index",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-21", words: "The default host name is the physical hardware with a `-NN` index, for example `asrock4x4-4800u-01`. It is chosen as early as possible so every email subject, body, log and telemetry record uses it." }],
   blocks: [
-    { kind: "paragraph", text: "Owner rule (2026-12-21): the default host name is the physical hardware with a `-NN` index, for example `asrock4x4-4800u-01`. It is chosen as early as possible so every email subject, body, log and telemetry record uses it." },
     {
       kind: "bullets",
       items: [

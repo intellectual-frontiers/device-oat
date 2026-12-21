@@ -14,9 +14,9 @@ export const spec010: Spec<Spec010Requirements> = {
   number: "010",
   slug: "wipe-disks",
   title: "Wipe disks (optional, after triage)",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-20", words: "After a machine has been triaged, the owner may want every internal disk completely erased, not just re-partitioned." }],
   blocks: [
-    { kind: "paragraph", text: "Owner decision 2026-12-20: after a machine has been triaged, the owner may want every internal disk completely erased, not just re-partitioned. The installer only re-partitions (quick initialisation); old data outside the new partitions stays on the medium." },
+    { kind: "paragraph", text: "The installer only re-partitions (quick initialisation); old data outside the new partitions stays on the medium." },
     { kind: "heading", text: "Requirements" },
     { kind: "requirements" },
     { kind: "heading", text: "Not in scope" },

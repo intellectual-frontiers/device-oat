@@ -4,9 +4,8 @@ export const spec006: Spec<never> = {
   number: "006",
   slug: "ready-then-triage",
   title: "Ready, then triage",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-20", words: "The stick experience was poor. After the install, send an email that the machine is ready to be triaged, shut down, and give complete instructions: how to turn it on and how to give an AI assistant a prompt to watch progress over SSH." }],
   blocks: [
-    { kind: "paragraph", text: "Owner (2026-12-20): the stick experience was poor. After the install, send an email that the machine is ready to be triaged, shut down, and give complete instructions: how to turn it on and how to give an AI assistant a prompt to watch progress over SSH." },
     { kind: "heading", text: "Flow" },
     {
       kind: "numbered",

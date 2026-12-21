@@ -4,9 +4,8 @@ export const spec014: Spec<never> = {
   number: "014",
   slug: "forensics",
   title: "Forensic logging on the installed machine",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-21", words: "Every Linux host logs what it does so an agent can tell a power loss from a hang or a commanded shutdown; OTel-shaped, local first, forwarded when a collector answers; also SOC 2 evidence." }],
   blocks: [
-    { kind: "paragraph", text: "Owner (2026-12-21): every Linux host logs what it does so an agent can tell a power loss from a hang or a commanded shutdown; OTel-shaped, local first, forwarded when a collector answers; also SOC 2 evidence." },
     {
       kind: "bullets",
       items: [

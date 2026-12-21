@@ -13,9 +13,8 @@ export const spec012: Spec<Spec012Requirements> = {
   number: "012",
   slug: "after-the-verdict",
   title: "After the verdict",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-21", words: "Once a test has finished with a good result, the machine should start like a normal machine, not like device-oat. device-oat exists to answer \"put it into use\" or \"retire / wipe it\"." }],
   blocks: [
-    { kind: "paragraph", text: "Owner, 2026-12-21: once a test has finished with a good result, the machine should start like a normal machine, not like device-oat. device-oat exists to answer \"put it into use\" or \"retire / wipe it\"." },
     { kind: "heading", text: "Rules" },
     { kind: "requirements" },
   ],

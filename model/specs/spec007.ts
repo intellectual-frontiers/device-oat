@@ -4,9 +4,8 @@ export const spec007: Spec<never> = {
   number: "007",
   slug: "top-screen",
   title: "Live screen (`device-oat top`) and weekly check",
-  ownersWords: [],
+  ownersWords: [{ date: "2026-12-20", words: "btop-inspired visuals that work on the console and over SSH; show emails sent and make OpenTelemetry visibly work; screenshots in the README; a weekly moderate test by cron that reports by email." }],
   blocks: [
-    { kind: "paragraph", text: "Owner (2026-12-20): btop-inspired visuals that work on the console and over SSH; show emails sent and make OpenTelemetry visibly work; screenshots in the README; a weekly moderate test by cron that reports by email." },
     {
       kind: "bullets",
       items: [
