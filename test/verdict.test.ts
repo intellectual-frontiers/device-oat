@@ -33,4 +33,9 @@ describe("verdict", () => {
     const e = evidence(); const inv = { ...e.inventory, network: e.inventory.network.map((n) => ({ ...n, link: false })) };
     expect(tag({ ...e, inventory: inv })).toBe("reuse-with-caution");
   });
+  test("memory stopped by its time limit is a partial pass with a warning, not a plain pass", () => {
+    const r = evaluate(evidence({ memory: { tag: "passed", data: { testedMiB: 25000, passes: 0, seconds: seconds(5400) } } }));
+    expect(r.findings.some((f) => f.code === "memory-partial")).toBe(true);
+    expect(r.verdict.tag).not.toBe("retire");
+  });
 });

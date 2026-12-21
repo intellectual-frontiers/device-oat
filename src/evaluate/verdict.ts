@@ -54,8 +54,8 @@ const machineFindings = (e: Evidence): { readonly findings: readonly Finding[]; 
   switch (e.memory.tag) {
     case "failed": out.push(f("fail", "memory-failed", `memory test FAILED: ${e.memory.why}`, m)); break;
     case "not-run": if (e.scope === "full") out.push(f("warn", "memory-not-tested", `memory test did not run: ${e.memory.why}`, m)); break;
+    case "passed": if (e.memory.data.passes === 0) out.push(f("warn", "memory-partial", `memory test reached its time limit before finishing all passes: ${e.memory.data.testedMiB} MiB covered for ${Math.round(e.memory.data.seconds / 60)} min with no errors, but this is not a full memory test`, m)); break;
     case "aborted": if (e.memory.why !== "overheated") out.push(f("warn", "memory-not-tested", `memory test aborted: ${e.memory.why}`, m)); break;
-    case "passed": break;
     default: assertNever(e.memory, "memory Outcome");
   }
   switch (e.cpu.tag) {
