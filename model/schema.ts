@@ -93,3 +93,21 @@ export interface Requirement { readonly id: RequirementId; readonly status: Requ
 export interface MutationTarget { readonly file: string; readonly tests: readonly [string, ...string[]] }
 /** A mutant the tests did not notice when the baseline was taken: `<file>#<line hash>:<operator>:<nth in line>`. The list may only shrink. */
 export type SurvivorId = `${string}#${string}:${string}:${number}`;
+
+export type ExpectationId = `exp-${string}`;
+/** What to look at on a live device. Every probe only reads. */
+export type Observe =
+  | { readonly kind: "path-type"; readonly path: string; readonly expect: "dir" | "file" }
+  | { readonly kind: "file-mode"; readonly path: string; readonly mode: number; readonly presence: "required" | "optional" }
+  | { readonly kind: "unit-active"; readonly unit: string }
+  | { readonly kind: "command-contains"; readonly cmd: string; readonly args: readonly string[]; readonly text: string };
+/** A fact the records state about a live device, with the record it comes from. */
+export interface Expectation {
+  readonly id: ExpectationId;
+  readonly words: string;
+  /** Where the records state it: an article id, a spec requirement or a file. */
+  readonly source: string;
+  readonly applies: "always" | "installed";
+  readonly observe: Observe;
+}
+export interface Pin { readonly name: string; readonly version: string; readonly sha256: string | null; readonly source: string }

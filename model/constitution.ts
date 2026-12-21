@@ -199,8 +199,8 @@ export const capabilities: readonly Capability[] = [
     order: 6,
     title: "Live against model",
     words: "A typed reader of live state reports each difference from the records and never fixes one.",
-    status: "not-started",
-    check: { kind: "unbuilt", what: "typed live-state reader" },
+    status: "done",
+    check: { kind: "command", run: "bun test test/live.test.ts" },
   },
   {
     id: "cap-7",

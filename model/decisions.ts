@@ -91,4 +91,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-drift"],
     check: { kind: "command", run: "bun run mutate" },
   },
+  {
+    id: "dec-10",
+    date: "2026-12-21",
+    question: "What does the live reader compare, and what does it do about a difference?",
+    answer: "`device-oat live` reads folders, the mail key file mode, five services and two pinned versions of a running device, each a typed expectation in model/expected.ts that cites its source; pins live in model/pins.ts and `bun run pins` holds image/build.sh to them. It reports each difference, exit 1, and never changes anything. An unreadable fact is a difference, not a pass. It sits beside `device-oat drift`, which compares hardware parts with the accepted list.",
+    ownersWords: "live against model: a typed reader of live state reports each difference from the records and never fixes one",
+    scope: ["device", "all-code"],
+    articles: ["art-drift", "art-safe-by-default"],
+    check: { kind: "command", run: "bun test test/live.test.ts" },
+  },
 ];

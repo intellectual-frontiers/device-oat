@@ -18,6 +18,7 @@
 | `device-oat sql "select ..."` | Query the ledger (`oat_runs`, `oat_findings`, `oat_components`, `oat_emails`, `oat_flight`) as JSON. One read-only SELECT. | no |
 | `device-oat rules` | Verdict rules as SQL; rows appear only for what is wrong. | no |
 | `sudo device-oat drift` | Compare the machine's parts now with the list accepted at the last good verdict (memory modules, PCI, USB, network, disks). | no |
+| `device-oat live` | Compare this machine with what the records say it is (folders, file modes, services, pinned versions). Read-only: it reports each difference and never fixes one. | no |
 | `device-oat top` | Live btop-style screen (console and SSH). | no |
 | `device-oat status [--json]` | The latest run, in brief; JSON for scripts and AI assistants. | no |
 | `device-oat bundle` | tar.gz on stdout: reports, logs, ledger, journal, metrics. | no |
