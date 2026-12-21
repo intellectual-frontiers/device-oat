@@ -14,6 +14,7 @@ import { defaultPaths } from "./core/paths.ts";
 import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
+import { releaseMachine } from "./commands/firstboot.ts";
 import { firmware } from "./commands/firmware.ts";
 import { otelBrowser } from "./commands/otel.ts";
 import { wipeDisks } from "./commands/wipe-disks.ts";
@@ -37,6 +38,8 @@ export type Command =
   | { readonly tag: "bundle" }
   | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
+  | { readonly tag: "release" }
+  | { readonly tag: "retest" }
   | { readonly tag: "otel" }
   | { readonly tag: "firmware"; readonly sub: "check" | "ensure"; readonly flash: boolean }
   | { readonly tag: "otel-config" }
@@ -69,6 +72,8 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "bundle": return { tag: "bundle" };
     case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
+    case "release": return { tag: "release" };
+    case "retest": return { tag: "retest" };
     case "otel": return { tag: "otel" };
     case "firmware": return { tag: "firmware", sub: rest[0] === "ensure" ? "ensure" : "check", flash: rest.includes("--flash") };
     case "otel-config": return { tag: "otel-config" };
@@ -96,6 +101,7 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat acceptance-vm [--json]     FAST functional check of the software on a VM (not a hardware verdict; refuses on physical machines)
   device-oat firmware check|ensure [--flash]  firmware behind? check reads only; ensure installs through safety gates or emails how (spec 011)
   device-oat otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
+  device-oat release | retest           release: boot like a normal machine from now on (done by itself after a REUSE verdict); retest: forget the verdict and test again
   device-oat weekly                     the moderate read-only check that cron runs every week and emails
   device-oat top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
   device-oat status [--json]            the latest run, in brief (JSON for scripts and AI assistants)
@@ -161,6 +167,14 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return firmware(cmd.sub, cfg.firmwareAutoUpdate, async (subject, body) => { await Bun.spawn([process.argv[0] ?? "device-oat", "notify", subject, body], { stdout: "inherit", stderr: "inherit" }).exited; }, cmd.flash);
     }
     case "otel": return otelBrowser(paths);
+    case "release": { releaseMachine(paths.var); console.log("released: this machine now starts like a normal Debian machine (login prompt, ssh, weekly check); the device-oat screen is off"); return 0; }
+    case "retest": {   // forget the verdict and let the next start (or this command) run the whole acceptance again
+      for (const f of ["acceptance.done", "started.done", "attempts", "final.txt", "released", "phase"]) { try { rmSync(join(paths.var, f), { force: true }); } catch { /* absent */ } }
+      try { rmSync("/etc/issue.d/20-device-oat.issue", { force: true }); } catch { /* absent */ }
+      Bun.spawnSync(["systemctl", "start", "device-oat-top.service"]);
+      console.log("verdict cleared. Restart the machine (sudo reboot): the tests run again from the beginning and a new verdict mail follows.");
+      return 0;
+    }
     case "weekly": {   // run by cron/anacron: a moderate, read-only check that emails its report; never powers off, never overlaps a run, waits until the first acceptance is finished
       if (!existsSync(join(paths.var, "acceptance.done"))) { console.log("weekly: the first acceptance run is not finished; nothing to do"); return 0; }
       const id = latestRun(paths.runs); const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));

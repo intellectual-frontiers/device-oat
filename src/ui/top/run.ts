@@ -1,4 +1,6 @@
 /** `device-oat top`: the live screen. Read-only: it never touches the test, so quitting or a dropped SSH session changes nothing. */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { defaultPaths } from "../../core/paths.ts";
 import { emptyHistory, gather, gatherOtel, gatherSlow, type Slow } from "./feed.ts";
 import { pickGlyphs, renderFrame, type View } from "./render.ts";
@@ -27,6 +29,7 @@ export const runTop = async (o: TopOptions): Promise<number> => {
     process.stdin.setRawMode(true); process.stdin.resume();
     process.stdin.on("data", (b: Buffer) => { for (const ch of b.toString()) {
       if ((ch === "q" || ch === "\x03") && !o.kiosk) quit();
+      else if (ch === "q" && o.kiosk && existsSync(join(paths.var, "acceptance.done"))) { Bun.spawn(["sh", "-c", "systemctl stop device-oat-top.service; systemctl start getty@tty1.service"], { stdout: "ignore", stderr: "ignore" }); }   // a finished machine: q hands the console to a login prompt
       else if (ch === "l") view = "log"; else if (ch === "p") view = "problems"; else if (ch === "d") view = "disks"; else if (ch === "m") view = "main"; else if (ch === "?") view = "help";
       prev = [];
     } });

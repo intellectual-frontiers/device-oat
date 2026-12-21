@@ -267,3 +267,14 @@ test("otel browser: follows the three collector files, listens on spare ports, t
 test("otel browser: does not start its own self-metrics server (port 8888 clashes with the running collector)", () => {
   expect(otelPlan(pf2("/"), "/tmp/v.jsonl").tui).toContain("--disable-internal-metrics");
 });
+
+import { isReuseVerdict } from "../src/commands/firstboot.ts";
+test("released machines: only REUSE verdicts leave the device-oat screen", () => {
+  expect(isReuseVerdict("REUSE")).toBe(true);
+  expect(isReuseVerdict("REUSE WITH CAUTION | 4X4 BOX")).toBe(true);
+  expect(isReuseVerdict("REUSE NEW DISK")).toBe(true);
+  expect(isReuseVerdict("RETIRE")).toBe(false);
+  expect(isReuseVerdict("RETIRE (unstable: crashed 3 times)")).toBe(false);
+  const unit = require("node:fs").readFileSync("image/live/includes.chroot/etc/systemd/system/device-oat-top.service", "utf8") as string;
+  expect(unit).toContain("ConditionPathExists=!/var/device-oat/released");
+});

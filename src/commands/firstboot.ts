@@ -44,6 +44,16 @@ export interface ReadyFacts { readonly host: string; readonly serial: string; re
 export const WATCH_COMMANDS: readonly string[] = ["device-oat status", "device-oat status --json", "device-oat bundle", "device-oat logs", "device-oat report", "device-oat rules", "uptime"];
 
 /** Email sent after the installed system booted once and powered itself off: what happened, what to do, a paste-able block for an AI, the human commands, what later emails mean. Pure, so it is unit-tested. */
+/** A machine that passed (any REUSE verdict) is released: from the next start it boots like a normal Debian machine (login prompt, ssh, the weekly check), without the device-oat screen.
+ *  RETIRE or unstable machines keep the device-oat screen: it says what to do with them. */
+/** The login banner of a released machine: who tested it, the verdict, and the two commands that matter. */
+export const writeBanner = (varDir: string): void => {
+  let verdict = "see the report"; try { verdict = readFileSync(join(varDir, "acceptance.done"), "utf8").trim() || verdict; } catch { /* none */ }
+  try { writeAtomic("/etc/issue.d/20-device-oat.issue", `\nTested by device-oat: ${verdict}.\nThis is now a normal machine. Report: device-oat report   Test again: sudo device-oat retest\n\n`); } catch { /* read-only root: no banner */ }
+};
+export const isReuseVerdict = (verdict: string): boolean => /^\s*REUSE/i.test(verdict);
+export const releaseMachine = (varDir: string): void => { try { writeAtomic(join(varDir, "released"), new Date().toISOString()); writeBanner(varDir); Bun.spawnSync(["systemctl", "stop", "device-oat-top.service"]); Bun.spawnSync(["systemctl", "start", "getty@tty1.service"]); } catch { /* best effort: the marker alone keeps the screen off at the next start */ } };
+
 export const readyText = (f: ReadyFacts): string => {
   const ip = f.ips[0] ?? "(none seen)";
   const find = `If the address changed: the machine's name on the network is ${f.host}${f.mac !== "" ? ` and its MAC address is ${f.mac}` : ""}; try ${f.host}.local, look for it in the router's client list, or wait for the TRIAGE STARTED email, which states the current address.`;
@@ -130,6 +140,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
 
   // acceptance already finished on an earlier boot: never re-test a machine at boot; just deliver anything still queued
   if (existsSync(finishedMarker)) {
+    if (isReuseVerdict(readFileSync(finishedMarker, "utf8")) && !existsSync(join(paths.var, "released"))) releaseMachine(paths.var);   // machines finished before this rule existed
     sayOk("acceptance already finished on this machine; run `device-oat test` to repeat it");
     if (mail !== null && pending(paths.var).length > 0) { await waitForNetwork(60); await flush(paths.var, mail, mailLog, fillIp); }
     return 0;
@@ -179,6 +190,7 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
 
   const finish = async (label: string, body: string, marker: string): Promise<number> => {
     writeAtomic(finishedMarker, marker);                 // the verdict is persisted BEFORE any delivery attempt: a power cut or a dead mail service can never cause a re-test
+    if (isReuseVerdict(label)) writeAtomic(join(paths.var, "released"), new Date().toISOString()); writeBanner(paths.var);   // from the next start: a normal machine (the screen is stopped after the mail, below)
     writeAtomic(join(paths.var, "final.txt"), `${label}\n\n${body}\n`);
     dropEphemeral(paths.var);
     const d = await note(label, body, 24 * 3600_000);
