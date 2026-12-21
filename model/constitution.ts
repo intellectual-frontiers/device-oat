@@ -91,7 +91,7 @@ export const articles: readonly Article[] = [
     scope: ["all-code"],
     checks: [
       { kind: "command", run: "bun run typecheck" },
-      { kind: "unbuilt", what: "a lint rule forbidding any, `as` outside decoders, non-null assertions and ts-ignore, baselined where old code breaks it" },
+      { kind: "command", run: "bun run lint" },
       { kind: "unbuilt", what: "a check that every switch over a union is exhaustive and ends in never" },
     ],
   },
@@ -104,8 +104,8 @@ export const articles: readonly Article[] = [
     scope: ["runtime", "all-code"],
     checks: [
       { kind: "command", run: "bun run test" },
-      { kind: "unbuilt", what: "the single runtime port and the lint rule forbidding Bun APIs outside it (54 direct uses in 17 files today)" },
-      { kind: "unbuilt", what: "a check that package.json engines.bun matches this article" },
+      { kind: "command", run: "bun run lint" },
+      { kind: "command", run: "bun run engines" },
     ],
   },
   {

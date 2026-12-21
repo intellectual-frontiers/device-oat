@@ -14,7 +14,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test ./test",
-    "check": "bun run typecheck && bun run ratchet && bun run surface && bun run gates && bun run bind && bun run pins && bun run decoders && bun run model && bun run lenses && bun run test",
+    "check": "bun run typecheck && bun run lint && bun run engines && bun run ratchet && bun run surface && bun run gates && bun run bind && bun run pins && bun run decoders && bun run model && bun run lenses && bun run test",
     "build": "bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/device-oat",
     "start": "bun src/cli.ts",
     "gen": "bun tools/lenses.ts gen",
@@ -26,7 +26,9 @@
     "bind": "bun tools/bind.ts",
     "mutate": "bun tools/mutate.ts",
     "pins": "bun tools/pins.ts",
-    "decoders": "bun tools/decoders.ts"
+    "decoders": "bun tools/decoders.ts",
+    "lint": "bun tools/lint.ts",
+    "engines": "bun tools/engines.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

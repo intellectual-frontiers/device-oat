@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { $ } from "bun";
+import { $ } from "../src/runtime/port.ts";
 import { libraries, surfaces } from "../model/libraries.ts";
 import { decisions } from "../model/decisions.ts";
 import type { Library, SurfaceRecord } from "../model/schema.ts";
