@@ -121,6 +121,8 @@ export type Lens =
   | { readonly path: string; readonly generator: "constitution" }
   | { readonly path: string; readonly generator: "decisions" }
   | { readonly path: string; readonly generator: "ontology" }
+  | { readonly path: string; readonly generator: "readme" }
+  | { readonly path: string; readonly generator: "roadmap" }
   | { readonly path: string; readonly generator: "spec"; readonly number: string };
 
 export type LintRule = "any" | "assertion" | "non-null" | "ts-directive" | "bun-api";
@@ -130,6 +132,14 @@ export interface LintBaseline { readonly file: string; readonly rule: LintRule; 
 export interface RuntimeMinimums { readonly bun: string; readonly typescript: string }
 
 export interface SpecQuote { readonly date: IsoDate; readonly words: string }
+/** A block of a generated guide such as the README. Lists and cells keep their inline Markdown; list items may carry indented continuation lines. */
+export type DocBlock =
+  | { readonly kind: "heading"; readonly level: 1 | 2 | 3 | 4; readonly text: string }
+  | { readonly kind: "paragraph"; readonly text: string }
+  | { readonly kind: "bullets"; readonly items: readonly string[] }
+  | { readonly kind: "numbered"; readonly items: readonly string[] }
+  | { readonly kind: "code"; readonly lang: string; readonly text: string }
+  | { readonly kind: "table"; readonly header: readonly string[]; readonly rows: readonly (readonly string[])[] };
 export type SpecBlock =
   | { readonly kind: "heading"; readonly text: string; /** 2 when absent */ readonly level?: 3 | 4 }
   | { readonly kind: "paragraph"; readonly text: string }

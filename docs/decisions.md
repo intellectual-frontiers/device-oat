@@ -332,3 +332,13 @@ Decision: Spec 016 states it; it is the same rule as art-language and art-runtim
 Owner's words: All TypeScript is 7.1+ on Bun 1.5+, and glue uses Bun Shell (`$` from "bun") instead of shell scripts.
 
 Check: `bun run lint`
+
+## dec-34: Are the README and the roadmap typed data too?
+
+2026-12-21 · scope: docs · articles: art-language, art-facts
+
+Decision: Yes. README.md is generated from model/readme.ts (typed blocks: headings, paragraphs, lists, code, tables) and docs/roadmap.md is generated from what the model still lists as open (unbuilt checks, shrink-only baselines). Both are lenses: a hand edit fails `bun run lenses`. Converting the README normalised two double spaces and added blank lines before code fences.
+
+Owner's words: In `device-oat` repository specs, ontology and constitution must be written as typed TypeScript. Treat them as the source of truth, never prose or Markdown tables.
+
+Check: `bun run lenses`

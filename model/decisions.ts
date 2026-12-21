@@ -331,4 +331,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-language", "art-runtime"],
     check: { kind: "command", run: "bun run lint" },
   },
+  {
+    id: "dec-34",
+    date: "2026-12-21",
+    question: "Are the README and the roadmap typed data too?",
+    answer: "Yes. README.md is generated from model/readme.ts (typed blocks: headings, paragraphs, lists, code, tables) and docs/roadmap.md is generated from what the model still lists as open (unbuilt checks, shrink-only baselines). Both are lenses: a hand edit fails `bun run lenses`. Converting the README normalised two double spaces and added blank lines before code fences.",
+    ownersWords: "In `device-oat` repository specs, ontology and constitution must be written as typed TypeScript. Treat them as the source of truth, never prose or Markdown tables.",
+    scope: ["docs"],
+    articles: ["art-language", "art-facts"],
+    check: { kind: "command", run: "bun run lenses" },
+  },
 ];
