@@ -81,4 +81,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-drift", "art-test-first"],
     check: { kind: "command", run: "bun run bind" },
   },
+  {
+    id: "dec-9",
+    date: "2026-12-21",
+    question: "How is mutation testing run, and what is the baseline?",
+    answer: "`bun run mutate` mutates 12 logic files one token at a time in a scratch copy, runs their tests, and fails on a new survivor. Baseline: 242 of 473 mutants survive (49% killed); the list in model/mutation.ts may only shrink. It runs weekly and on demand from .github/workflows/mutation.yml (about 7 minutes), not inside `bun run check`.",
+    ownersWords: "mutation testing: a periodic run breaks the code on purpose and fails where the tests do not notice",
+    scope: ["all-code", "repo"],
+    articles: ["art-drift"],
+    check: { kind: "command", run: "bun run mutate" },
+  },
 ];

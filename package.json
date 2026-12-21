@@ -22,7 +22,8 @@
     "ratchet": "bun tools/ratchet.ts",
     "surface": "bun tools/surface.ts",
     "gates": "bun tools/gates.ts",
-    "bind": "bun tools/bind.ts"
+    "bind": "bun tools/bind.ts",
+    "mutate": "bun tools/mutate.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

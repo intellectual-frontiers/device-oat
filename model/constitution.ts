@@ -191,8 +191,8 @@ export const capabilities: readonly Capability[] = [
     order: 5,
     title: "Mutation testing",
     words: "A periodic run breaks the code on purpose and fails where the tests do not notice.",
-    status: "not-started",
-    check: { kind: "unbuilt", what: "periodic mutation run" },
+    status: "done",
+    check: { kind: "command", run: "bun run mutate" },
   },
   {
     id: "cap-6",

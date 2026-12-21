@@ -1,0 +1,19 @@
+name: mutation
+# Periodic: breaks the code on purpose and fails where the tests do not notice. Not part of `bun run check`.
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  mutate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5"
+      - run: bun install --frozen-lockfile
+      - run: bun run mutate

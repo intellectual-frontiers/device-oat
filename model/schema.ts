@@ -88,3 +88,8 @@ export interface SurfaceRecord {
 export type RequirementId = `${number}-${string}`;
 export type RequirementStatus = "active" | "retired";
 export interface Requirement { readonly id: RequirementId; readonly status: RequirementStatus }
+
+/** A source file whose logic is mutated on purpose, and the tests that must notice. */
+export interface MutationTarget { readonly file: string; readonly tests: readonly [string, ...string[]] }
+/** A mutant the tests did not notice when the baseline was taken: `<file>#<line hash>:<operator>:<nth in line>`. The list may only shrink. */
+export type SurvivorId = `${string}#${string}:${string}:${number}`;
