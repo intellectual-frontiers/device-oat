@@ -53,7 +53,7 @@ You need: a USB stick of 8 GB or more (use a known brand; cheap unbranded sticks
 2. **Build the image** on Linux:
    ```sh
    sudo apt install git live-build xorriso squashfs-tools mtools syslinux dosfstools curl unzip openssl
-   curl -fsSL https://bun.sh/install | bash; export PATH="$HOME/.bun/bin:$PATH"        # Bun 1.4+ (the PATH line matters: sudo does not see ~/.bun otherwise)
+   curl -fsSL https://bun.sh/install | bash; export PATH="$HOME/.bun/bin:$PATH"        # Bun 1.5+ (the PATH line matters: sudo does not see ~/.bun otherwise)
    git clone https://github.com/intellectual-frontiers/device-oat && cd device-oat
    sudo -E env PATH="$PATH" ./image/build.sh        # about 20 minutes; writes out/device-oat.img and its .sha256
    ```
@@ -98,7 +98,7 @@ Default account on every installed machine: user `snshah`, password `changeme`, 
 
 ## Install on a machine you already have (no stick)
 
-You need Debian 13 (amd64), root, and [Bun](https://bun.sh) 1.4 or later to build.
+You need Debian 13 (amd64), root, and [Bun](https://bun.sh) 1.5 or later to build.
 
 ```sh
 apt install smartmontools nvme-cli dmidecode util-linux pciutils memtester stress-ng stressapptest fio
