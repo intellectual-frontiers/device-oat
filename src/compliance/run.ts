@@ -1,4 +1,5 @@
 // @satisfies 015-FR-001
+// @satisfies 015-FR-002
 /** Continuous compliance S1 (spec 015): run the baseline, snapshot osquery, write chained OpenTelemetry log records, verify the chain. */
 import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync } from "node:fs";
