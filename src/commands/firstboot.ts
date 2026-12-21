@@ -195,8 +195,8 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
     dropEphemeral(paths.var);
     const d = await note(label, body, 24 * 3600_000);
     switch (d) {
-      case "sent": removeKey(); if (cfg.afterFirstRun === "poweroff") { sayOk("powering off now"); await run("systemctl", ["poweroff"], { timeoutMs: 30_000 }); } break;
-      case "no-mail-config": sayAsk(`no email possible. The verdict is saved in ${join(paths.var, "final.txt")} and on screen. Powering off in 60 s.`); await Bun.sleep(60_000); if (cfg.afterFirstRun === "poweroff") await run("systemctl", ["poweroff"], { timeoutMs: 30_000 }); break;
+      case "sent": removeKey(); if (cfg.afterFirstRun === "poweroff") { if (isReuseVerdict(label)) { sayOk("REUSE: restarting now as a normal machine"); await run("systemctl", ["reboot"], { timeoutMs: 30_000 }); } else { sayOk("powering off now"); await run("systemctl", ["poweroff"], { timeoutMs: 30_000 }); } } break;
+      case "no-mail-config": sayAsk(`no email possible. The verdict is saved in ${join(paths.var, "final.txt")} and on screen. ${isReuseVerdict(label) ? "Restarting" : "Powering off"} in 60 s.`); await Bun.sleep(60_000); if (cfg.afterFirstRun === "poweroff") await run("systemctl", [isReuseVerdict(label) ? "reboot" : "poweroff"], { timeoutMs: 30_000 }); break;
       case "rejected": removeKey(); sayBad(`THE MAIL SERVICE REJECTED THE VERDICT (bad token or unverified sender). Staying on so nothing is lost. Read it with: device-oat report  (or ${join(paths.var, "final.txt")})`); break;
       case "gave-up": sayBad(`could not deliver the email for 24 h. Staying on. The verdict is in ${join(paths.var, "final.txt")}`); break;
     }

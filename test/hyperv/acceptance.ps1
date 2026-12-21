@@ -3,7 +3,7 @@
   Fast functional acceptance loop on Hyper-V: one golden VM, a checkpoint, and `device-oat acceptance-vm` per commit. No stick image rebuild.
 .DESCRIPTION
   Prepare the golden VM once (or after a stick image change):
-    1. Install it from the stick image by following the README; it powers off at READY TO TRIAGE. Remove the stick drive.
+    1. Install it from the stick image by following the README; it shows MINIMAL SYSTEM INSTALLED, press any key to shut down. Remove the stick drive.
     2. Power it on, log in as snshah (change the first password), add your public key to ~/.ssh/authorized_keys.
     3. sudo systemctl disable --now device-oat-firstboot   (otherwise every boot of the checkpoint starts the hour-long tests)
     4. sudo poweroff, then run this script with -MakeGolden.

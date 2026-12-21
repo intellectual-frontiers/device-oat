@@ -1,0 +1,4 @@
+# 016 Stick flow (owner, 2026-12-21; supersedes the READY-boot of spec 006)
+
+1. Boot the stick; early email. 2. Suggest a name (spec 013), confirm or edit. 3. First disk: quick format, Debian 13 slim copied from the stick, latest updates applied, sshd. 4. Green end screen: "MINIMAL SYSTEM INSTALLED, press any key to shut down, remove the stick now"; INSTALL FINISHED email says the same; the machine powers off (key or 10 min). 5. Next power-on: tests and forensics start at once (`firstboot.done` is written by the installer, so there is no READY boot; the network and remote-manageability gates run inside the tests). 6. Verdict: REUSE restarts the machine, released, as a normal server; RETIRE (or anything else) powers it off.
+Goal: a junior devops person or a non-technical person can do it from the emails and screens alone.

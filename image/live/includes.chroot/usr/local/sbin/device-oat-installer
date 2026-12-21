@@ -183,6 +183,9 @@ ch nft -c -f /etc/nftables.conf >>"$LOG" 2>&1 || fail "the firewall rules do not
 mkdir -p $T/etc/sysctl.d; printf 'kernel.panic = 20\nkernel.panic_on_oops = 1\nkernel.softlockup_panic = 1\n' > $T/etc/sysctl.d/90-device-oat.conf   # a crashed kernel restarts itself and the next mail says so
 ch systemctl enable avahi-daemon >>"$LOG" 2>&1 || warn "avahi (name.local) not enabled"
 ch systemctl unmask ssh.service >>"$LOG" 2>&1; ch systemctl enable nftables ssh >>"$LOG" 2>&1 || fail "could not enable the firewall and ssh"
+# latest Debian updates (needs the network the installer already uses for mail; a failure is reported, not fatal)
+ok "Applying the latest Debian 13 updates (up to 15 minutes)..."
+{ timeout 900 chroot $T /usr/bin/env DEBIAN_FRONTEND=noninteractive LC_ALL=C sh -c 'apt-get update -qq && apt-get -y -qq -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef upgrade'; } >>"$LOG" 2>&1 || warn "could not apply updates now (no network or mirror busy); the machine can update itself later"
 # forensic logging (fleet module): heartbeat, boot ledger (clean stop vs power loss vs hang), persistent journal, osquery snapshots.
 # F5 (watchdog) is already set by device-oat; F7 (second collector) and F9 (second account) are replaced by the device-oat collector and s-device-oat.
 FCR_SKIP="F5 F7 F9" ch bash /opt/device-oat/forensics.sh apply >>"$LOG" 2>&1 || warn "forensic logging module reported a problem (see log)"
@@ -212,14 +215,13 @@ wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/o
 sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/null || umount -R -l $T
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
 log "INSTALLED mode=$([ $efi = 1 ] && echo UEFI || echo BIOS) disk=$disk"
-if [ $efi = 1 ]; then FIN="The computer will restart by itself in a few seconds. If it shows the installer again, or a menu, pull out the USB stick now and press the power button."; else FIN="The computer is about to switch itself OFF. When it is off: 1) pull out the USB stick, 2) press the power button."; fi
-timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, PULL OUT THE USB STICK" "WHAT HAPPENED: the install on $SUMMARY finished and passed its own checks. It copied a ready-made Debian 13 image from the stick (not a from-scratch installer run) and only quick-formatted the disk: old data elsewhere on the disk was NOT securely wiped. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)").
+# the tests start by themselves at the next power-on: no second "READY" boot
+install -d -m 2750 -o root -g adm $T/var/device-oat; date -u +%FT%TZ > $T/var/device-oat/firstboot.done
+FIN="Press any key on the screen (or wait 10 minutes): the computer switches itself off. Then 1) PULL OUT THE USB STICK, 2) press the power button."
+timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, REMOVE THE USB STICK" "WHAT HAPPENED: the minimal system (Debian 13 slim with the latest updates, SSH and the device-oat test software) is installed on $SUMMARY and passed its own checks. It was COPIED from the stick and the disk was only quick-formatted: old data elsewhere on the disk was NOT securely wiped. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)"). Computer name: $HOST.
 WHAT TO DO NOW: $FIN
-WHAT HAPPENS NEXT: the computer starts from its own disk, checks that it has a network and emails READY TO TRIAGE with the next steps. Expect it within about 5 minutes. After that it switches itself off, and the next time you press the power button the tests start." || true
-[ $efi = 1 ] && ok "INSTALLED. Rebooting once into the new system to check it starts and has a network; it then emails READY TO TRIAGE and switches itself off. REMOVE THE STICK when it does."
-[ $efi = 1 ] || warn "Legacy BIOS: if the stick is still first in the boot order, it will tell you to remove it."
-if [ $efi = 1 ]; then sleep 10; systemctl reboot
-else   # legacy BIOS: the stick may stay first in the boot order and would start the installer again, so switch off instead
-  bad "INSTALLED.  NOW: 1) PULL OUT THE USB STICK   2) PRESS THE POWER BUTTON.  The machine then checks itself and emails READY TO TRIAGE."
-  sleep 30; systemctl poweroff
-fi
+WHAT HAPPENS NEXT: when you press the power button the computer starts from its own disk and begins the tests by itself (a TRIAGE STARTED email arrives within a few minutes with the address to log in). Hours later a VERDICT email says REUSE (the machine restarts as a normal server), or RETIRE (it switches itself off: the hardware can be thrown away or recycled)." || true
+printf '\033[1;97;42m\n   MINIMAL SYSTEM INSTALLED  -  %s   \n\033[0m\n' "$HOST"
+printf '\033[1;93m   1.  Press any key to shut down.\n   2.  REMOVE THE USB STICK NOW.\n   3.  Press the power button and follow the emailed instructions.\033[0m\n\n'
+if have_tty; then read -r -n1 -s -t 600 _ </dev/tty 2>/dev/null || true; else sleep 30; fi
+systemctl poweroff
