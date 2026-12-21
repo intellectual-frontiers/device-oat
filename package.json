@@ -14,11 +14,12 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test ./test",
-    "check": "bun run typecheck && bun run model && bun run test",
+    "check": "bun run typecheck && bun run ratchet && bun run model && bun run test",
     "build": "bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/device-oat",
     "start": "bun src/cli.ts",
     "gen": "bun tools/model.ts gen",
-    "model": "bun tools/model.ts check"
+    "model": "bun tools/model.ts check",
+    "ratchet": "bun tools/ratchet.ts"
   },
   "devDependencies": {
     "@types/bun": "latest",

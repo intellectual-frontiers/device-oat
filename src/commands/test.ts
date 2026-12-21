@@ -43,7 +43,12 @@ class Watchdog {
   readonly cap: Level;
   aborted = false;
   readonly limits; readonly tj;
-  constructor(cpuModel: string, tjmaxSetting: number | null, private readonly t: Telemetry, private readonly onAbort: () => void, private readonly note: (m: string) => void, private readonly h: HeatOptions) {
+  private readonly t: Telemetry;
+  private readonly onAbort: () => void;
+  private readonly note: (m: string) => void;
+  private readonly h: HeatOptions;
+  constructor(cpuModel: string, tjmaxSetting: number | null, t: Telemetry, onAbort: () => void, note: (m: string) => void, h: HeatOptions) {
+    this.t = t; this.onAbort = onAbort; this.note = note; this.h = h;
     this.tj = cpuTjmax(tjmaxSetting, cpuSensors(), cpuModel);
     this.limits = limitsFromTjmax(this.tj.tjmax);
     // a machine that lost power during the last burn starts lower: one step under the level that was active

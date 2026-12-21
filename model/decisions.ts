@@ -1,6 +1,6 @@
 import type { Decision } from "./schema.ts";
 
-export const decisions = [
+export const decisions: readonly Decision[] = [
   {
     id: "dec-1",
     date: "2026-12-21",
@@ -31,4 +31,14 @@ export const decisions = [
     articles: ["art-drift", "art-facts"],
     check: { kind: "command", run: "bun run model" },
   },
-] as const satisfies readonly Decision[];
+  {
+    id: "dec-4",
+    date: "2026-12-21",
+    question: "What should be built next?",
+    answer: "Capability 1, the compiler ratchet: flags listed as data in model/compiler.ts, held by `bun run ratchet`; skipLibCheck is off everywhere because the repository has no libraries of its own.",
+    ownersWords: "Chose \"Compiler ratchet (capability 1)\" on the decision card.",
+    scope: ["compiler"],
+    articles: ["art-compiler"],
+    check: { kind: "command", run: "bun run ratchet" },
+  },
+];

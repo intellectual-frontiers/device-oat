@@ -1,7 +1,7 @@
 /** Pure installer planning: which disk gets Debian, and how it is partitioned. No I/O here. */
 import type { DiskIdentity } from "../domain/types.ts";
 
-export const MIN_INSTALL_BYTES = 9 * 1024 ** 3;
+export const MIN_INSTALL_BYTES: number = 9 * 1024 ** 3;
 
 /** What the target disk holds now. "device-oat" = a finished device-oat install (never erased unattended). */
 export type Existing = "none" | "foreign" | "device-oat";

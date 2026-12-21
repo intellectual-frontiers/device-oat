@@ -25,7 +25,7 @@ export const parseFwupd = (devicesJson: string, updatesJson: string): readonly F
 
 export const behind = (ds: readonly FwDevice[]): readonly FwDevice[] => ds.filter((d) => d.newest !== null && d.newest !== d.current);
 
-export const biosAgeYears = (date: string, now = new Date()): number | null => {
+export const biosAgeYears = (date: string, now: Date = new Date()): number | null => {
   const m = /(\d{4})-(\d{2})-(\d{2})|(\d{2})\/(\d{2})\/(\d{4})/.exec(date);
   const t = m === null ? NaN : m[1] !== undefined ? Date.UTC(+m[1], +m[2]! - 1, +m[3]!) : Date.UTC(+m[6]!, +m[4]! - 1, +m[5]!);
   return Number.isNaN(t) ? null : (now.getTime() - t) / (365.25 * 86400_000);

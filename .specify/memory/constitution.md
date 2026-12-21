@@ -101,6 +101,7 @@ Keep the base tsconfig at its strictest (strict, exactOptionalPropertyTypes, noU
 
 Checks:
 - `bun run typecheck`
+- `bun run ratchet`
 - capability cap-1
 
 ### 11. Drift is prevented by proof, then by types, then by tripwires
@@ -131,7 +132,7 @@ Checks:
 
 ## Drift capabilities, built in this order
 
-1. **Compiler ratchet** (`cap-1`, not-started): isolatedDeclarations on, skipLibCheck off for our own libraries, and a check that fails if a base compiler flag is loosened. Check: NOT YET BUILT: tsconfig flag ratchet
+1. **Compiler ratchet** (`cap-1`, done): isolatedDeclarations on, skipLibCheck off for our own libraries, and a check that fails if a base compiler flag is loosened. Check: `bun run ratchet`
 2. **Type tests** (`cap-2`, not-started): Each spec carries compile-time assertions of its own shape, and each library's public declarations are digested so a surface change names its decision. Check: NOT YET BUILT: compile-time shape assertions and a public-declaration digest
 3. **Model checking** (`cap-3`, not-started): Release, wipe and merge gates are typed state machines whose every transition, illegal ones included, a check explores, with an SMT solver (Z3 as WebAssembly) or Quint for the invariants where one can run. Check: NOT YET BUILT: typed gate state machines explored exhaustively
 4. **Specs bind code** (`cap-4`, not-started): Code declares the requirement it satisfies, and a requirement with no code, or code citing a retired requirement, fails. Check: NOT YET BUILT: requirement-to-code binding check (9 FR ids in specs, 1 cited in code today)

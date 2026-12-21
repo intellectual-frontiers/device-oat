@@ -11,7 +11,7 @@ export const constitution: Constitution = {
     "This constitution wins over specs, plans and tasks. It is typed data in `model/constitution.ts`; `.specify/memory/constitution.md` is generated from it by `bun run gen` and is never edited by hand. A change to it needs an explicit statement of why, recorded as a decision in `model/decisions.ts`.",
 };
 
-export const articles = [
+export const articles: readonly Article[] = [
   {
     id: "art-permanent",
     title: "Permanent, on the device (NON-NEGOTIABLE)",
@@ -117,6 +117,7 @@ export const articles = [
     scope: ["compiler"],
     checks: [
       { kind: "command", run: "bun run typecheck" },
+      { kind: "command", run: "bun run ratchet" },
       { kind: "capability", capability: "cap-1" },
     ],
   },
@@ -150,16 +151,16 @@ export const articles = [
       { kind: "reason", why: "Whether a fact was put in the model and not left in chat cannot be proved by a tool; the generated-file check only proves the Markdown matches the model." },
     ],
   },
-] as const satisfies readonly Article[];
+];
 
-export const capabilities = [
+export const capabilities: readonly Capability[] = [
   {
     id: "cap-1",
     order: 1,
     title: "Compiler ratchet",
     words: "isolatedDeclarations on, skipLibCheck off for our own libraries, and a check that fails if a base compiler flag is loosened.",
-    status: "not-started",
-    check: { kind: "unbuilt", what: "tsconfig flag ratchet" },
+    status: "done",
+    check: { kind: "command", run: "bun run ratchet" },
   },
   {
     id: "cap-2",
@@ -217,4 +218,4 @@ export const capabilities = [
     status: "in-progress",
     check: { kind: "command", run: "bun run model" },
   },
-] as const satisfies readonly Capability[];
+];

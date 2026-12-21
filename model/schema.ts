@@ -60,3 +60,9 @@ export interface Constitution {
   readonly amended: IsoDate;
   readonly governance: string;
 }
+
+/** One compiler option of the base tsconfig and the value it must keep. */
+export interface RequiredFlag {
+  readonly flag: string;
+  readonly value: boolean;
+}
