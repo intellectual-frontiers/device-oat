@@ -209,7 +209,15 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     { const sn = await snapshotWithErrors(); partsBefore = sn.parts; for (const e of sn.errors) { sayAsk(`osquery: ${e}`); await t.log("WARN", `osquery query failed: ${e}`); } }
      ledger?.addComponents(toRows(runId, "before", partsBefore));
     banner(3, 6, "Testing memory, processor and disks", `This is the long part. The burn-in alone takes about ${Math.round(prof.burnSecs / 60)} min; it pauses by itself if the machine gets too hot.`);
-    const wd = new Watchdog(inventory.cpu.model, o.tjmax, t, () => undefined, (m) => { endTick(); sayBad(m); void mail("HEAT", m); }, { stateDir: paths.var, fullLoad: o.fullLoad === true, maxLevel: o.maxLevel ?? 100, onEase: (subj, body) => { void mail(subj, body); } });
+    // heat mails are rate-limited: one per 20 minutes, the next one says how many were held back (4X4 BOX 2026-12-21: 16 mails in 20 minutes)
+    let lastHeatMail = 0; let heldBack = 0;
+    const heatMail = (subj: string, body: string): void => {
+      const nowMs = Date.now();
+      if (lastHeatMail !== 0 && nowMs - lastHeatMail < 20 * 60_000) { heldBack++; return; }
+      lastHeatMail = nowMs;
+      void mail(subj, heldBack > 0 ? `${body}\n\n(${heldBack} similar heat messages in the last 20 minutes were not emailed; they are in the log and the report.)` : body); heldBack = 0;
+    };
+    const wd = new Watchdog(inventory.cpu.model, o.tjmax, t, () => undefined, (m) => { endTick(); sayBad(m); heatMail("HEAT", m); }, { stateDir: paths.var, fullLoad: o.fullLoad === true, maxLevel: o.maxLevel ?? 100, onEase: (subj, body) => { heatMail(subj, body); } });
     wdBox.w = wd;
     const wdDone = wd.start();
     const started = Date.now();
