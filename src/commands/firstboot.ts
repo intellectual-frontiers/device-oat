@@ -4,6 +4,7 @@
  *  A machine whose acceptance is finished never re-tests itself at boot. */
 import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { networkInterfaces, hostname } from "node:os";
+import { applyUpdates, needsRetry, readUpdateResult } from "./updates.ts";
 import { lookup } from "node:dns/promises";
 import { join } from "node:path";
 import { type Paths } from "../core/paths.ts";
@@ -189,9 +190,12 @@ export const firstboot = async (paths: Paths, telemetryEndpoint: string): Promis
     if (cfg.afterFirstRun === "poweroff") await run("systemctl", ["poweroff"], { timeoutMs: 30_000 });
     return 0;
   }
+  // Debian updates that failed or were skipped at install time are tried again now that the machine is on its own disk and network
+  let updateLine = readUpdateResult(paths.var);
+  if (needsRetry(updateLine)) { sayAsk(`Debian updates did not run at install (${updateLine}). Trying again now.`); updateLine = await applyUpdates(paths.var); (needsRetry(updateLine) ? sayAsk : sayOk)(`Debian updates: ${updateLine}`); }
   if (!existsSync(startedMarker)) {
     const expect = new Date(Date.now() + ({ quick: 1, moderate: 0.5, standard: 3, thorough: 10 }[cfg.depth]) * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " UTC";
-    const body = `${connectText(hostname(), addrs(), "snshah", expect)}\n\nSYSTEM\n${inv.system.manufacturer} ${inv.system.product} serial ${inv.system.serial}\nCPU ${inv.cpu.model} (${inv.cpu.threads} threads)\nRAM ${inv.memory.totalMiB} MiB\nEmail configured: ${mail !== null ? "yes" : "NO"}\nDisks and network are listed in the report.`;
+    const body = `${connectText(hostname(), addrs(), "snshah", expect)}\n\nSYSTEM\n${inv.system.manufacturer} ${inv.system.product} serial ${inv.system.serial}\nCPU ${inv.cpu.model} (${inv.cpu.threads} threads)\nRAM ${inv.memory.totalMiB} MiB\nEmail configured: ${mail !== null ? "yes" : "NO"}\nDebian updates: ${updateLine === "" ? "not recorded (older install)" : updateLine}\nDisks and network are listed in the report.`;
     sayOk("tests starting: sending the current address"); console.log(body);
     await note("TRIAGE STARTED", body, 120_000);
     writeAtomic(startedMarker, new Date().toISOString());

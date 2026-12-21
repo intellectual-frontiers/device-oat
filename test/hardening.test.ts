@@ -278,3 +278,14 @@ test("released machines: only REUSE verdicts leave the device-oat screen", () =>
   const unit = require("node:fs").readFileSync("image/live/includes.chroot/etc/systemd/system/device-oat-top.service", "utf8") as string;
   expect(unit).toContain("ConditionPathExists=!/var/device-oat/released");
 });
+
+import { describeUpdate, needsRetry } from "../src/commands/updates.ts";
+test("update sentences are never silent", () => {
+  expect(describeUpdate({ kind: "upgraded", n: 12 })).toBe("12 packages upgraded");
+  expect(describeUpdate({ kind: "current" })).toContain("already current");
+  expect(describeUpdate({ kind: "failed", why: "E: x" })).toBe("FAILED: E: x");
+  expect(describeUpdate({ kind: "skipped", why: "no network" })).toBe("SKIPPED: no network");
+  expect(needsRetry("FAILED: x")).toBe(true);
+  expect(needsRetry("SKIPPED: y")).toBe(true);
+  expect(needsRetry("3 packages upgraded")).toBe(false);
+});
