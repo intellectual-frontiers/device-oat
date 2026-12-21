@@ -37,7 +37,7 @@ export const heartbeatTimer = lines("[Unit]", "Description=FCR forensic heartbea
 export const bootService = lines("[Unit]", "Description=FCR boot ledger (how did the previous boot end)", "After=local-fs.target", "[Service]", "Type=oneshot", `ExecStart=${run("boot")}`, "RemainAfterExit=yes", "[Install]", "WantedBy=multi-user.target");
 
 /** The marker, written only when systemd stops it: that happens on a commanded shutdown, reboot or poweroff and never on a power cut. */
-export const stopService = lines("[Unit]", "Description=FCR clean-stop marker", "DefaultDependencies=no", "Before=shutdown.target umount.target final.target", "[Service]", "Type=oneshot", "RemainAfterExit=yes", "ExecStart=/bin/true", `ExecStop=${run("stop")}`, "[Install]", "WantedBy=sysinit.target");
+export const stopService = lines("[Unit]", "Description=FCR clean-stop marker", "DefaultDependencies=no", "Before=shutdown.target umount.target final.target", "Conflicts=shutdown.target", "[Service]", "Type=oneshot", "RemainAfterExit=yes", "ExecStart=/bin/true", `ExecStop=${run("stop")}`, "[Install]", "WantedBy=sysinit.target");
 
 /** The reader's account: key only, one fixed command, no tunnel, no terminal. */
 export const sshd = lines("# FCR forensics F9", `Match User ${paths.account}`, "  PasswordAuthentication no", "  AuthenticationMethods publickey", `  ForceCommand ${run("shell")}`, "  AllowTcpForwarding no", "  X11Forwarding no", "  PermitTTY no");

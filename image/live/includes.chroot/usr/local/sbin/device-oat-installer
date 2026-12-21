@@ -148,7 +148,7 @@ if [ -r $STICK/device-oat/watch.pub ] && ssh-keygen -l -f $STICK/device-oat/watc
 c="${SSH_ORIGINAL_COMMAND:-}"
 case "$c" in
   "forensics") exec /opt/device-oat/bin/device-oat forensics status ;;
-  "device-oat forensics status"|"device-oat forensics ledger"|"device-oat forensics beats") exec $c ;;
+  "device-oat forensics status"|"device-oat forensics check"|"device-oat forensics ledger"|"device-oat forensics beats") exec $c ;;
   "device-oat status"|"device-oat status --json"|"device-oat bundle"|"device-oat logs"|"device-oat report"|"device-oat rules"|"uptime") exec $c ;;
   "device-oat report "[A-Za-z0-9_.-]*|"device-oat rules "[A-Za-z0-9_.-]*) [[ "$c" =~ ^device-oat\ (report|rules)\ [A-Za-z0-9_.-]+$ ]] && exec $c ;;
 esac
@@ -190,7 +190,7 @@ ok "Applying the latest Debian 13 updates (up to 15 minutes)..."
 # forensic logging (fleet module): heartbeat, boot ledger (clean stop vs power loss vs hang), persistent journal, osquery snapshots.
 # TypeScript module src/forensics (spec 014); the watchdog, collector and read-only account are device-oat's own.
 ch /opt/device-oat/bin/device-oat forensics apply >>"$LOG" 2>&1 || warn "forensic logging module reported a problem (see log)"
-ch systemctl enable fcr-heartbeat.timer fcr-bootledger.service fcr-cleanstop.service fcr-osq.timer >>"$LOG" 2>&1 || warn "forensic logging units not enabled"
+ch systemctl enable fcr-heartbeat.timer fcr-bootledger.service fcr-cleanstop.service >>"$LOG" 2>&1 || warn "forensic logging units not enabled"
 ch dpkg --purge --force-depends live-boot live-boot-initramfs-tools live-config live-config-systemd live-tools >>"$LOG" 2>&1
 ch update-initramfs -u -k all >>"$LOG" 2>&1 || fail "initramfs build failed"
 extra=""; for w in $(cat /proc/cmdline); do case $w in processor.max_cstate=*|idle=*|nvme_core.*|nomodeset|usbcore.*|i8042.*|rootdelay=*) extra="$extra $w";; esac; done
@@ -210,6 +210,7 @@ okk=1; ls $T/boot/vmlinuz-* >/dev/null 2>&1 || okk=0; ch getent passwd snshah >/
 ls $T/boot/initrd.img-* >/dev/null 2>&1 || okk=0
 grep -q "$uuid_root" $T/boot/grub/grub.cfg || okk=0
 [ $okk = 1 ] || fail "installed, but a self-check failed (kernel, user, sshd or boot loader): see the log"
+mkdir -p $T/var/device-oat; date -u +%FT%TZ > $T/var/device-oat/firstboot.done   # first start goes straight to the tests (no READY boot); written BEFORE the unmount
 date -u +%FT%TZ > $T/etc/device-oat/installed          # written last: only a verified install carries the marker
 cp "$LOG" $T/var/device-oat/installer.log 2>/dev/null
 wait $NOTIFY_PID 2>/dev/null; mkdir -p $T/var/device-oat; [ -d /var/device-oat/outbox ] && cp -a /var/device-oat/outbox $T/var/device-oat/ 2>/dev/null; chown -R root:adm $T/var/device-oat 2>/dev/null; ch chown -R root:adm /var/device-oat; chmod 2750 $T/var/device-oat; chmod -R g+rX,o-rwx $T/var/device-oat   # adm (snshah) may read state and verdicts; the mail key stays root-only 0600
@@ -217,7 +218,6 @@ sync; umount -R $T/run $T/sys $T/proc $T/dev 2>/dev/null; umount -R $T 2>/dev/nu
 if [ $efi = 1 ]; then e=$(efibootmgr | awk '/device-oat/{sub(/^Boot/,"",$1);sub(/\*/,"",$1);print $1;exit}'); [ -n "$e" ] && efibootmgr -n "$e" >/dev/null 2>&1; fi
 log "INSTALLED mode=$([ $efi = 1 ] && echo UEFI || echo BIOS) disk=$disk"
 # the tests start by themselves at the next power-on: no second "READY" boot
-install -d -m 2750 -o root -g adm $T/var/device-oat; date -u +%FT%TZ > $T/var/device-oat/firstboot.done
 FIN="Press any key on the screen (or wait 10 minutes): the computer switches itself off. Then 1) PULL OUT THE USB STICK, 2) press the power button."
 timeout 90 "$OAT" notify "$HOST: INSTALL FINISHED, REMOVE THE USB STICK" "WHAT HAPPENED: the minimal system (Debian 13 slim with the latest updates, SSH and the device-oat test software) is installed on $SUMMARY and passed its own checks. It was COPIED from the stick and the disk was only quick-formatted: old data elsewhere on the disk was NOT securely wiped. Boot mode used: $([ $efi = 1 ] && echo UEFI || echo "old BIOS (legacy)"). Computer name: $HOST.
 WHAT TO DO NOW: $FIN

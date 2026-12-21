@@ -87,7 +87,7 @@ const doShell = async (): Promise<number> => {
 export const forensicsMain = async (command: string): Promise<number> => {
   switch (command) {
     case "check": case "apply":
-      if (process.getuid?.() !== 0) { console.error("run as root"); return 1; }
+      if (command === "apply" && process.getuid?.() !== 0) { console.error("run as root"); return 1; }
       return run(steps(), command === "apply", console.log);
     case "heartbeat": doHeartbeat(); return 0;
     case "boot": doBoot(); return 0;
