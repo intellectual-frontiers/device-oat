@@ -14,4 +14,12 @@ describe("load governor", () => {
   test("raises the load again once cool", () => { let g: Gov = { ...startGov(), level: 25 }; g = run(g, Array(30).fill(60), 80); expect(g.level).toBeGreaterThan(25); });
   test("after a power loss the next run starts lower", () => { expect(capAfterCrash(100)).toBe(75); expect(capAfterCrash(50)).toBe(25); expect(capAfterCrash(25)).toBe(25); });
   test("average level is time weighted", () => { expect(averageLevel({ 25: 0, 50: 10, 75: 0, 100: 10 })).toBe(75); });
+  test("duty-cycle wobble of a few degrees does not hold the load at 25% when the chip is far under the limit (NUC 2026-12-20: stuck for 3 hours)", () => {
+    const wobble = Array.from({ length: 60 }, (_, i) => (i % 2 === 0 ? 64 : 68) + (i % 3));   // ticks 2 s apart, no net rise
+    expect(run(startGov(100, 25), wobble, 85).level).toBe(100);
+  });
+  test("a real, steady rise still blocks ramp-up", () => {
+    const rising = Array.from({ length: 30 }, (_, i) => 62 + i * 0.6);   // +3.6 C per 12 s, still under soft-8
+    expect(run(startGov(100, 25), rising.slice(0, 12), 85).level).toBeLessThan(100);
+  });
 });

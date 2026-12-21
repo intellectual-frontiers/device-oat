@@ -261,6 +261,14 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return 0;
     }
     case "logs": {
+      // the test's own progress lives in firstboot.log (the run prints there), the collector and osquery in the journal: show the test log first, then the services
+      const fb = join(paths.var, "firstboot.log");
+      if (existsSync(fb)) {
+        console.log("=== test log (last 200 lines of firstboot.log) ===");
+        if (cmd.follow) { const t = Bun.spawn(["tail", "-n", "50", "-F", fb], { stdout: "inherit", stderr: "inherit" }); return t.exited; }
+        const t = Bun.spawnSync(["tail", "-n", "200", fb]); process.stdout.write(t.stdout.toString().replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r/g, ""));
+        console.log("\n=== services (collector, osquery) ===");
+      }
       const p = Bun.spawn(["journalctl", ...logsArgs(cmd.follow)], { stdout: "inherit", stderr: "inherit" });
       return p.exited;
     }

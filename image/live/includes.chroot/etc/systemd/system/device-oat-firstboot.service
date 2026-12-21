@@ -9,8 +9,8 @@ ConditionPathExists=/etc/device-oat/installed
 Type=simple
 ExecStart=/opt/device-oat/bin/device-oat firstboot
 StandardInput=null
-StandardOutput=file:/var/device-oat/firstboot.log
-StandardError=file:/var/device-oat/firstboot.log
+StandardOutput=append:/var/device-oat/firstboot.log
+StandardError=append:/var/device-oat/firstboot.log
 Environment=LANG=C.UTF-8
 Restart=on-failure
 RestartSec=30

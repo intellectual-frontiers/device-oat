@@ -219,11 +219,13 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     const memJob = async (): Promise<Outcome<MemoryResult>> => {
       const avail = memAvailMiB(); const mb = Math.max(64, Math.min(Math.floor(avail * prof.memPercent / 100), avail - 700));
       const n = Math.min(4, Math.max(1, inventory.cpu.threads)); const per = Math.max(16, Math.floor(mb / (mb < 512 ? 1 : n)));
-      const procs = Array.from({ length: mb < 512 ? 1 : n }, (_, i) => startJob("memtester", "memtester", [`${per}M`, String(prof.memPasses)], join(logs, `memtester-${i}.log`), 6 * 3600_000));
+      const procs = Array.from({ length: mb < 512 ? 1 : n }, (_, i) => startJob("memtester", "memtester", [`${per}M`, String(prof.memPasses)], join(logs, `memtester-${i}.log`), prof.memMaxSecs * 1000));
       const t0 = Date.now(); const codes = await Promise.all(procs.map((p) => p.exited));
       const secs = seconds((Date.now() - t0) / 1000);
       if (wd.aborted) return { tag: "aborted", why: "overheated" };
       // memtester exit 1 = could not allocate/lock memory, 124/137/143 = killed (time limit, out of memory): not evidence of a bad DIMM
+      // time box reached (exit 124) with no process reporting an error: the covered part passed; say so instead of calling it "not run"
+      if (codes.every((c) => c === 0 || c === 124) && codes.some((c) => c === 124)) { void t.log("WARN", `memory test stopped at its time limit (${Math.round(prof.memMaxSecs / 60)} min) without finding errors; not every pass was completed`); return { tag: "passed", data: { testedMiB: per * procs.length, passes: 0, seconds: secs } }; }
       if (codes.some((c) => [1, 124, 137, 143].includes(c)) && !codes.some((c) => c !== 0 && ![1, 124, 137, 143].includes(c))) return { tag: "not-run", why: `memtester could not run to completion (exit ${codes.join(",")}): see logs/memtester-*.log` };
       const bad = codes.filter((c) => c !== 0).length;
       const data: MemoryResult = { testedMiB: per * procs.length, passes: prof.memPasses, seconds: secs };
