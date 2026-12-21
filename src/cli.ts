@@ -273,7 +273,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "firstboot": return firstboot(paths, "http://127.0.0.1:4318");
     case "notify": {
       const mail = await Bun.file(paths.mailConf).text().then((t) => { const c = parseMailConf(t); return c.tag === "ok" ? c.value : null; }).catch(() => null);
-      const sent = await deliver(paths.var, mail, cmd.subject, cmd.body, (() => { let last = ""; return (m: string): void => { const k = m.replace(/\d+/g, "#"); if (k !== last) { console.log(m); last = k; } }; })(), 600_000);
+      const sent = await deliver(paths.var, mail, cmd.subject, cmd.body, (() => { let last = ""; return (m: string): void => { const calm = m.startsWith("email not sent (will retry)") ? `email "${cmd.subject}" is waiting for the mail service; it keeps trying in the background (nothing for you to do)` : m; const k = calm.replace(/\d+/g, "#"); if (k !== last) { console.log(calm); last = k; } }; })(), 600_000);
       return sent === "sent" ? 0 : 1;
     }
     case "sql": {
