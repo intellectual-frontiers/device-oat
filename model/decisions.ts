@@ -491,4 +491,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-sql-first"],
     check: { kind: "unbuilt", what: "the osqueryx executable (spec 028 FR-013 to FR-015)" },
   },
+  {
+    id: "dec-50",
+    date: "2026-12-22",
+    question: "What are the operations CLI and its configuration called, and where does the configuration live?",
+    answer: "The operations CLI is `device-ops` (interactive operational work) and `device-oat` stays the acceptance-test part; the repository will be renamed to device-ops. Configuration is typed TypeScript in s-device-ops' XDG directory (~/.config/device-ops/<X>.ts), never hard-coded: no organisation's mail relay, forward address or sender in the program. Plan in spec 029 (one binary with two names, a validated snapshot for root services); not built, no rename yet.",
+    ownersWords: "the `ops` CLI should be called `device-ops` since we'll be changing the `device-oat` repo name to `device-ops` repo too. `device-ops` is the interactive, operational work and `device-oat` is the name for the operational acceptance test parts; also, make sure that the `device-ops` configurations like SMTP email and other settings are not hard-coded, they should be specified as part of `s-device-ops` $XDG by default in `~/.config/device-ops/<X>.ts` by default.",
+    scope: ["device"],
+    articles: ["art-never-silent"],
+    check: { kind: "unbuilt", what: "device-ops CLI name and typed XDG configuration (spec 029)" },
+  },
 ];

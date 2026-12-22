@@ -515,3 +515,13 @@ Decision: In its own executable, separate from device-oat, written in strongly t
 Owner's words: put the osquery extensions subsystem as a new executable written in C / Rust or Bun (whichever is easier and smaller to manage as a single executable). the package will be called `device-osqueryx` unless you have a better name.
 
 Check: NOT YET BUILT: the osqueryx executable (spec 028 FR-013 to FR-015)
+
+## dec-50: What are the operations CLI and its configuration called, and where does the configuration live?
+
+2026-12-22 · scope: device · articles: art-never-silent
+
+Decision: The operations CLI is `device-ops` (interactive operational work) and `device-oat` stays the acceptance-test part; the repository will be renamed to device-ops. Configuration is typed TypeScript in s-device-ops' XDG directory (~/.config/device-ops/<X>.ts), never hard-coded: no organisation's mail relay, forward address or sender in the program. Plan in spec 029 (one binary with two names, a validated snapshot for root services); not built, no rename yet.
+
+Owner's words: the `ops` CLI should be called `device-ops` since we'll be changing the `device-oat` repo name to `device-ops` repo too. `device-ops` is the interactive, operational work and `device-oat` is the name for the operational acceptance test parts; also, make sure that the `device-ops` configurations like SMTP email and other settings are not hard-coded, they should be specified as part of `s-device-ops` $XDG by default in `~/.config/device-ops/<X>.ts` by default.
+
+Check: NOT YET BUILT: device-ops CLI name and typed XDG configuration (spec 029)

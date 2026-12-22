@@ -147,6 +147,16 @@ export const requirements: readonly Requirement[] = [
   { id: "028-FR-013", status: "active" },
   { id: "028-FR-014", status: "active" },
   { id: "028-FR-015", status: "active" },
+  { id: "029-FR-001", status: "active" },
+  { id: "029-FR-002", status: "active" },
+  { id: "029-FR-003", status: "active" },
+  { id: "029-FR-004", status: "active" },
+  { id: "029-FR-005", status: "active" },
+  { id: "029-FR-006", status: "active" },
+  { id: "029-FR-007", status: "active" },
+  { id: "029-FR-008", status: "active" },
+  { id: "029-FR-009", status: "active" },
+  { id: "029-FR-010", status: "active" },
 ];
 
 /** Baseline: active requirements no code declares yet. It may only shrink: an entry that is now bound must be removed. dec-8 */
@@ -252,4 +262,14 @@ export const unbound: readonly RequirementId[] = [
   "028-FR-013",
   "028-FR-014",
   "028-FR-015",
+  "029-FR-001",
+  "029-FR-002",
+  "029-FR-003",
+  "029-FR-004",
+  "029-FR-005",
+  "029-FR-006",
+  "029-FR-007",
+  "029-FR-008",
+  "029-FR-009",
+  "029-FR-010",
 ];
