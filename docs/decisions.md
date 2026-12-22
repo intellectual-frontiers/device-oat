@@ -609,3 +609,13 @@ Decision: Yes, one append-only write: the role operator may only INSERT into job
 Owner's words: Allow one append-only job_request write through device-query? Yes, closed list of safe jobs (owner's tap on the decision card, 2026-12-22): the role operator may only INSERT into job_request; the kinds are interrogate, fast burn-in, smart-short, comply and firmware-check; wipe and updates stay SSH-only.
 
 Check: NOT YET BUILT: job_request and its supervisor (spec 031 FR-006)
+
+## dec-58: Where do fleet queries live?
+
+2026-12-22 · scope: device · articles: art-sql-first
+
+Decision: Not in device-query. device-query serves one device. The fleet is a separate PostgreSQL server on a central machine that mounts each device's device-pgdbp service through foreign data wrappers (FDWs) and queries across them. Nothing about fleets goes into device-query.
+
+Owner's words: `device-query` is for single device querying; the "fleet" is not part of `device-query`, it will be a separate PostgreSQL server that will use FDWs to "mount" and query different devices on a central machine elsewhere; don't mix anything related to fleets in `device-query`.
+
+Check: NOT YET BUILT: the separate fleet PostgreSQL server (its own repo, FDWs over device-pgdbp)

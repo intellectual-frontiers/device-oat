@@ -571,4 +571,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-safe-by-default"],
     check: { kind: "unbuilt", what: "job_request and its supervisor (spec 031 FR-006)" },
   },
+  {
+    id: "dec-58",
+    date: "2026-12-22",
+    question: "Where do fleet queries live?",
+    answer: "Not in device-query. device-query serves one device. The fleet is a separate PostgreSQL server on a central machine that mounts each device's device-pgdbp service through foreign data wrappers (FDWs) and queries across them. Nothing about fleets goes into device-query.",
+    ownersWords: "`device-query` is for single device querying; the \"fleet\" is not part of `device-query`, it will be a separate PostgreSQL server that will use FDWs to \"mount\" and query different devices on a central machine elsewhere; don't mix anything related to fleets in `device-query`.",
+    scope: ["device"],
+    articles: ["art-sql-first"],
+    check: { kind: "unbuilt", what: "the separate fleet PostgreSQL server (its own repo, FDWs over device-pgdbp)" },
+  },
 ];
