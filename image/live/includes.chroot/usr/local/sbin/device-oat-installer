@@ -224,19 +224,24 @@ if [ -r $STICK/device-oat/ops.pub ] && ssh-keygen -l -f $STICK/device-oat/ops.pu
 #!/bin/bash
 # forced command for s-device-ops: `device-oat ops <verb>` with a verb from the fixed list in the binary; nothing else
 c="${SSH_ORIGINAL_COMMAND:-}"
-[[ "$c" =~ ^device-oat\ ops\ [a-z-]+$ ]] && exec sudo /opt/device-oat/bin/device-oat ops "${c##* }"
+case "$c" in
+  "device-oat ops self-update-check"|"device-oat ops self-update-now"|"device-oat ops apt-upgrade"|"device-oat ops soak-now"|"device-oat ops release"|"device-oat ops restart-otelcol") exec sudo -n /opt/device-oat/bin/device-oat ops "${c##* }" ;;
+esac
 echo "s-device-ops may only run: device-oat ops <verb> (self-update-check, self-update-now, apt-upgrade, soak-now, release, restart-otelcol)" >&2; exit 126
 OPS
   chmod 755 $T/opt/device-oat/bin/oat-ops
   printf 'Match User s-device-ops\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-ops\n' > $T/etc/ssh/sshd_config.d/98-s-device-ops.conf
   { "$OAT" sudoers > $T/etc/sudoers.d/device-oat && chmod 440 $T/etc/sudoers.d/device-oat && ch visudo -cf /etc/sudoers.d/device-oat >>"$LOG" 2>&1; } || fail "could not install the sudo rules for s-device-ops"
-  ok "operations account s-device-ops installed (key from the stick; may run only the listed device-oat ops commands as root)."
+  ok "operations account s-device-ops installed (may run only the listed device-oat ops commands as root; key $(ssh-keygen -l -f $STICK/device-oat/ops.pub | awk '{print $2}'))."
 else
   warn "no device-oat/ops.pub on the stick: no operations account (upgrades need a stick or the human login)."
 fi
 # signed software updates: only when the stick carries the release key (public); without it the machine never updates itself
 if [ -r $STICK/device-oat/update.pub ] && ssh-keygen -l -f $STICK/device-oat/update.pub >/dev/null 2>&1; then install -m 0644 $STICK/device-oat/update.pub $T/etc/device-oat/update.pub; ok "release key installed: signed software updates are possible."
 else warn "no device-oat/update.pub on the stick: this machine will NOT update device-oat by itself."; fi
+# for tests and offline sites: where releases come from (a URL in device-oat/update.url) and/or a release folder carried on the stick (device-oat/release, used as file:///var/device-oat/release)
+[ -r $STICK/device-oat/update.url ] && install -m 0644 $STICK/device-oat/update.url $T/etc/device-oat/update.url
+[ -d $STICK/device-oat/release ] && { mkdir -p $T/var/device-oat/release && cp -r $STICK/device-oat/release/. $T/var/device-oat/release/ && ok "a release folder from the stick was copied (offline updates)."; }
 # a separate look-only account for an AI assistant that watches the tests: key login only, no sudo, may run only the read-only commands in oat-watch
 if [ -r $STICK/device-oat/watch.pub ] && ssh-keygen -l -f $STICK/device-oat/watch.pub >/dev/null 2>&1; then
   ch useradd -m -s /bin/bash -G adm,systemd-journal s-device-oat >>"$LOG" 2>&1 && ch usermod -p '*' s-device-oat >>"$LOG" 2>&1 || fail "could not create the s-device-oat account"
@@ -256,7 +261,7 @@ echo "s-device-oat may only run: device-oat status [--json] | bundle | logs | re
 WATCH
   chmod 755 $T/opt/device-oat/bin/oat-watch
   printf 'Match User s-device-oat\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-watch\n' > $T/etc/ssh/sshd_config.d/99-s-device-oat.conf
-  ok "AI watch account s-device-oat installed (key from the stick; read-only, no sudo)."
+  ok "AI watch account s-device-oat installed (read-only, no sudo; key $(ssh-keygen -l -f $STICK/device-oat/watch.pub | awk '{print $2}'))."
 else
   warn "no valid device-oat/watch.pub on the stick: no AI watch account (the human login still works)."
 fi

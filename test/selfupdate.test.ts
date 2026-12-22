@@ -116,7 +116,8 @@ test("ops refuses an unknown verb and the installer's forced command lists exact
   const p = box();
   expect(await opsCommand(p, "rm -rf", async () => 0, async () => 0)).toBe(126);
   const installer = readFileSync(join(import.meta.dir, "../image/live/includes.chroot/usr/local/sbin/device-oat-installer"), "utf8");
-  for (const v of opsVerbs) expect(installer).toContain(v);
+  for (const v of opsVerbs) expect(installer).toContain(`"device-oat ops ${v}"`);   // the forced command lists each verb literally: an unlisted verb never reaches sudo
+  expect(installer).toContain("sudo -n");
   expect(installer).not.toMatch(/"sudo device-oat/);   // the look-only forced command (oat-watch) has no sudo case
   expect(sha256Hex(new Uint8Array([]))).toHaveLength(64);
 });

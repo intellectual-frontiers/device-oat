@@ -5,6 +5,8 @@
   Plan first, write only with -Apply. Refuses anything that is not a USB disk, is a boot/system disk, or is larger than
   256 GB. The ISO is a hybrid image: it is written raw (no format step needed) and boots on UEFI and legacy BIOS machines.
   After the write, the free space on the stick becomes a FAT32 volume labelled OAT, where reports are saved.
+  -ReleaseDir copies a folder holding a signed release (manifest.json, manifest.json.sig, the binary) to device-oat\release and points the machine at it (file:///var/device-oat/release): offline updates and tests, no network needed.
+  -UpdateUrl writes device-oat\update.url, the https:// (or file://) place releases are fetched from instead of the default GitHub Release.
   -OpsKey copies a PUBLIC ssh key to device-oat\ops.pub: it becomes 's-device-ops', the key-only operations account that may run a fixed list of root commands (software updates, apt upgrade, soak, restart of the collector).
   -UpdateKey copies a PUBLIC ssh key to device-oat\update.pub: the release key that signed software updates must match (without it the machine never self-updates).
   -WatchKey copies a PUBLIC ssh key to device-oat\watch.pub: it becomes the key-only, read-only 's-device-oat' account an AI assistant uses to watch the tests.
@@ -21,7 +23,9 @@ param(
   [string]$MailConf,
   [string]$WatchKey,
   [string]$UpdateKey,
-  [string]$OpsKey
+  [string]$OpsKey,
+  [string]$ReleaseDir,
+  [string]$UpdateUrl
 )
 $ErrorActionPreference = 'Stop'
 if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Run this in an elevated (Administrator) PowerShell.' }
@@ -92,6 +96,8 @@ if ($vol -and $vol.DriveLetter) {
   if ($WatchKey) { [IO.File]::WriteAllText("$dest\watch.pub", ((Get-Content -Raw $WatchKey) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] watch.pub (public key for the AI watch account) copied to $dest" }
   if ($UpdateKey) { [IO.File]::WriteAllText("$dest\update.pub", ((Get-Content -Raw $UpdateKey) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] update.pub (release key: signed software updates are possible)" }
   if ($OpsKey) { [IO.File]::WriteAllText("$dest\ops.pub", ((Get-Content -Raw $OpsKey) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] ops.pub (operations account s-device-ops)" }
+  if ($ReleaseDir) { Copy-Item -Recurse -Force (Join-Path $ReleaseDir '*') (New-Item -ItemType Directory -Force "$dest\release").FullName; [IO.File]::WriteAllText("$dest\update.url", "file:///var/device-oat/release`n", (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] release folder copied (offline updates)" }
+  elseif ($UpdateUrl) { [IO.File]::WriteAllText("$dest\update.url", "$UpdateUrl`n", (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] update.url" }
   Write-Host "[OK] settings and reports live in $dest (mail.conf.example is there too)"
 } else {
   Write-Warning 'Windows did not mount the stick; unplug and replug it, then copy mail.conf into the \device-oat folder by hand.'
