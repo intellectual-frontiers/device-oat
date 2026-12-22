@@ -1,4 +1,4 @@
-/** The wipe gate of spec 010 (R2 to R4) as a state machine; `methods` is the length of the method chain tried on one disk. */
+/** The wipe gate as a state machine; `methods` is the length of the method chain tried on one disk. */
 import { err, ok, type Result } from "../core/result.ts";
 import { assertNever } from "../core/result.ts";
 import type { Machine } from "./machine.ts";

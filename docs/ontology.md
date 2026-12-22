@@ -395,7 +395,6 @@ A state of the wipe gate state machine.
 - source: src/gates/wipe-rules.ts
 - code: `WipeKind` in `src/gates/wipe-rules.ts`
 - cases: `idle`, `listed`, `awaiting-erase-word`, `refused-no-console`, `cancelled`, `erasing`, `verifying`, `certified`, `failed`
-- requirements: 010-R2
 - decisions: dec-6
 
 ## Release gate state

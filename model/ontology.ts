@@ -399,7 +399,7 @@ export const concepts: readonly Concept[] = [
     source: "src/gates/wipe-rules.ts",
     code: { module: "src/gates/wipe-rules.ts", type: "WipeKind" },
     variants: ["idle", "listed", "awaiting-erase-word", "refused-no-console", "cancelled", "erasing", "verifying", "certified", "failed"],
-    requirements: ["010-R2"],
+    requirements: [],
     decisions: ["dec-6"],
   },
   {

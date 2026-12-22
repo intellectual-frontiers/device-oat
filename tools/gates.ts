@@ -5,7 +5,7 @@ import { releaseMachine } from "../src/gates/release.ts";
 import { prove, type Proof } from "../src/gates/smt.ts";
 import { wipeMachine } from "../src/gates/wipe.ts";
 
-/** Chains in spec 010 R3 have 1 to 5 methods; 1 to 6 are explored. */
+/** Chains have 1 to 5 methods; 1 to 6 are explored. */
 export const reports = (): readonly Report[] => [...[1, 2, 3, 4, 5, 6].map((n) => run(wipeMachine(n))), run(releaseMachine()), run(mergeMachine())];
 
 export const failedProofs = (ps: readonly Proof[]): readonly Proof[] => ps.filter((p) => !p.holds);
