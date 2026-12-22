@@ -391,4 +391,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "command", run: "bun test test/selfupdate.test.ts" },
   },
+  {
+    id: "dec-40",
+    date: "2026-12-22",
+    question: "Are logins to a box reported?",
+    answer: "Yes. Spec 024 FR-014..017: every ssh and console login is mailed (who, address, method, key fingerprint, time), failed logins as one summary at most every 15 minutes, repeats coalesced, 20 mails an hour at most, no secrets, and the watcher is a separate service so mail trouble never blocks a login.",
+    ownersWords: "for additional security, all logins to each box should also be mailed to the fleet mailbox.",
+    scope: ["device"],
+    articles: ["art-never-silent"],
+    check: { kind: "command", run: "bun test test/logins.test.ts" },
+  },
 ];

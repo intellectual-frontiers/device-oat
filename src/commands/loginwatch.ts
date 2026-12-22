@@ -1,0 +1,21 @@
+/** `device-oat login-watch`: follows the journal for ssh and console logins and mails them. A separate service: a dead relay or a full queue can never delay a login. */
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { hostname } from "node:os";
+import { type Paths } from "../core/paths.ts";
+import { digest, newPending, onFailure, onLogin, parseAuthLine } from "../security/logins.ts";
+import { sendNotice } from "./notice.ts";
+
+// @satisfies 024-FR-017
+export const loginWatch = async (paths: Paths): Promise<number> => {
+  const p = newPending(); const host = hostname();
+  const send = (o: { readonly label: string; readonly body: string } | null): void => { if (o !== null) void sendNotice(paths, o.label, o.body).catch(() => undefined); };   // fire and forget: never awaited by the reader
+  const j = spawn("journalctl", ["-f", "-o", "cat", "--since=-10min", `--cursor-file=${paths.var}/loginwatch.cursor`, "SYSLOG_IDENTIFIER=sshd", "SYSLOG_IDENTIFIER=sshd-session", "SYSLOG_IDENTIFIER=login"], { stdio: ["ignore", "pipe", "inherit"] });
+  const timer = setInterval(() => send(digest(p, Date.now(), host)), 60_000);
+  const rl = createInterface({ input: j.stdout });
+  rl.on("line", (line) => {
+    const e = parseAuthLine(line); if (e === null) return;
+    if (e.tag === "failed") onFailure(p, e); else send(onLogin(p, e, Date.now(), host));
+  });
+  return new Promise((resolve) => { j.on("close", (code) => { clearInterval(timer); resolve(code ?? 1); }); });
+};

@@ -392,3 +392,13 @@ Decision: Two, each key-only with its own key from the stick: s-device-oat (read
 Owner's words: `s-device-ops` should be the user who can do sudo and other "operations" and manages anything that requires sudo. `s-device-oat` should be the same as the current user who does read-only operational acceptance tests
 
 Check: `bun test test/selfupdate.test.ts`
+
+## dec-40: Are logins to a box reported?
+
+2026-12-22 · scope: device · articles: art-never-silent
+
+Decision: Yes. Spec 024 FR-014..017: every ssh and console login is mailed (who, address, method, key fingerprint, time), failed logins as one summary at most every 15 minutes, repeats coalesced, 20 mails an hour at most, no secrets, and the watcher is a separate service so mail trouble never blocks a login.
+
+Owner's words: for additional security, all logins to each box should also be mailed to the fleet mailbox.
+
+Check: `bun test test/logins.test.ts`

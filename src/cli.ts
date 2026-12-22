@@ -4,6 +4,7 @@ import { VERSION } from "./version.ts";
 import { expectations } from "../model/expected.ts";
 import { hostname } from "node:os";
 import { spawn } from "node:child_process";
+import { loginWatch } from "./commands/loginwatch.ts";
 import { opsCommand } from "./commands/ops.ts";
 import { sudoersText } from "./update/sudoers.ts";
 import { aptUpgradeCommand, selfUpdateCommand, selfUpdateFromGit, selfcheckCommand } from "./commands/updatecmd.ts";
@@ -57,6 +58,7 @@ export type Command =
   | { readonly tag: "self-update"; readonly mode: "check" | "now" | "auto"; readonly fromGit: string | null; readonly repo: string }
   | { readonly tag: "apt-upgrade" }
   | { readonly tag: "sudoers" }
+  | { readonly tag: "login-watch" }
   | { readonly tag: "ops"; readonly verb: string }
   | { readonly tag: "selfcheck" }
   | { readonly tag: "tools" }
@@ -105,6 +107,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "self-update": return { tag: "self-update", mode: rest.includes("--now") ? "now" : rest.includes("--auto") ? "auto" : "check", fromGit: flag("--from-git"), repo: flag("--repo") ?? "https://github.com/intellectual-frontiers/device-oat" };
     case "apt-upgrade": return { tag: "apt-upgrade" };
     case "sudoers": return { tag: "sudoers" };
+    case "login-watch": return { tag: "login-watch" };
     case "ops": return { tag: "ops", verb: rest[0] ?? "" };
     case "selfcheck": return { tag: "selfcheck" };
     case "tools": return { tag: "tools" };
@@ -248,6 +251,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     }
     case "self-update": return cmd.fromGit !== null ? selfUpdateFromGit(paths, cmd.fromGit, cmd.repo) : selfUpdateCommand(paths, cmd.mode);
     case "apt-upgrade": return aptUpgradeCommand(paths);
+    case "login-watch": return loginWatch(paths);
     case "sudoers": process.stdout.write(sudoersText()); return 0;
     case "ops": return opsCommand(paths, cmd.verb,
       async () => { spawn(process.execPath, ["soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },

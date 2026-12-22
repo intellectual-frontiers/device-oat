@@ -1,0 +1,14 @@
+[Unit]
+Description=device-oat: mail every login (ssh, console) and a summary of failed logins
+After=network-online.target systemd-journald.service
+ConditionKernelCommandLine=!boot=live
+ConditionPathExists=/etc/device-oat/installed
+
+[Service]
+ExecStart=/opt/device-oat/bin/device-oat login-watch
+Restart=always
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

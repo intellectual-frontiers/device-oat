@@ -14,7 +14,11 @@ export type Spec024Requirements =
   | "024-FR-010"
   | "024-FR-011"
   | "024-FR-012"
-  | "024-FR-013";
+  | "024-FR-013"
+  | "024-FR-014"
+  | "024-FR-015"
+  | "024-FR-016"
+  | "024-FR-017";
 
 export const spec024: Spec<Spec024Requirements> = {
   number: "024",
@@ -22,6 +26,7 @@ export const spec024: Spec<Spec024Requirements> = {
   title: "Upgrades without a stick: signed self-update, apt upgrade, and two accounts (look-only and operations)",
   ownersWords: [
     { date: "2026-12-22", words: "also, update v0.31+ to be able to accept sudo commands and allow `s-device-oat` to do software upgrades directly from clone or other approaches. it's silly to require the stick for every upgrade." },
+    { date: "2026-12-22", words: "for additional security, all logins to each box should also be mailed to the fleet mailbox." },
     { date: "2026-12-22", words: "`s-device-ops` should be the user who can do sudo and other \"operations\" and manages anything that requires sudo. `s-device-oat` should be the same as the current user who does read-only operational acceptance tests" },
   ],
   blocks: [
@@ -40,5 +45,9 @@ export const spec024: Spec<Spec024Requirements> = {
     "024-FR-011": { text: "two accounts, each key-only with its own key from the stick: s-device-oat (device-oat/watch.pub, forced read-only commands, no sudo, the account the watcher uses) and s-device-ops (device-oat/ops.pub, forced command `device-oat ops <verb>` only, used for upgrades and other root actions); `selfcheck` fails if the sudoers file mentions s-device-oat." },
     "024-FR-012": { text: "`bun tools/release.ts` makes a release: the binary, manifest.json (version, sha256, asset, minVersion, notes) and manifest.json.sig signed with the private release key, which is only ever read there, offline." },
     "024-FR-013": { text: "the stick carries the PUBLIC release key (device-oat/update.pub, written by write-stick -UpdateKey); a systemd timer checks daily and applies after the delay; without update.pub the machine never updates itself and the install says so. NOT BUILT as code: image units and installer only." },
+    "024-FR-014": { text: "every successful login to a machine is mailed through the relay: ssh (any account, key or password) with who, from which address, how (method), which key (public SHA256 fingerprint) and the time, and console logins with who and the time; the account's role (look-only, operations, root, a person) is stated." },
+    "024-FR-015": { text: "failed logins (wrong password, wrong key, unknown user) are only counted and mailed as ONE summary at most every 15 minutes: attempts per address, user names tried, methods." },
+    "024-FR-016": { text: "rate limits: a repeat login of the same user, address, method and key within 30 minutes is counted and reported with the next mail, not mailed again, and no more than 20 login mails an hour are sent, so watchers that log in often and scans cannot flood the inbox." },
+    "024-FR-017": { text: "a mail never contains secrets: it is built only from parsed fields (user, address, method, public key fingerprint, time), never from the raw log line, and no password is ever recorded; the watcher is its own systemd service reading the journal, so a dead relay or full queue cannot delay or block a login." },
   },
 };
