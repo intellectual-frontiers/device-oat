@@ -12,15 +12,14 @@ export type MailConfig =
 export type MailError = { readonly tag: "not-configured"; readonly why: string } | { readonly tag: "send-failed"; readonly why: string; readonly permanent: boolean };
 
 /** Sender identity (owner, 2026-12-20): "Device OAT Service <s-device-oat@erga.fyi>" with subject prefix "[Device OAT] ".
- *  Sticks written earlier carry the old values (device-oat@erga.fyi, "[device-oat]"); they are mapped, so no stick has to be rewritten for this. */
-export const LEGACY_FROM = "device-oat@erga.fyi", NEW_FROM = "s-device-oat@erga.fyi", SENDER_NAME = "Device OAT Service", DEFAULT_PREFIX = "[Device OAT]";
+ */
+export const SENDER_NAME = "Device OAT Service", DEFAULT_PREFIX = "[Device OAT]";
 export const bareAddress = (from: string): string => from.replace(/^.*<|>.*$/g, "").trim();
 export const senderIdentity = (from: string, prefix: string): { readonly from: string; readonly prefix: string } => {
   const addr = bareAddress(from); const name = /^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1]?.trim() ?? "";
-  const address = addr.toLowerCase() === LEGACY_FROM ? NEW_FROM : addr;
   const display = name === "" || name.toLowerCase() === "device-oat" ? SENDER_NAME : name;
-  const p = prefix.trim() === "" || prefix.trim().toLowerCase() === "[device-oat]" ? DEFAULT_PREFIX : prefix.trim();
-  return { from: `${display} <${address}>`, prefix: p };
+  const p = prefix.trim() === "" ? DEFAULT_PREFIX : prefix.trim();
+  return { from: `${display} <${addr}>`, prefix: p };
 };
 
 export const parseMailConf = (text: string): Result<MailConfig, MailError> => {

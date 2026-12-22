@@ -42,7 +42,7 @@ An operator runs `device-oat interrogate` on a machine, in service or not, and g
 
 - FR-001: Commands `interrogate`, `test`, `wipe-test`, `status`, `logs`, `report`, `paths`, `version`.
 - FR-002: `interrogate` and `test` MUST NOT write to any disk. `wipe-test` MUST refuse a disk whose role is not `test-target`, and MUST require its serial number as confirmation.
-- FR-003: Each disk is classified `system`, `boot-media`, `removable-other` or `test-target` from the mount table.
+- FR-003: Each disk is classified `system`, `removable-other` or `test-target` from the mount table.
 - FR-004: The verdict is `reuse`, `reuse-with-caution`, `reuse-new-disk`, `retest-cooling` or `retire`, computed by a pure function from typed evidence.
 - FR-005: Thermal limits derive from the CPU's Tjmax (setting, kernel `temp*_crit`, assumed 105 C for Ryzen mobile, else 100 C): freeze at Tjmax-10 after 10 s sustained, stop at Tjmax-3 after 30 s sustained, resume 12 C under the freeze limit. Drives are watched separately and never end a run.
 - FR-006: A run stopped for heat reports memory and burn-in as "not tested (stopped for heat)" and throttle events as "not measured".

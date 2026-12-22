@@ -67,7 +67,6 @@ const panel = (title: string, body: readonly string[], w: number, h: number, g: 
 export const headline = (s: Snapshot): { readonly kind: "ok" | "warn" | "ask" | "bad"; readonly text: string } => {
   const fails = s.findings.filter((f) => f.severity === "fail").length;
   switch (s.phase) {
-    case "ready": return { kind: "ask", text: "READY: REMOVE THE USB STICK, THEN PRESS THE POWER BUTTON" };
     case "crashed": return { kind: "bad", text: "THE LAST RUN STOPPED UNEXPECTEDLY" };
     case "finished": return { kind: s.verdict !== null && /RETIRE|FAIL/i.test(s.verdict) ? "bad" : "ok", text: `FINISHED: ${s.verdict ?? "see the report"}. Nothing more will run; the machine stays on until you switch it off` };
     case "idle": return { kind: "ok", text: "IDLE - no test running" };
@@ -129,11 +128,7 @@ export const renderFrame = (s: Snapshot, term: Term): string[] => {
     case "problems": lines.push(...full("PROBLEMS", s.findings.length === 0 ? ["none so far"] : s.findings.map((f) => `${f.severity.toUpperCase()} ${f.code}: ${f.message}`))); break;
     case "disks": lines.push(...full("DISKS", s.disks.map((d) => `${d.name.padEnd(8)} ${d.size.padEnd(8)} ${d.role.padEnd(12)} ${d.tempC === null ? "   " : `${d.tempC.toFixed(0)}C`} ${d.model}`))); break;
     case "help": lines.push(...full("KEYS", ["q  quit this screen (the test keeps running)", "m  main screen", "l  log", "p  problems", "d  disks", "?  this help", "", "Other ways to look: device-oat status [--json], device-oat logs -f, device-oat report"])); break;
-    case "main": if (s.phase === "ready") {
-      const big = ["", "", "   THE MACHINE IS INSTALLED AND CHECKED.", "", "   1.  PULL OUT THE USB STICK", "   2.  KEEP THE NETWORK CABLE PLUGGED IN", "   3.  PRESS THE POWER BUTTON", "", "   The tests start by themselves. No keyboard or login needed.", `   Email "READY TO TRIAGE": ${s.mail.sent > 0 ? p("ok", "sent") : s.mail.waiting > 0 ? p("warn", "waiting to send (is the network cable in?)") : "sending..."}`, "   This machine switches itself off in about a minute."];
-      lines.push(...panel("READY TO TRIAGE", big, cols, Math.max(3, room), g, p));
-      break;
-    } else {
+    case "main": {
       const wide = cols >= 76; const pw = wide ? Math.floor(cols / 2) : cols; const pw2 = wide ? cols - pw : cols;
       const m = mainPanels(s, Math.min(pw, pw2), g, p);
       const pair = (a: [string, readonly string[]], b: [string, readonly string[]]): string[] => {

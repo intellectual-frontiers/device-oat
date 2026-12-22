@@ -255,10 +255,9 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "status": {
       const sh = (c: string): string => { const r = Bun.spawnSync(["sh", "-c", c]); return r.stdout.toString().trim(); };
       const id = latestRun(paths.runs);
-      const read = (f: string): string => { try { return readFileSync(join(paths.var, f), "utf8").trim(); } catch { return ""; } };
       if (cmd.json) {
         const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
-        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: existsSync(join(paths.var, "acceptance.done")), verdict: read("acceptance.done") || null, attempt: Number(read("attempts") || "0"), run: id, state: st, services: { collector: sh("systemctl is-active device-oat-otelcol"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, at: new Date().toISOString() }));
+        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: st?.tag === "finished", verdict: st?.tag === "finished" ? st.verdict : null, run: id, state: st, services: { collector: sh("systemctl is-active device-oat-otelcol"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, at: new Date().toISOString() }));
         return 0;
       }
       const adopt = readAdoption(paths);
@@ -266,7 +265,6 @@ export const main = async (argv: readonly string[]): Promise<number> => {
         `machine     ${sh("hostname")}   ${sh("uptime -p")}`,
         `software    device-oat ${VERSION}, binary sha256 ${binaryFingerprint(paths).slice(0, 16)}...; ${adopt === null ? "not adopted (never updates itself)" : `adopted as ${adopt.mode} from ${adopt.source}`}`,   // @satisfies 024-FR-018
         `addresses   ${sh("hostname -I") || "none (no network)"}`,
-        `acceptance  ${existsSync(join(paths.var, "acceptance.done")) ? `FINISHED: ${read("acceptance.done")}` : `not finished, attempt ${read("attempts") || "0"} of 3`}`,
         `run         ${id === null ? "none yet" : `${id}: ${stateLine(join(paths.runs, id, "state.json"))}`}`,
         `temperature ${sh("sensors 2>/dev/null | grep -Ei 'Package id 0|Tctl|Core 0' | head -2 | tr -s ' ' | paste -sd,") || "no sensor"}`,
         `services    collector=${sh("systemctl is-active device-oat-otelcol")}  ssh=${sh("systemctl is-active ssh")}`,

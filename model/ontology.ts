@@ -38,7 +38,7 @@ export const concepts: readonly Concept[] = [
     definition: "What a disk is to this run: the running system, the installer stick, a free test target, or another removable disk. Only a test target may ever be erased.",
     source: "spec 001 FR-003; article art-safe-by-default",
     code: { module: "src/domain/types.ts", type: "DiskRole" },
-    variants: ["system", "boot-media", "test-target", "removable-other"],
+    variants: ["system", "test-target", "removable-other"],
     requirements: ["001-FR-003"],
     decisions: [],
   },

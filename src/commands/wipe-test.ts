@@ -34,7 +34,6 @@ export const planWipe = (disks: readonly DiskIdentity[], asked: string, confirm:
   if (d === undefined) return err({ tag: "no-such-disk", asked });
   switch (d.role.tag) {
     case "system": return err({ tag: "protected-role", role: "system", why: `${d.name} holds the running system` });
-    case "boot-media": return err({ tag: "protected-role", role: "boot-media", why: `${d.name} is the installer stick` });
     case "removable-other": return err({ tag: "protected-role", role: "removable-other", why: `${d.name} is a removable USB disk` });
     case "test-target": break;
     default: return assertNever(d.role, "DiskRole");

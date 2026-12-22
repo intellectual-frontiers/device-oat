@@ -581,4 +581,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-sql-first"],
     check: { kind: "unbuilt", what: "the separate fleet PostgreSQL server (its own repo, FDWs over device-pgdbp)" },
   },
+  {
+    id: "dec-59",
+    date: "2026-12-22",
+    question: "How is history handled in device-oat and device-query?",
+    answer: "It is not. Specs, README, code and comments describe only what is, in the present tense. There is no migration, legacy name, compatibility path, retired spec or removed-feature note; git holds the history. Decisions keep the owner's words as given.",
+    ownersWords: "make sure there's no historical wording in anything related to `lib/device-query` or `device-oat` repo -- all this is fresh and readers shouldn't be burdened by history or backwards compatibility",
+    scope: ["device"],
+    articles: ["art-sql-first"],
+    check: { kind: "unbuilt", what: "a lint for history words in specs and README" },
+  },
 ];

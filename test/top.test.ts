@@ -29,7 +29,6 @@ describe("top screen", () => {
   });
   test("headline words match the state", () => {
     expect(headline(base).text).toContain("leave it alone");
-    expect(headline({ ...base, phase: "ready" }).text).toContain("REMOVE THE USB STICK");
     expect(headline({ ...base, heartbeatAgeS: 200 }).kind).toBe("bad");
     expect(headline({ ...base, findings: [{ severity: "fail", code: "x", message: "m" }] }).kind).toBe("bad");
   });

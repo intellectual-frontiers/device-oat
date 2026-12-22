@@ -4,7 +4,7 @@ import type { LintBaseline } from "./schema.ts";
 export const baseline: readonly LintBaseline[] = [
   { file: "src/evaluate/rules.ts", rule: "assertion", count: 8 },
   { file: "src/ui/top/run.ts", rule: "assertion", count: 1 },
-  { file: "src/ui/top/run.ts", rule: "bun-api", count: 2 },
+  { file: "src/ui/top/run.ts", rule: "bun-api", count: 1 },
   { file: "src/ui/top/feed.ts", rule: "assertion", count: 2 },
   { file: "src/ui/top/feed.ts", rule: "non-null", count: 6 },
   { file: "src/ui/top/feed.ts", rule: "bun-api", count: 1 },

@@ -40,7 +40,7 @@ export const snapshotWithErrors = async (): Promise<{ readonly parts: readonly P
   const errors = ([["memory", memory], ["pci", pci], ["usb", usb], ["nics", nics]] as const).flatMap(([n, r]) => (r.tag === "err" ? [`${n}: ${r.error.tag === "missing" ? "osquery not installed" : r.error.why}`] : []));
   const rows = (r: Awaited<typeof memory>): readonly Row[] => (r.tag === "ok" ? r.value : []);
   // disks come from the existing collector (it knows serials); osquery's block_devices has none
-  const diskRows = (await collectDisks()).filter((d) => d.kind !== "usb" && d.role.tag !== "boot-media" && d.role.tag !== "removable-other").map((d) => ({ serial: d.serial !== "" ? d.serial : `${d.model}:${d.sizeBytes}`, name: d.name, model: d.model, size: String(d.sizeBytes) }));
+  const diskRows = (await collectDisks()).filter((d) => d.kind !== "usb" && d.role.tag !== "removable-other").map((d) => ({ serial: d.serial !== "" ? d.serial : `${d.model}:${d.sizeBytes}`, name: d.name, model: d.model, size: String(d.sizeBytes) }));
   return { parts: partsFromRows({ memory: rows(memory), pci: rows(pci), usb: rows(usb), nics: rows(nics), disks: diskRows }), errors };
 };
 export const snapshot = async (): Promise<readonly Part[]> => (await snapshotWithErrors()).parts;

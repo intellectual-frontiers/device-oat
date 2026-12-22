@@ -619,3 +619,13 @@ Decision: Not in device-query. device-query serves one device. The fleet is a se
 Owner's words: `device-query` is for single device querying; the "fleet" is not part of `device-query`, it will be a separate PostgreSQL server that will use FDWs to "mount" and query different devices on a central machine elsewhere; don't mix anything related to fleets in `device-query`.
 
 Check: NOT YET BUILT: the separate fleet PostgreSQL server (its own repo, FDWs over device-pgdbp)
+
+## dec-59: How is history handled in device-oat and device-query?
+
+2026-12-22 · scope: device · articles: art-sql-first
+
+Decision: It is not. Specs, README, code and comments describe only what is, in the present tense. There is no migration, legacy name, compatibility path, retired spec or removed-feature note; git holds the history. Decisions keep the owner's words as given.
+
+Owner's words: make sure there's no historical wording in anything related to `lib/device-query` or `device-oat` repo -- all this is fresh and readers shouldn't be burdened by history or backwards compatibility
+
+Check: NOT YET BUILT: a lint for history words in specs and README

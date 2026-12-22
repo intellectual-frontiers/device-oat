@@ -4,7 +4,7 @@ import type { DiskIdentity, DiskRole } from "../src/domain/types.ts";
 import { eraseCandidates, planWipe } from "../src/commands/wipe-test.ts";
 
 const d = (name: string, role: DiskRole, serial = "S1"): DiskIdentity => ({ name, path: `/dev/${name}`, kind: "ssd", sizeBytes: bytes(1e11), model: "M", serial, firmware: "", role });
-const disks = [d("sda", { tag: "system" }, "SA"), d("sdb", { tag: "test-target" }), d("sdc", { tag: "boot-media" }, "SC"), d("sdd", { tag: "removable-other" }, "SD"), d("sde", { tag: "test-target" }, "")];
+const disks = [d("sda", { tag: "system" }, "SA"), d("sdb", { tag: "test-target" }), d("sdd", { tag: "removable-other" }, "SD"), d("sde", { tag: "test-target" }, "")];
 
 describe("wipe safety", () => {
   test("system disk is refused whatever is typed", () => expect(planWipe(disks, "sda", "SA").tag).toBe("err"));

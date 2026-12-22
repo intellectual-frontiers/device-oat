@@ -37,7 +37,7 @@ What a disk is to this run: the running system, the installer stick, a free test
 - id: `concept-disk-role`
 - source: spec 001 FR-003; article art-safe-by-default
 - code: `DiskRole` in `src/domain/types.ts`
-- cases: `system`, `boot-media`, `test-target`, `removable-other`
+- cases: `system`, `test-target`, `removable-other`
 - requirements: 001-FR-003
 
 ## SMART reading

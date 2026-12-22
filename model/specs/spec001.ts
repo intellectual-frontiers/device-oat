@@ -75,7 +75,7 @@ export const spec001: Spec<Spec001Requirements> = {
   requirements: {
     "001-FR-001": { text: "Commands `interrogate`, `test`, `wipe-test`, `status`, `logs`, `report`, `paths`, `version`." },
     "001-FR-002": { text: "`interrogate` and `test` MUST NOT write to any disk. `wipe-test` MUST refuse a disk whose role is not `test-target`, and MUST require its serial number as confirmation." },
-    "001-FR-003": { text: "Each disk is classified `system`, `boot-media`, `removable-other` or `test-target` from the mount table." },
+    "001-FR-003": { text: "Each disk is classified `system`, `removable-other` or `test-target` from the mount table." },
     "001-FR-004": { text: "The verdict is `reuse`, `reuse-with-caution`, `reuse-new-disk`, `retest-cooling` or `retire`, computed by a pure function from typed evidence." },
     "001-FR-005": { text: "Thermal limits derive from the CPU's Tjmax (setting, kernel `temp*_crit`, assumed 105 C for Ryzen mobile, else 100 C): freeze at Tjmax-10 after 10 s sustained, stop at Tjmax-3 after 30 s sustained, resume 12 C under the freeze limit. Drives are watched separately and never end a run." },
     "001-FR-006": { text: "A run stopped for heat reports memory and burn-in as \"not tested (stopped for heat)\" and throttle events as \"not measured\"." },

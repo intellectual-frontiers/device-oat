@@ -215,7 +215,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
 
     setStep("smart-before");
     banner(2, 6, "Checking the health of each disk", "Takes about a minute.");
-    const ids = (await collectDisks()).filter((d) => d.role.tag !== "boot-media");   // the installer stick is not part of the machine under test
+    const ids = await collectDisks();
     const smartBefore = new Map<string, Awaited<ReturnType<typeof readSmart>>>();
     for (const d of ids) smartBefore.set(d.name, await t.span("disk.smart", { disk: d.name, when: "before" }, () => readSmart(d.path)));
 
@@ -255,7 +255,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     };
 
     // ---- disk read scans (concurrent) ----
-    const diskScans = ids.filter((d) => d.role.tag !== "boot-media").map((d) => (async (): Promise<readonly [DiskIdentity, Outcome<SurfaceResult>]> => {
+    const diskScans = ids.map((d) => (async (): Promise<readonly [DiskIdentity, Outcome<SurfaceResult>]> => {
       if (d.sizeBytes < 1024 ** 3) return [d, { tag: "not-run", why: "disk is under 1 GiB, too small to test" }] as const;
       const fastP = prof.fast;
       if (fastP !== null) {   // @satisfies 022-FR-003

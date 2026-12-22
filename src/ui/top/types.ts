@@ -1,5 +1,5 @@
 /** The one data feed behind `device-oat top`, `status --json` and the AI: a plain snapshot, no terminal knowledge. */
-export type Phase = "idle" | "ready" | "testing" | "finished" | "crashed";
+export type Phase = "idle" | "testing" | "finished" | "crashed";
 export interface DiskRow { readonly name: string; readonly size: string; readonly model: string; readonly role: string; readonly tempC: number | null }
 export interface NicRow { readonly name: string; readonly up: boolean; readonly speed: string; readonly addr: string }
 export interface FindingRow { readonly severity: "fail" | "warn"; readonly code: string; readonly message: string }

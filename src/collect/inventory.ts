@@ -77,9 +77,8 @@ interface LsblkNode { readonly name?: string; readonly path?: string; readonly t
 const mountsRoot = (n: LsblkNode): boolean => (n.mountpoints ?? []).includes("/") || (n.children ?? []).some(mountsRoot);
 const mountsAnything = (n: LsblkNode): boolean => (n.mountpoints ?? []).some((m) => m !== null) || (n.children ?? []).some(mountsAnything);
 const truthy = (v: boolean | string | number | undefined): boolean => v === true || v === "1" || v === 1;
-const mountsStick = (n: LsblkNode): boolean => (n.mountpoints ?? []).some((m) => m !== null && /^\/(run|lib)\/live\/medium/.test(m)) || (n.children ?? []).some(mountsStick) || n.label === "OAT";   // the installer stick is labelled OAT even when it is not mounted (a stick left in after install)
 
-/** Disks and what each is to this run: the one holding `/` is `system`, the installer stick is `boot-media`, USB is `removable-other`. */
+/** Disks and what each is to this run: the one holding `/` is `system`, USB is `removable-other`. */
 export const collectDisks = async (): Promise<readonly DiskIdentity[]> => {
   const r = await run("lsblk", ["-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,ROTA,RM,HOTPLUG,LABEL,MOUNTPOINTS"], { timeoutMs: 10_000 });
   if (r.tag === "err") return [];
@@ -89,7 +88,7 @@ export const collectDisks = async (): Promise<readonly DiskIdentity[]> => {
     const name = n.name ?? "?";
     const tran = n.tran ?? "";
     const rota = n.rota === true || n.rota === "1" || n.rota === 1;
-    const role: DiskRole = mountsRoot(n) ? { tag: "system" } : mountsStick(n) ? { tag: "boot-media" } : tran === "usb" || truthy(n.rm) || truthy(n.hotplug) ? { tag: "removable-other" } : mountsAnything(n) ? { tag: "system" } : { tag: "test-target" };   // fail closed: removable, hot-plug or anything mounted (also /home, /data, swap) is never a target
+    const role: DiskRole = mountsRoot(n) ? { tag: "system" } : tran === "usb" || truthy(n.rm) || truthy(n.hotplug) ? { tag: "removable-other" } : mountsAnything(n) ? { tag: "system" } : { tag: "test-target" };   // fail closed: removable, hot-plug or anything mounted (also /home, /data, swap) is never a target
     return { name, path: n.path ?? `/dev/${name}`, kind: kindOf(name, tran, rota), sizeBytes: bytes(Number(n.size ?? 0)), model: (n.model ?? "").trim(), serial: (n.serial ?? "").trim(), firmware: "", role };
   });
 };

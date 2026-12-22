@@ -6,7 +6,6 @@ export type DiskKind = "nvme" | "ssd" | "hdd" | "usb" | "unknown";
 /** What a disk is to this run. Only `test-target` may ever be erased, and only by `wipe-test`. */
 export type DiskRole =
   | { readonly tag: "system" }          // holds the running operating system
-  | { readonly tag: "boot-media" }      // the installer stick
   | { readonly tag: "test-target" }     // free to read-test; erasable on explicit confirmation
   | { readonly tag: "removable-other" };
 

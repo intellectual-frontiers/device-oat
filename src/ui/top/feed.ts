@@ -1,5 +1,5 @@
 /** Gathers a Snapshot from what is already on the machine: run state, ledger, sensors, sysfs, journal. Read-only; every source may be missing. */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { hostname, networkInterfaces, totalmem, uptime } from "node:os";
 import { join } from "node:path";
 import type { Paths } from "../../core/paths.ts";
@@ -62,8 +62,8 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
   const id = dirs.at(-1) ?? null;
   const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
   const phaseFile = (() => { try { return statSync(join(paths.var, "phase")).mtimeMs < now - uptime() * 1000 - 5000 ? "" : read(join(paths.var, "phase")); } catch { return ""; } })();   // a marker left by an earlier boot says nothing about this one
-  const finished = existsSync(join(paths.var, "acceptance.done"));
-  const phase: Phase = finished ? "finished" : phaseFile === "ready" ? "ready" : st !== null && st.tag === "crashed" ? "crashed" : st !== null && st.tag === "running" ? "testing" : phaseFile === "testing" ? "testing" : "idle";
+  const finished = st !== null && st.tag === "finished";
+  const phase: Phase = finished ? "finished" : st !== null && st.tag === "crashed" ? "crashed" : st !== null && st.tag === "running" ? "testing" : phaseFile === "testing" ? "testing" : "idle";
   const step = st !== null && st.tag === "running" ? st.step : finished ? "report" : "";
   // the mails and the screen use the same six numbered steps; memory, cpu and disks are parts of step 3
   const HUMAN: Record<string, number> = { inventory: 1, "smart-before": 2, wipe: 3, memory: 3, cpu: 3, disks: 3, "smart-after": 4, verdict: 5, report: 6 };
@@ -85,20 +85,19 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
   const findings: FindingRow[] = (() => {
     try { return querySql(join(paths.var, "ledger.db"), "select severity, code, message from oat_findings where run_id=(select run_id from oat_runs order by started_at desc limit 1) order by id desc limit 50").map((r) => ({ severity: r["severity"] === "fail" ? "fail" as const : "warn" as const, code: String(r["code"]), message: String(r["message"]) })); } catch { return []; }
   })();
-  const log = sh(["journalctl", "-b", "-n", "40", "--no-pager", "-o", "short-iso", "-u", "device-oat-firstboot", "-u", "device-oat-otelcol", "-u", "ssh"]).split("\n").filter((l) => l !== "").map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T/, "").replace(/\+0000|\+\d{4}/, "").replace(/ [\w.-]+ /, " "));
-  const flog = read(join(paths.var, "firstboot.log")).split("\n").slice(-20).map((l) => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r/g, "").trim()).filter((l) => l !== "" && (phase === "ready" || !/REMOVE THE USB STICK|PULL OUT THE USB STICK|READY TO TRIAGE/.test(l)));   // once past the READY boot, its instructions are history
+  const log = sh(["journalctl", "-b", "-n", "40", "--no-pager", "-o", "short-iso", "-u", "device-oat-otelcol", "-u", "ssh"]).split("\n").filter((l) => l !== "").map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T/, "").replace(/\+0000|\+\d{4}/, "").replace(/ [\w.-]+ /, " "));
   return {
     at: now, host: hostname(), addrs: nics.filter((n) => n.addr !== "").map((n) => n.addr), uptime: sh(["uptime", "-p"]),
     phase, step: step === "" ? phase : step, stepIndex: idx, stepTotal: 6,
-    elapsedS: start === null || phase === "idle" || phase === "ready" ? null : Math.max(0, Math.round((now - start) / 1000)), boundS: phase === "testing" ? boundS : null,
-    attempt: Number(read(join(paths.var, "attempts")) || "0"), verdict: finished ? read(join(paths.var, "acceptance.done")) : null,
+    elapsedS: start === null || phase === "idle" ? null : Math.max(0, Math.round((now - start) / 1000)), boundS: phase === "testing" ? boundS : null,
+    attempt: 0, verdict: st !== null && st.tag === "finished" ? st.verdict : null,
     heartbeatAgeS: st !== null && st.tag === "running" ? Math.max(0, (now - Date.parse(st.heartbeat)) / 1000) : null,
     cpu: { tempC: tempNow, load1, threads, tempHist: [...hist.temp], loadHist: [...hist.load], throttle: recentThrottle(now) },
     mem: { totalMiB: Math.round(totalmem() / 1048576), freeMiB: mi("MemAvailable"), freeHist: [...hist.free] },
     heat: (() => { try { const j = JSON.parse(read(join(paths.var, "thermal.json"))) as HeatInfo; return j.running && phase === "testing" ? j : null; } catch { return null; } })(),
     disks: slow.disks, nics, otel, mail: mailStats(paths, start),
     remote: { ssh: sh(["systemctl", "is-active", "ssh"]) === "active", collector: listening(4318), metrics: listening(9464), watchAccount: /^s-device-oat:/m.test(read("/etc/passwd")), loginSeen: slow.loginSeen, mailPending: (() => { try { return pending(paths.var).length; } catch { return 0; } })() },
-    findings, log: [...log.slice(-10), ...flog].slice(-40),
+    findings, log: log.slice(-40),
   };
 };
 export const emptyHistory = (): History => ({ temp: [], load: [], free: [] });
