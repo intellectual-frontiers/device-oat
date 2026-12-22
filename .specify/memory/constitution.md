@@ -67,7 +67,7 @@ Checks:
 
 `art-no-secrets` · adopted 2026-12-20 · scope: repo, images
 
-The repository is public. The mail key lives only in `/etc/device-oat/mail.conf` (mode 0600) on a device or on a stick, never in an image, a log, a trace or an email. The one stated default credential is the first-login account `snshah` with the password `changeme`, expired so that it must be changed at first login.
+The repository is public. The mail key lives only in `/etc/device-oat/mail.conf` (mode 0600) on a device or on a stick, never in an image, a log, a trace or an email. The one stated default credential is the first-login account `snshah` with the password `changeme`, expired so that it must be changed at first login. One exception, allowed by the owner on 2026-12-22 (dec-47): the ADOPT ME email may carry a single-use, expiring adopt key that opens one door (the `adopt` verb) on that one box; it is stored redacted everywhere else (spec 027).
 
 Checks:
 - `bun test test/hardening.test.ts`

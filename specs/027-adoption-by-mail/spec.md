@@ -5,6 +5,8 @@ Owner (2026-12-22): "no, the device does not know anything other than SMTP and s
 
 the adoption process can manage content in `s-device-ops` user using $XDG and adoption could be done more than once for more than one network/boundary/etc."
 
+Owner (2026-12-22): "Allow: a single-use, expiring adopt key may be sent in the ADOPT ME email (owner's tap on the decision card, 2026-12-22)."
+
 Plan only. It builds on spec 024 (adopt, don't sign) and spec 025 (XDG). Recommended release: v0.37, not v0.36: it touches the installer, the sshd forced commands, sudoers, login-watch and the mails, and v0.36 is in test. Sticks written with `-WatchKey` and `-OpsKey` keep working in v0.36 and become the `stick` adoption record later.
 
 Flow: install, then mail ADOPT ME to the fleet inbox, then any operator who gets it runs `ssh -i adopt.key s-device-ops@<box> adopt <label> <boundary> <scope> < my.pub`, the box writes an adoption record, revokes the adopt key and mails ADOPTED.

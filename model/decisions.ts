@@ -461,4 +461,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "unbuilt", what: "adoption by mail (spec 027)" },
   },
+  {
+    id: "dec-47",
+    date: "2026-12-22",
+    question: "May the ADOPT ME email carry an adopt key, although no secret may be in an email?",
+    answer: "Yes, as one narrow exception: a single-use, expiring adopt key that opens only the `adopt` verb on that one box (spec 027). It appears only in that first mail and is stored redacted in the outbox, logs, ledger, reports and bundles. The mail key and every other secret stay out of email.",
+    ownersWords: "Allow: a single-use, expiring adopt key may be sent in the ADOPT ME email (owner's tap on the decision card, 2026-12-22).",
+    scope: ["device"],
+    articles: ["art-no-secrets"],
+    check: { kind: "command", run: "bun test test/hardening.test.ts" },
+  },
 ];

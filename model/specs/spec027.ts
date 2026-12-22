@@ -19,6 +19,7 @@ export const spec027: Spec<Spec027Requirements> = {
   title: "Adoption by mail: a box that knows only SMTP, adopted by any operator, more than once (PLAN, not built)",
   ownersWords: [
     { date: "2026-12-22", words: "no, the device does not know anything other than SMTP and sends the email and then whenever the operator who wants to \"adopt\" it can do so using that key, etc.\n\nthe adoption process can manage content in `s-device-ops` user using $XDG and adoption could be done more than once for more than one network/boundary/etc." },
+    { date: "2026-12-22", words: "Allow: a single-use, expiring adopt key may be sent in the ADOPT ME email (owner's tap on the decision card, 2026-12-22)." },
   ],
   blocks: [
     { kind: "paragraph", text: "Plan only. It builds on spec 024 (adopt, don't sign) and spec 025 (XDG). Recommended release: v0.37, not v0.36: it touches the installer, the sshd forced commands, sudoers, login-watch and the mails, and v0.36 is in test. Sticks written with `-WatchKey` and `-OpsKey` keep working in v0.36 and become the `stick` adoption record later." },

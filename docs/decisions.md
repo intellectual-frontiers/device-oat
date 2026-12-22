@@ -478,3 +478,13 @@ Owner's words: no, the device does not know anything other than SMTP and sends t
 the adoption process can manage content in `s-device-ops` user using $XDG and adoption could be done more than once for more than one network/boundary/etc.
 
 Check: NOT YET BUILT: adoption by mail (spec 027)
+
+## dec-47: May the ADOPT ME email carry an adopt key, although no secret may be in an email?
+
+2026-12-22 · scope: device · articles: art-no-secrets
+
+Decision: Yes, as one narrow exception: a single-use, expiring adopt key that opens only the `adopt` verb on that one box (spec 027). It appears only in that first mail and is stored redacted in the outbox, logs, ledger, reports and bundles. The mail key and every other secret stay out of email.
+
+Owner's words: Allow: a single-use, expiring adopt key may be sent in the ADOPT ME email (owner's tap on the decision card, 2026-12-22).
+
+Check: `bun test test/hardening.test.ts`
