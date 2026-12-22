@@ -511,4 +511,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "unbuilt", what: "the footprint rules and `device-ops uninstall` (specs 028 FR-016, 029 FR-011 to FR-013)" },
   },
+  {
+    id: "dec-52",
+    date: "2026-12-22",
+    question: "How is the device-ops binary, which lives in a home its owner can write, kept from becoming a way to root?",
+    answer: "Its sha256 is pinned in the sudoers line, so sudo refuses a replaced file, and self-update is a root verb that verifies GitHub's digest, installs the file and rewrites the pin (with visudo validation and rollback). Plan in spec 029 FR-014, for v0.37; not built.",
+    ownersWords: "Pin the hash (owner's tap on the decision card, 2026-12-22): the device-ops binary's sha256 is pinned in the sudoers line, and self-update is a root verb that rewrites the pin.",
+    scope: ["device"],
+    articles: ["art-safe-by-default"],
+    check: { kind: "unbuilt", what: "sudoers sha256 pin and root self-update verb (spec 029 FR-014)" },
+  },
 ];

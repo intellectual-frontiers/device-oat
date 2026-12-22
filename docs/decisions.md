@@ -537,3 +537,13 @@ Owner's words: for `osqueryx` don't pollute more `/etc/` `/var` and stuff, just 
 for `device-ops` CLI and `s-device-ops` work don't pollute anything outside of the `s-device-ops` username so that anyone who wants to eliminate `s-device-ops` can easily uninstall just by deleting /home/s-device-ops.
 
 Check: NOT YET BUILT: the footprint rules and `device-ops uninstall` (specs 028 FR-016, 029 FR-011 to FR-013)
+
+## dec-52: How is the device-ops binary, which lives in a home its owner can write, kept from becoming a way to root?
+
+2026-12-22 · scope: device · articles: art-safe-by-default
+
+Decision: Its sha256 is pinned in the sudoers line, so sudo refuses a replaced file, and self-update is a root verb that verifies GitHub's digest, installs the file and rewrites the pin (with visudo validation and rollback). Plan in spec 029 FR-014, for v0.37; not built.
+
+Owner's words: Pin the hash (owner's tap on the decision card, 2026-12-22): the device-ops binary's sha256 is pinned in the sudoers line, and self-update is a root verb that rewrites the pin.
+
+Check: NOT YET BUILT: sudoers sha256 pin and root self-update verb (spec 029 FR-014)
