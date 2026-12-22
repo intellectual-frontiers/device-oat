@@ -26,7 +26,7 @@ export const describeResult = (r: UpdateResult): string => {
   }
 };
 
-const lockBusy = (paths: Paths): string | null => {
+export const lockBusy = (paths: Paths): string | null => {
   try {
     const [, pid] = readFileSync(join(paths.var, "test.lock"), "utf8").trim().split(" "); const n = Number(pid);
     if (n > 0 && readFileSync(`/proc/${n}/cmdline`, "utf8").includes("device-oat")) return `a test run is in progress (pid ${n})`;

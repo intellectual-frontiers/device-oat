@@ -1,4 +1,5 @@
 /** `device-oat login-watch`: follows the journal for ssh and console logins and mails them. A separate service: a dead relay or a full queue can never delay a login. */
+import { appendFileSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { hostname } from "node:os";
@@ -15,7 +16,9 @@ export const loginWatch = async (paths: Paths): Promise<number> => {
   const rl = createInterface({ input: j.stdout });
   rl.on("line", (line) => {
     const e = parseAuthLine(line); if (e === null) return;
-    if (e.tag === "failed") onFailure(p, e); else send(onLogin(p, e, Date.now(), host));
+    const note = (what: string): void => { try { appendFileSync(`${paths.var}/logins.log`, `${new Date().toISOString()} ${what}\n`, { mode: 0o644 }); } catch { /* the log is a convenience */ } };
+    if (e.tag === "failed") { onFailure(p, e); note(`failed ${e.method} user=${e.user} from=${e.from} (counted for the summary)`); }
+    else { const o = onLogin(p, e, Date.now(), host); note(e.tag === "ok" ? `login user=${e.user} from=${e.from} ${e.method} ${e.key ?? ""} -> ${o === null ? "counted, not mailed (repeat or hourly cap)" : "mailed"}` : `console login user=${e.user} -> ${o === null ? "counted" : "mailed"}`); send(o); }
   });
   return new Promise((resolve) => { j.on("close", (code) => { clearInterval(timer); resolve(code ?? 1); }); });
 };

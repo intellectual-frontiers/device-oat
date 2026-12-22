@@ -3,7 +3,7 @@
 import { VERSION } from "./version.ts";
 import { expectations } from "../model/expected.ts";
 import { hostname } from "node:os";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { loginWatch } from "./commands/loginwatch.ts";
 import { opsCommand } from "./commands/ops.ts";
 import { sudoersText } from "./update/sudoers.ts";
@@ -59,9 +59,10 @@ export type Command =
   | { readonly tag: "apt-upgrade" }
   | { readonly tag: "sudoers" }
   | { readonly tag: "login-watch" }
+  | { readonly tag: "logins" }
   | { readonly tag: "ops"; readonly verb: string }
   | { readonly tag: "selfcheck" }
-  | { readonly tag: "tools" }
+  | { readonly tag: "tools"; readonly cron: boolean }
   | { readonly tag: "release" }
   | { readonly tag: "retest" }
   | { readonly tag: "verdict-sim"; readonly label: string }
@@ -108,9 +109,10 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "apt-upgrade": return { tag: "apt-upgrade" };
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
+    case "logins": return { tag: "logins" };
     case "ops": return { tag: "ops", verb: rest[0] ?? "" };
     case "selfcheck": return { tag: "selfcheck" };
-    case "tools": return { tag: "tools" };
+    case "tools": return { tag: "tools", cron: rest.includes("--cron") };
     case "release": return { tag: "release" };
     case "retest": return { tag: "retest" };
     case "verdict-sim": return { tag: "verdict-sim", label: rest.join(" ") || "REUSE" };
@@ -252,12 +254,15 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "self-update": return cmd.fromGit !== null ? selfUpdateFromGit(paths, cmd.fromGit, cmd.repo) : selfUpdateCommand(paths, cmd.mode);
     case "apt-upgrade": return aptUpgradeCommand(paths);
     case "login-watch": return loginWatch(paths);
+    case "logins": { try { console.log(readFileSync(join(paths.var, "logins.log"), "utf8").trim().split("\n").slice(-40).join("\n")); } catch { console.log("no login events seen yet (the login-watch service writes them as they happen)"); } return 0; }
     case "sudoers": process.stdout.write(sudoersText()); return 0;
     case "ops": return opsCommand(paths, cmd.verb,
       async () => { spawn(process.execPath, ["soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },
       () => main(["release"]));
     case "selfcheck": return selfcheckCommand(paths);
-    case "tools": { for (const t of TOOLS) console.log(`${t}\t${resolveTool(t, process.env["PATH"] ?? "") ?? "MISSING"}`); return 0; }
+    case "tools": {
+      if (cmd.cron) { const r = spawnSync(process.execPath, ["tools"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" }); console.log(`as cron starts it (PATH=/usr/bin:/bin):\n${r.stdout}`); return r.status ?? 1; }   // read-only proof that scheduled jobs find their tools
+      for (const t of TOOLS) console.log(`${t}\t${resolveTool(t, process.env["PATH"] ?? "") ?? "MISSING"}`); return 0; }
     case "soak": {   // @satisfies 022-FR-006
       const marker = join(paths.var, "soak.pending");
       if (cmd.now && !existsSync(marker)) writeFileSync(marker, `${new Date().toISOString()} requested with --now`);

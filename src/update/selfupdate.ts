@@ -83,7 +83,12 @@ export const selfUpdate = async (paths: Paths, env: UpdateEnv, mode: UpdateMode,
   const m: Manifest = dm.value;
   if (!isNewer(m.version, env.current)) return { tag: "up-to-date", version: env.current };
   if (!reachableFrom(m, env.current)) return { tag: "refused", why: `release ${m.version} needs this machine to be at least ${m.minVersion} first (it is ${env.current}); update to an intermediate release or write a new stick` };
-  if (mode === "check") return { tag: "available", version: m.version, notes: m.notes };
+  if (mode === "check") {   // a dry run that goes as far as the hash: a tampered asset is reported now, not only when applying
+    const a = await env.fetchBytes(`${baseUrl}/${m.asset}`);
+    if (a === null) return { tag: "failed", why: `release ${m.version} is announced but ${m.asset} cannot be downloaded` };
+    if (sha256Hex(a) !== m.sha256) return { tag: "refused", why: `the downloaded ${m.asset} does not match the signed hash: nothing was changed` };
+    return { tag: "available", version: m.version, notes: m.notes };
+  }
   if (mode === "auto") {
     mkdirSync(f.dir, { recursive: true });
     const seen = join(f.dir, `seen-${m.version}`);

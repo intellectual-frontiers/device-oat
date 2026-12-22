@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { type Paths } from "../core/paths.ts";
 import { isOpsVerb, opsVerbs, type OpsVerb } from "../update/sudoers.ts";
-import { aptUpgradeCommand, selfUpdateCommand } from "./updatecmd.ts";
+import { aptUpgradeCommand, lockBusy, selfUpdateCommand } from "./updatecmd.ts";
 import { sendNotice } from "./notice.ts";
 import { assertNever } from "../core/result.ts";
 
@@ -22,7 +22,7 @@ const runVerb = async (paths: Paths, verb: OpsVerb, runSoak: () => Promise<numbe
     case "self-update-now": return selfUpdateCommand(paths, "now");
     case "apt-upgrade": return aptUpgradeCommand(paths);
     case "soak-now": return runSoak();
-    case "release": return runRelease();
+    case "release": { const busy = lockBusy(paths); if (busy !== null) { console.log(`not now: ${busy}. release ends the device-oat screen and is for a finished machine`); return 1; } return runRelease(); }
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["restart", "device-oat-otelcol.service"]).status ?? 1;
     default: return assertNever(verb, "OpsVerb");
   }

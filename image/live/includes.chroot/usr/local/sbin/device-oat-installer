@@ -254,10 +254,10 @@ c="${SSH_ORIGINAL_COMMAND:-}"
 case "$c" in
   "forensics") exec /opt/device-oat/bin/device-oat forensics status ;;
   "device-oat forensics status"|"device-oat forensics check"|"device-oat forensics ledger"|"device-oat forensics beats") exec $c ;;
-  "device-oat status"|"device-oat evidence"|"device-oat status --json"|"device-oat bundle"|"device-oat logs"|"device-oat report"|"device-oat rules"|"uptime") exec $c ;;
+  "device-oat status"|"device-oat evidence"|"device-oat status --json"|"device-oat bundle"|"device-oat logs"|"device-oat report"|"device-oat rules"|"device-oat logins"|"device-oat tools"|"device-oat tools --cron"|"uptime") exec $c ;;
   "device-oat report "[A-Za-z0-9_.-]*|"device-oat rules "[A-Za-z0-9_.-]*) [[ "$c" =~ ^device-oat\ (report|rules)\ [A-Za-z0-9_.-]+$ ]] && exec $c ;;
 esac
-echo "s-device-oat may only run: device-oat status [--json] | bundle | logs | report | rules, uptime, forensics, evidence" >&2; exit 126
+echo "s-device-oat may only run: device-oat status [--json] | bundle | logs | report | rules | logins | tools [--cron], uptime, forensics, evidence" >&2; exit 126
 WATCH
   chmod 755 $T/opt/device-oat/bin/oat-watch
   printf 'Match User s-device-oat\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-watch\n' > $T/etc/ssh/sshd_config.d/99-s-device-oat.conf

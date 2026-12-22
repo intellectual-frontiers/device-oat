@@ -67,6 +67,8 @@ test("same or older version is up to date; --check only reports", async () => {
   expect((await selfUpdate(p, envFor(r), "now", "https://x")).tag).toBe("up-to-date");
   const r2 = release("0.32.0", "new-0.32.0");
   expect((await selfUpdate(p, envFor(r2), "check", "https://x")).tag).toBe("available");
+  const bad = release("0.32.0", "tampered", key, "new-0.32.0");   // signed hash is for other bytes: --check must notice
+  expect((await selfUpdate(p, envFor(bad), "check", "https://x")).tag).toBe("refused");
   expect(readFileSync(join(p.opt, "bin/device-oat"), "utf8")).toBe("old-0.31.0");
 });
 
