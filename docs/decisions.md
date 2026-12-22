@@ -505,3 +505,13 @@ The idea is that osQuery is extended using ATC and that regular cron jobs help p
 Show me a plan.
 
 Check: NOT YET BUILT: osquery-extn wrapper and atc.d merge (spec 028)
+
+## dec-49: Where does the osquery extensions subsystem live?
+
+2026-12-22 · scope: device · articles: art-sql-first
+
+Decision: In its own executable, separate from device-oat, written in strongly typed TypeScript on Bun and compiled to one binary (no Rust or C exception requested), recommended name osqueryx (the owner proposed device-osqueryx and may keep it), installed OS-wide at /usr/local/bin and released on GitHub Releases under the adopt-don't-sign model. device-oat calls it and works without it. Plan in spec 028; not built.
+
+Owner's words: put the osquery extensions subsystem as a new executable written in C / Rust or Bun (whichever is easier and smaller to manage as a single executable). the package will be called `device-osqueryx` unless you have a better name.
+
+Check: NOT YET BUILT: the osqueryx executable (spec 028 FR-013 to FR-015)
