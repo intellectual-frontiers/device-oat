@@ -504,7 +504,7 @@ The idea is that osQuery is extended using ATC and that regular cron jobs help p
 
 Show me a plan.
 
-Check: NOT YET BUILT: osquery-extn wrapper and atc.d merge (spec 028)
+Check: Superseded by dec-53: the osquery-extn wrapper and the atc.d merge are not built; spec 030 replaces them.
 
 ## dec-49: Where does the osquery extensions subsystem live?
 
@@ -514,7 +514,7 @@ Decision: In its own executable, separate from device-oat, written in strongly t
 
 Owner's words: put the osquery extensions subsystem as a new executable written in C / Rust or Bun (whichever is easier and smaller to manage as a single executable). the package will be called `device-osqueryx` unless you have a better name.
 
-Check: NOT YET BUILT: the osqueryx executable (spec 028 FR-013 to FR-015)
+Check: Superseded by dec-53: osqueryx is not built; spec 028 is retired and spec 030 replaces it.
 
 ## dec-50: What are the operations CLI and its configuration called, and where does the configuration live?
 
@@ -536,7 +536,7 @@ Owner's words: for `osqueryx` don't pollute more `/etc/` `/var` and stuff, just 
 
 for `device-ops` CLI and `s-device-ops` work don't pollute anything outside of the `s-device-ops` username so that anyone who wants to eliminate `s-device-ops` can easily uninstall just by deleting /home/s-device-ops.
 
-Check: NOT YET BUILT: the footprint rules and `device-ops uninstall` (specs 028 FR-016, 029 FR-011 to FR-013)
+Check: NOT YET BUILT: the footprint rules and `device-ops uninstall` (spec 029 FR-011 to FR-013; the osqueryx part is moot, dec-53)
 
 ## dec-52: How is the device-ops binary, which lives in a home its owner can write, kept from becoming a way to root?
 
@@ -547,3 +547,37 @@ Decision: Its sha256 is pinned in the sudoers line, so sudo refuses a replaced f
 Owner's words: Pin the hash (owner's tap on the decision card, 2026-12-22): the device-ops binary's sha256 is pinned in the sudoers line, and self-update is a root verb that rewrites the pin.
 
 Check: NOT YET BUILT: sudoers sha256 pin and root self-update verb (spec 029 FR-014)
+
+## dec-53: Is osqueryx built, and how is a device read and extended with tables instead?
+
+2026-12-22 · scope: device · articles: art-sql-first
+
+Decision: osqueryx is not built and spec 028 is retired. The device is read through the PostgreSQL wire protocol by `device-pgdbp serve` of the library device-query (agora lib/device-query, Decision D168): the schema osquery proxies osqueryi, the schemas identity and compliance hold organizations, people, devices and boundaries many to many, and static content is one stock ATC file. One account, s-device-ops, runs it; the read-only boundary is the service's. The binary is released from a public GitHub repository chosen later. Spec 030 records the plan and the order.
+
+Owner's words: learn everything you can from `agora` repo about `pgDBP` and create a new repo called `device-query` with a CLI named `device-pgdbp` which is basically a PostgreSQL database projection on top of device data starting with osquery `device-pgdbp serve` command which surfaces a PostgreSQL database projection that uses osQuery as the primary schema `osquery` and proxies every query in that schema to the underlying `osqueryi`. Then, for everything that's needed for forensics, diagnostics, NIST and ISO OSCAL compliance, and so on, it uses osQuery ATC for simple static content or the pgDBP functionality for all other underlying querying required to operate and maintain a modern device through a PostgreSQL wire protocol instead of using `osqueryi` via SSH.
+
+Also, we're going to rename`device-oat` repo to `device-ops` and make sure the CLI is named `device-ops` and the service accounts are either `s-device-ops` and `s-device-oat` or if you can do everything with one service account just use `s-device-ops`.
+
+show me a plan and remove `osqueryx` since it should no longer be needed.
+
+Check: NOT YET BUILT: the device-ops side of spec 030: the user unit, the sudo verb, the static ATC file, and the move of controls, parts and ledger into device-query
+
+## dec-54: Where does device-query live and how is it released?
+
+2026-12-22 · scope: device · articles: art-sql-first
+
+Decision: device-query is a top-level capability of the agora repository (lib/device-query), so it reuses pg-wire, pg-compat and pgdbp directly. Its binary, device-pgdbp, is released as an asset of a public GitHub repository that the owner chooses later.
+
+Owner's words: include `device-query` as another top-level agora capability/library and publish a binary release in one of our public GitHub repos (decide later).
+
+Check: NOT YET BUILT: the binary release of device-pgdbp in a public repository (spec 030 FR-008)
+
+## dec-55: What identity and compliance data does device-query serve, and what moves into it from device-oat?
+
+2026-12-22 · scope: device · articles: art-sql-first
+
+Decision: The schemas identity and compliance serve organizations, people, devices, frameworks (NIST SP 800-53, NIST SP 800-171, ISO/IEC 27001, CMMC) and boundaries, with every link many to many: a device in many boundaries, used by many organizations. What is general in device-oat (typed host controls, hardware parts comparison, ledger and forensics reading) moves into device-query a schema at a time (spec 030 FR-006, FR-007).
+
+Owner's words: proceed and whatever can be generalized and put into `device-query` from `device-oat` repo make that happen, too. `device-query` also needs NIST/ISO compliance "boundary" and other organizational or identity data available via SQL. each device could belong to multiple boundaries and be used by multiple organizations so be sure to make it available many-to-many relationships
+
+Check: NOT YET BUILT: the move of controls, parts and ledger into device-query (spec 030 FR-007)
