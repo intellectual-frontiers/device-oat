@@ -362,3 +362,13 @@ Decision: Spec 022: the default is a 15-minute fast tier (parallel CPU, memory a
 Owner's words: proceed with all of these and tell me when I can rebuild all three boxes using the new sticks
 
 Check: `bun test test/fast.test.ts`
+
+## dec-37: How do scheduled jobs avoid failing silently?
+
+2026-12-22 · scope: device · articles: art-never-silent
+
+Decision: Spec 023: the binary always searches the system directories, a missing program is a not-run result, a crashed scheduled run is closed, mailed as FAILED and (soak) retried the next night. Found when the nightly soak crashed on the three real boxes because cron's PATH lacks /usr/sbin.
+
+Owner's words: the nightly soak crashed at 02:17:01Z with: Executable not found in $PATH: memtester (coordinator relay of the real-box finding; no owner words)
+
+Check: `bun test test/guard.test.ts`

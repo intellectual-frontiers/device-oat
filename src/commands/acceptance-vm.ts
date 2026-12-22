@@ -1,12 +1,13 @@
 /** `device-oat acceptance-vm`: a FAST functional acceptance of the software on a virtual machine. It never tests hardware (a VM has none to test) and never gives a
  *  hardware verdict. Real pipeline, stand-ins instead of burn-in, a mail sink instead of real mail, faults injected in software, one compressed clock.
  *  Physical tests stay with `device-oat test` on physical servers. */
+import { TOOLS, resolveTool, withSystemPath } from "./guard.ts";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { Paths } from "../core/paths.ts";
-import { run } from "../core/exec.ts";
+import { describeExecError, run } from "../core/exec.ts";
 import { assessRemote, gatherRemote } from "../collect/remote.ts";
 import { enqueue, flush, pending } from "../mail/outbox.ts";
 import { parseMailConf, type MailConfig } from "../mail/mail.ts";
@@ -218,6 +219,16 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
     if (r === null) { /* a SIGSTOPped load must be continued before it can die */ for (const sig of ["CONT", "TERM", "KILL"]) Bun.spawnSync(["pkill", `-${sig}`, "-f", "stress-ng|memtester|fio"]); return { ok: false, detail: timedOut ? "the pipeline run did not finish in time (a stuck load program or a missing tool: stress-ng, memtester, fio)" : "no result" }; }
     const ok = r.text.length > 200 && r.verdict.length > 0 && existsSync(join(paths.runs, r.runId, "report.txt"));
     return { ok, detail: ok ? `report produced (the VM verdict "${r.verdict}" is ignored: a VM has no hardware)` : "no report was produced" };
+  });
+
+  await add("scheduled jobs: tools found under cron's short PATH", async () => {
+    // @satisfies 023-FR-003
+    // cron starts programs with PATH=/usr/bin:/bin; memtester, smartctl, nvme and dmidecode live in /usr/sbin. The binary must find every tool that is installed.
+    const r = await run("env", ["-i", "PATH=/usr/bin:/bin", process.execPath, ...(process.argv[1] !== undefined && /\.ts$/.test(process.argv[1]) ? [process.argv[1]] : []), "tools"], { timeoutMs: 30_000 });
+    if (r.tag === "err") return { ok: false, detail: describeExecError(r.error) };
+    const got = new Map(r.value.stdout.split("\n").filter((l) => l !== "").map((l) => { const [n, w] = l.split("\t"); return [n ?? "", w ?? ""] as const; }));
+    const lost = TOOLS.filter((t) => resolveTool(t, withSystemPath(undefined)) !== null && (got.get(t) ?? "MISSING") === "MISSING");
+    return { ok: lost.length === 0, detail: lost.length === 0 ? "every installed tool is found with PATH=/usr/bin:/bin" : `NOT found under cron's PATH: ${lost.join(", ")}` };
   });
 
   if (o.systemFaults && installed) {

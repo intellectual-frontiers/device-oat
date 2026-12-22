@@ -2,6 +2,7 @@
 /** device-oat: device/hardware operational acceptance test controller. */
 import { expectations } from "../model/expected.ts";
 import { hostname } from "node:os";
+import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
 import { realHost } from "./live/host.ts";
 import { describe, differences, readLive } from "./live/reader.ts";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -48,6 +49,7 @@ export type Command =
   | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
   | { readonly tag: "soak" }
+  | { readonly tag: "tools" }
   | { readonly tag: "release" }
   | { readonly tag: "retest" }
   | { readonly tag: "verdict-sim"; readonly label: string }
@@ -90,6 +92,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
     case "soak": return { tag: "soak" };
+    case "tools": return { tag: "tools" };
     case "release": return { tag: "release" };
     case "retest": return { tag: "retest" };
     case "verdict-sim": return { tag: "verdict-sim", label: rest.join(" ") || "REUSE" };
@@ -226,21 +229,20 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       console.log("verdict cleared. Restart the machine (sudo reboot): the tests run again from the beginning and a new verdict mail follows.");
       return 0;
     }
+    case "tools": { for (const t of TOOLS) console.log(`${t}\t${resolveTool(t, process.env["PATH"] ?? "") ?? "MISSING"}`); return 0; }
     case "soak": {   // @satisfies 022-FR-006
       const marker = join(paths.var, "soak.pending");
       if (!existsSync(marker)) { console.log("soak: nothing pending"); return 0; }
       const id = latestRun(paths.runs); const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
       if (st !== null && st.tag === "running" && Date.now() - Date.parse(st.heartbeat) < 120_000) { console.log("soak: a run is active; skipping"); return 0; }
       rmSync(marker, { force: true });
-      const r = await runTests(paths, { depth: "standard", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, maxLevel: 75 });
-      return r.verdict === "retire" ? 1 : 0;
+      return guardedRun(paths, "night soak", marker, async () => { const r = await runTests(paths, { depth: "standard", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, maxLevel: 75 }); return r.verdict === "retire" ? 1 : 0; });
     }
     case "weekly": {   // run by cron/anacron: a moderate, read-only check that emails its report; never powers off, never overlaps a run, waits until the first acceptance is finished
       if (!existsSync(join(paths.var, "acceptance.done"))) { console.log("weekly: the first acceptance run is not finished; nothing to do"); return 0; }
       const id = latestRun(paths.runs); const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
       if (st !== null && st.tag === "running" && Date.now() - Date.parse(st.heartbeat) < 120_000) { console.log("weekly: a run is active; skipping"); return 0; }
-      const r = await runTests(paths, { depth: "moderate", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, maxLevel: 75 });
-      return r.verdict === "retire" ? 1 : 0;
+      return guardedRun(paths, "weekly check", null, async () => { const r = await runTests(paths, { depth: "moderate", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, maxLevel: 75 }); return r.verdict === "retire" ? 1 : 0; });
     }
     case "simtemp": {   // TEST ONLY: pretend the CPU is this hot (any run that used it says SIMULATED in its report and mail)
       const f = join(paths.var, "simtemp");
@@ -357,4 +359,5 @@ export const main = async (argv: readonly string[]): Promise<number> => {
   }
 };
 
+if (import.meta.main) process.env["PATH"] = withSystemPath(process.env["PATH"]);   // cron and systemd start with a short PATH (023-FR-001)
 if (import.meta.main) process.exit(await main(process.argv.slice(2)));

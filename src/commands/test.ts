@@ -248,7 +248,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       // memtester exit 1 = could not allocate/lock memory, 124/137/143 = killed (time limit, out of memory): not evidence of a bad DIMM
       // time box reached (exit 124) with no process reporting an error: the covered part passed; say so instead of calling it "not run"
       if (codes.every((c) => c === 0 || c === 124) && codes.some((c) => c === 124)) { void t.log("WARN", `memory test stopped at its time limit (${Math.round(prof.memMaxSecs / 60)} min) without finding errors; not every pass was completed`); return { tag: "passed", data: { testedMiB: per * procs.length, passes: 0, seconds: secs } }; }
-      if (codes.some((c) => [1, 124, 137, 143].includes(c)) && !codes.some((c) => c !== 0 && ![1, 124, 137, 143].includes(c))) return { tag: "not-run", why: `memtester could not run to completion (exit ${codes.join(",")}): see logs/memtester-*.log` };
+      if (codes.some((c) => [1, 124, 127, 137, 143].includes(c)) && !codes.some((c) => c !== 0 && ![1, 124, 127, 137, 143].includes(c))) return { tag: "not-run", why: `memtester could not run to completion (exit ${codes.join(",")}): see logs/memtester-*.log` };
       const bad = codes.filter((c) => c !== 0).length;
       const data: MemoryResult = { testedMiB: per * procs.length, passes: prof.memPasses, seconds: secs };
       return bad === 0 ? { tag: "passed", data } : { tag: "failed", data, why: `${bad} of ${procs.length} memtester processes reported errors` };
@@ -297,7 +297,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       if (prof.fast === null) await memDone;
       setStep("cpu");
       let memDoneFlag = false; void disksDone.then(() => { memDoneFlag = true; });
-      const t0 = Date.now(); let failed = false; let chunk = 0;
+      const t0 = Date.now(); let failed = false; let missingTool = false; let chunk = 0;
       const fastP = prof.fast;
       const stillNeeded = (): boolean => {
         const el = Date.now() - t0;
@@ -311,11 +311,13 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
         const jobs: Job[] = [startJob("stress-ng", "stress-ng", ["--cpu", "0", "--cpu-method", "matrixprod", "--cache", "2", "--timeout", `${secs}s`, "--verify", "--metrics-brief"], join(logs, `stress-ng-${chunk}.log`), (secs + 120) * 1000)];
         if (Bun.which("stressapptest") !== null) jobs.push(startJob("stressapptest", "stressapptest", ["-s", String(secs), "-M", String(vm), "-m", String(inventory.cpu.threads), "-W"], join(logs, `stressapptest-${chunk}.log`)));
         const codes = await Promise.all(jobs.map((j) => j.exited));
-        if (!wd.aborted && codes.some((c) => c !== 0)) failed = true;
+        if (!wd.aborted && codes[0] === 127) missingTool = true;   // stress-ng could not start: not a verdict on the CPU
+        else if (!wd.aborted && codes.some((c) => c !== 0 && c !== 127)) failed = true;
         chunk++;
       }
       const secs = seconds((Date.now() - t0) / 1000);
       if (wd.aborted) return { tag: "aborted", why: "overheated" };
+      if (missingTool) return { tag: "not-run", why: "stress-ng could not be started (not installed or not found)" };
       const data: CpuResult = { seconds: secs, peakCpu: celsius(wd.current.peak), minMHz: null, throttleEvents: throttleCount() };
       return failed ? { tag: "failed", data, why: "stress run exited with an error" } : { tag: "passed", data };
     };

@@ -361,4 +361,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "command", run: "bun test test/fast.test.ts" },
   },
+  {
+    id: "dec-37",
+    date: "2026-12-22",
+    question: "How do scheduled jobs avoid failing silently?",
+    answer: "Spec 023: the binary always searches the system directories, a missing program is a not-run result, a crashed scheduled run is closed, mailed as FAILED and (soak) retried the next night. Found when the nightly soak crashed on the three real boxes because cron's PATH lacks /usr/sbin.",
+    ownersWords: "the nightly soak crashed at 02:17:01Z with: Executable not found in $PATH: memtester (coordinator relay of the real-box finding; no owner words)",
+    scope: ["device"],
+    articles: ["art-never-silent"],
+    check: { kind: "command", run: "bun test test/guard.test.ts" },
+  },
 ];
