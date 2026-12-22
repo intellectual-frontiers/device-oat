@@ -126,6 +126,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
 
 const HELP = `device-oat: device/hardware operational acceptance test controller
 
+  sudo device-oat install|uninstall     set up (or remove) the one account s-device-oat, its directories, units and pinned sudo rules
   device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
   device-oat test [--depth fast|quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
