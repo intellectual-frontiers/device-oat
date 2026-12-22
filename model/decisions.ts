@@ -441,4 +441,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "command", run: "bun test test/selfupdate.test.ts" },
   },
+  {
+    id: "dec-45",
+    date: "2026-12-22",
+    question: "What is the shape of the product beyond one machine?",
+    answer: "An open-source core with an opinionated SQL-first approach: forensics, diagnostics, compliance evidence and operations are all rows you can query (osquery, with ATC tables `otel_*`, `device_ops_*`, `device_oat_*`), so they are understood the same way everywhere. Any customer who follows the same conventions has their own servers and software that a future fleet operations command center can query and operate. Docs and model only; no build change yet.",
+    ownersWords: "we want an open source-core, opinionated SQL-first approach to make forensics, diagnostics, compliance evidence, operations, etc. well understood so that any customers that use a similar approach would have their own servers, software, etc. that we could query and operate with our fleet operations command center in the future.",
+    scope: ["repo"],
+    articles: ["art-sql-first"],
+    check: { kind: "command", run: "bun test test/ontology.test.ts" },
+  },
 ];

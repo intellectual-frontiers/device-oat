@@ -456,3 +456,13 @@ Decision: Without signatures (spec 024 changed): a box pulls releases only from 
 Owner's words: I don't want signing or anything complicated; each machine is independent and the fleet owner decides which ones they will "adopt". no complicated signing or other processes required. simplify creatively but in a contrarian but practical way with under-the-radar and unconventional ideas.
 
 Check: `bun test test/selfupdate.test.ts`
+
+## dec-45: What is the shape of the product beyond one machine?
+
+2026-12-22 · scope: repo · articles: art-sql-first
+
+Decision: An open-source core with an opinionated SQL-first approach: forensics, diagnostics, compliance evidence and operations are all rows you can query (osquery, with ATC tables `otel_*`, `device_ops_*`, `device_oat_*`), so they are understood the same way everywhere. Any customer who follows the same conventions has their own servers and software that a future fleet operations command center can query and operate. Docs and model only; no build change yet.
+
+Owner's words: we want an open source-core, opinionated SQL-first approach to make forensics, diagnostics, compliance evidence, operations, etc. well understood so that any customers that use a similar approach would have their own servers, software, etc. that we could query and operate with our fleet operations command center in the future.
+
+Check: `bun test test/ontology.test.ts`

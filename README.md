@@ -115,6 +115,22 @@ sudo device-oat self-update --check       # later: sudo device-oat self-update -
 
 Copy `deploy/mail.conf.example` to `/etc/device-oat/mail.conf`, fill in your values, and run `chmod 600` on it. The default is a plain, unauthenticated SMTP relay on your private network (`SMTP_URL=smtp://smtp.fcr.erga.fyi:25`): no secret is stored on the machine, and the relay (not device-oat) decides who may send. TLS is required automatically when `SMTP_USER` is set. Also supported: authenticated SMTP (`SMTP_URL`, `SMTP_USER`, `SMTP_PASS`) and the Cloudflare Email Service (`CF_ACCOUNT_ID`, `CF_API_TOKEN`, a send-only token that is a secret on every machine holding it). Attachments are sent as MIME over SMTP. **Never commit this file**; it is ignored by git. Secrets are never written to logs or telemetry.
 
+## SQL-first, queryable by anyone
+
+device-oat is an open-source core with an opinionated approach: **everything worth knowing about a device is a row you can query with SQL**. Forensics, diagnostics, compliance evidence and operations (updates, logins, operator actions) are all tables, read through [osquery](https://osquery.io) and its ATC (Auto Table Construction) feature, so they are understood the same way on every machine.
+
+The point is portability. Anyone who follows the same conventions has their own servers and software that a future fleet operations command center can query and operate with the same SQL, with no device-oat-specific client in between. These conventions make that portable:
+
+| Convention | What it fixes |
+|---|---|
+| `device_oat_*` tables | What device-oat itself knows: runs, findings, parts, the flight recorder, control results and evidence. |
+| `device_ops_*` tables | What operators and the system did: updates and rollbacks, logins, ops verbs, adoption state. |
+| `otel_*` tables | OpenTelemetry data on the device (metrics, logs, traces) so the same SQL reaches telemetry too. |
+| OpenTelemetry as the one format | Software that is not a network protocol reports metrics, logs and traces in OTLP, so a server collector accepts any of it. |
+| Table names and columns are a public contract | They are versioned. A change needs an owner decision (dec-45, spec 026 FR-006). |
+
+> **Built today:** the ledger is queryable through osquery with tables named `oat_runs`, `oat_findings`, `oat_components`, `oat_emails` and `oat_flight`, and the `otel_*` data is ingested by the collector. **Planned (spec 026 FR-004):** renaming the ledger tables to the `device_oat_*` prefix and adding `device_ops_*` and `otel_*` tables. Until then use the names above.
+
 ## osquery
 
 osquery 5.19 is installed on the stick and on every installed machine (pinned by version and sha256 in `image/build.sh`; the build stops if the hash differs). It is local only: no fleet, no extensions, no listening port. device-oat uses it for the parts list (memory modules, PCI, USB, network interfaces), and the old collectors remain as fallback. Everything osquery does not cover (SMART, memtester, fio, stress-ng, heat, wiping, email) stays with the dedicated tools.
@@ -131,9 +147,42 @@ device-oat rules                                                                
 
 Parts are recorded before, during and after the burn-in; a part that disappears is a `component-vanished` failure even if every stress tool passed. `osqueryd` writes its scheduled results to `/var/log/osquery/`, and the collector ingests them, so they appear in the same telemetry as everything else.
 
+![device-oat on one machine: the controller writes OpenTelemetry through a local collector and a SQLite ledger; osquery exposes both as ATC tables; an operator queries it over SSH; a server collector and an SNMP agent are optional](docs/diagrams/device-telemetry.svg)
+
+Read the picture left to right. The controller writes two things: OpenTelemetry (to the local collector) and the SQLite ledger. osquery reads both and exposes them as tables under the three prefixes. The read-only `s-device-oat` account queries them over SSH. Dashed boxes are optional or planned.
+
 ## Telemetry
 
 Every run is recorded with OpenTelemetry: steps and tests as trace spans, temperatures and progress as metrics, messages as logs. The controller posts OTLP/HTTP to a local collector on `127.0.0.1:4318`; if the collector is not running, records are spooled to `/var/device-oat/otel/spool.jsonl` and nothing is lost. See [specs/002-telemetry](specs/002-telemetry/spec.md).
+
+### Propagation to a server
+
+The collector on each device always keeps its own durable files and a spool. When an OpenTelemetry server exists on the network, the device forwards everything to it over OTLP/HTTP (set `otlpForward` in `/etc/device-oat/device-oat.json`; `null` turns it off), with a persistent on-disk queue and unlimited retry. With no server nothing is lost: the device sends later.
+
+![Each device keeps local files and forwards to a server collector when one exists; the server forwards to any OTLP backend](docs/diagrams/device-propagation.svg)
+
+> The forward address is configuration. Today a default address from the original deployment is still compiled in; removing it is part of spec 026 FR-001.
+
+## SNMP
+
+SNMP and osquery are the two core agents. osquery covers operating-system forensics, diagnostics and compliance evidence; SNMP covers the network protocol side, so a standard network manager can poll the machine without learning anything about device-oat. The plan (spec 026 FR-002) is net-snmp as a read-only SNMPv3 agent, installed next to osquery. **Not built yet.**
+
+## Compliance evidence: OSCAL, NIST SP 800-53, ISO 27001
+
+Controls are typed data in `src/compliance/controls.ts`: each check has a probe (what to read), a rule (what passes), and the framework ids it evidences: NIST SP 800-53 Rev. 5 and ISO/IEC 27001:2022 Annex A. `device-oat comply` runs the baseline read-only; every result is written as a hash-chained OpenTelemetry log record, so evidence is captured continuously and a broken chain is detectable. SOC 2 is a report view over the same evidence, not a separate catalogue.
+
+![Controls mapped to NIST and ISO are checked continuously into hash-chained OpenTelemetry logs; reports are produced at report time by querying osquery](docs/diagrams/evidence-flow.svg)
+
+Reporting never has its own store. At report time the report asks osquery (natively, or through the ATC tables) for whatever it needs, then renders it: a page, an email, or an [OSCAL](https://pages.nist.gov/OSCAL/) document.
+
+| Piece | Status |
+|---|---|
+| 25 host-level controls with NIST 800-53 and ISO 27001 ids (`device-oat comply`) | built (spec 015 S1) |
+| Results as hash-chained OpenTelemetry log records, `device-oat evidence` | built |
+| osquery snapshots and the compliance query pack | built |
+| OSCAL `assessment-results` and `component-definition` export (`device-oat oscal`) | planned (spec 015 S2), not built |
+| SOC 2 as a report view | planned |
+| Fleet-wide OSCAL profile shared with the fleet repository | planned (spec 015 S4) |
 
 ## What it looks like
 

@@ -33,7 +33,17 @@ Checks:
 - `bun test test/verdict.test.ts`
 - NOT YET BUILT: a check that every command emits spans, metrics and logs
 
-### 4. Never silent, never blank
+### 4. Open core, SQL first
+
+`art-sql-first` · adopted 2026-12-22 · scope: device
+
+we want an open source-core, opinionated SQL-first approach to make forensics, diagnostics, compliance evidence, operations, etc. well understood so that any customers that use a similar approach would have their own servers, software, etc. that we could query and operate with our fleet operations command center in the future.
+
+Checks:
+- `bun test test/ontology.test.ts`
+- NOT YET BUILT: the portable table names: ledger tables renamed from oat_* to device_oat_*, plus device_ops_* and otel_* (spec 026 FR-004)
+
+### 5. Never silent, never blank
 
 `art-never-silent` · adopted 2026-12-20 · scope: device
 
@@ -42,7 +52,7 @@ A person with no training can tell what is happening: plain-spoken progress, a c
 Checks:
 - `bun test test/top.test.ts test/hardening.test.ts`
 
-### 5. Test-first, specs before code
+### 6. Test-first, specs before code
 
 `art-test-first` · adopted 2026-12-20 · scope: specs, repo
 
@@ -53,7 +63,7 @@ Checks:
 - capability cap-4
 - no tool can check this: The Hyper-V run follows the README by hand on a real VM; no tool can prove a person did it.
 
-### 6. No secrets in the repository or in logs
+### 7. No secrets in the repository or in logs
 
 `art-no-secrets` · adopted 2026-12-20 · scope: repo, images
 
@@ -62,7 +72,7 @@ The repository is public. The mail key lives only in `/etc/device-oat/mail.conf`
 Checks:
 - `bun test test/hardening.test.ts`
 
-### 7. Honest reporting
+### 8. Honest reporting
 
 `art-honest-reporting` · adopted 2026-12-20 · scope: device
 
@@ -71,7 +81,7 @@ A report states what was and was not tested. A test that did not run, was stoppe
 Checks:
 - `bun test test/verdict.test.ts`
 
-### 8. Language
+### 9. Language
 
 `art-language` · adopted 2026-12-21 · scope: all-code
 
@@ -82,7 +92,7 @@ Checks:
 - `bun run lint`
 - NOT YET BUILT: a check that every switch over a union is exhaustive and ends in never
 
-### 9. Runtime
+### 10. Runtime
 
 `art-runtime` · adopted 2026-12-21 · scope: runtime, all-code
 
@@ -93,7 +103,7 @@ Checks:
 - `bun run lint`
 - `bun run engines`
 
-### 10. Compiler
+### 11. Compiler
 
 `art-compiler` · adopted 2026-12-21 · scope: compiler
 
@@ -104,7 +114,7 @@ Checks:
 - `bun run ratchet`
 - capability cap-1
 
-### 11. Drift is prevented by proof, then by types, then by tripwires
+### 12. Drift is prevented by proof, then by types, then by tripwires
 
 `art-drift` · adopted 2026-12-21 · scope: all-code, specs, repo
 
@@ -120,7 +130,7 @@ Checks:
 - capability cap-7
 - capability cap-8
 
-### 12. Where the facts live
+### 13. Where the facts live
 
 `art-facts` · adopted 2026-12-21 · scope: repo, docs
 
@@ -146,4 +156,4 @@ Checks:
 
 This constitution wins over specs, plans and tasks. It is typed data in `model/constitution.ts`; `.specify/memory/constitution.md` is generated from it by `bun run gen` and is never edited by hand. A change to it needs an explicit statement of why, recorded as a decision in `model/decisions.ts`.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-20 | **Amended**: 2026-12-21
+**Version**: 2.0.0 | **Ratified**: 2026-12-20 | **Amended**: 2026-12-22

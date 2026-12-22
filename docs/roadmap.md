@@ -6,11 +6,12 @@ Generated from the model: every item is a check, baseline or requirement that th
 ## Checks named but not built
 
 - Everything observable with OpenTelemetry: a check that every command emits spans, metrics and logs
+- Open core, SQL first: the portable table names: ledger tables renamed from oat_* to device_oat_*, plus device_ops_* and otel_* (spec 026 FR-004)
 - Language: a check that every switch over a union is exhaustive and ends in never
 
 ## Baselines that may only shrink
 
-- 74 requirements not yet bound to code (`model/requirements.ts`, `bun run bind`)
+- 76 requirements not yet bound to code (`model/requirements.ts`, `bun run bind`)
 - 126 lint violations in 42 file and rule pairs (`model/lint.ts`, `bun run lint`)
 - 242 mutation survivors (`model/mutation.ts`, `bun run mutate`)
 

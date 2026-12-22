@@ -335,6 +335,49 @@ The second framework the controls map to.
 - code: not a code type
 - decisions: dec-17
 
+## OSCAL assessment-results
+
+The OSCAL document (findings, observations, reviewed controls) rendered at report time from the stored control run results. Planned (spec 015 stage S2, `device-oat oscal`); nothing renders it yet.
+
+- id: `concept-oscal-assessment-results`
+- source: spec 015 FR-003; spec 026 FR-005
+- code: not a code type
+- requirements: 015-FR-003, 026-FR-005
+- decisions: dec-43
+- refers-to Control run result: OSCAL assessment-results are rendered from the stored control run results (planned).
+
+## OSCAL component-definition
+
+The OSCAL document that says which controls this software implements, generated from the typed control catalogue. Planned (spec 015 S2).
+
+- id: `concept-oscal-component-definition`
+- source: spec 015 S2
+- code: not a code type
+- requirements: 015-FR-003
+- decisions: dec-43
+- refers-to Control check: An OSCAL component-definition is generated from the typed controls (planned).
+
+## ATC table family
+
+The osquery Auto Table Construction tables device-oat exposes, in three prefixes: `otel_*` (OpenTelemetry data), `device_ops_*` (updates, logins, operator actions) and `device_oat_*` (tests, findings, parts, evidence). Today the ledger tables are still named `oat_*`; the rename is planned (spec 026 FR-004).
+
+- id: `concept-atc-table-family`
+- source: spec 026 FR-004, FR-006
+- code: not a code type
+- requirements: 026-FR-004, 026-FR-006
+- decisions: dec-43, dec-45
+- refers-to SQL-first convention: The three table prefixes are what makes the SQL-first convention portable.
+
+## SQL-first convention
+
+Everything worth knowing about a device is a row reachable with SQL through osquery, under the shared table prefixes, so any installation that follows the convention can be queried and operated by a future fleet operations command center.
+
+- id: `concept-sql-first-convention`
+- source: owner 2026-12-22 (dec-45)
+- code: not a code type
+- requirements: 026-FR-006
+- decisions: dec-45
+
 ## SOC 2 report view
 
 SOC 2 is a report view over the same evidence, not a separate catalogue. Planned, not built.

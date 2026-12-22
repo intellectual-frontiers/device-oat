@@ -6,7 +6,7 @@ export const constitution: Constitution = {
     "device-oat is the **device/hardware operational acceptance test controller**: a permanent part of a machine that interrogates it, tests it, and certifies (or condemns) it for service. It is a standalone product. It is not part of any fleet repository and carries no fleet rules.",
   version: "2.0.0",
   ratified: "2026-12-20",
-  amended: "2026-12-21",
+  amended: "2026-12-22",
   governance:
     "This constitution wins over specs, plans and tasks. It is typed data in `model/constitution.ts`; `.specify/memory/constitution.md` is generated from it by `bun run gen` and is never edited by hand. A change to it needs an explicit statement of why, recorded as a decision in `model/decisions.ts`.",
 };
@@ -40,6 +40,17 @@ export const articles: readonly Article[] = [
     checks: [
       { kind: "command", run: "bun test test/verdict.test.ts" },
       { kind: "unbuilt", what: "a check that every command emits spans, metrics and logs" },
+    ],
+  },
+  {
+    id: "art-sql-first",
+    title: "Open core, SQL first",
+    words: "we want an open source-core, opinionated SQL-first approach to make forensics, diagnostics, compliance evidence, operations, etc. well understood so that any customers that use a similar approach would have their own servers, software, etc. that we could query and operate with our fleet operations command center in the future.",
+    adopted: "2026-12-22",
+    scope: ["device"],
+    checks: [
+      { kind: "command", run: "bun test test/ontology.test.ts" },
+      { kind: "unbuilt", what: "the portable table names: ledger tables renamed from oat_* to device_oat_*, plus device_ops_* and otel_* (spec 026 FR-004)" },
     ],
   },
   {
