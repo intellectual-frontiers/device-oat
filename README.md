@@ -101,14 +101,14 @@ Default account on every installed machine: user `snshah`, password `changeme`, 
 
 ## Install on a machine you already have (no stick)
 
-You need Debian 13 (amd64), root, and [Bun](https://bun.sh) 1.5 or later to build.
+You need Debian 13 (amd64) and root. device-oat is one binary, like osquery: anyone can install and use it, and upgrades are done by a sudo operator running the CLI. Building from source (Bun 1.5 or later) is for developers.
 
 ```sh
 apt install smartmontools nvme-cli dmidecode util-linux pciutils memtester stress-ng stressapptest fio
-git clone https://github.com/intellectual-frontiers/device-oat && cd device-oat
-bun install && bun run check          # type check and tests
-sudo ./deploy/install.sh              # builds the binary and installs it under /opt, /etc and /var
+# download device-oat-<version>-linux-x64 from the latest GitHub Release (one binary, no clone, no build tools)
+chmod +x device-oat-*-linux-x64 && sudo ./device-oat-*-linux-x64 install
 sudo device-oat interrogate --no-email
+sudo device-oat self-update --check       # later: sudo device-oat self-update --now
 ```
 
 ## Email

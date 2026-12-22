@@ -12,13 +12,13 @@ import { aptUpgradeCommand, binaryFingerprint, selfUpdateCommand, selfcheckComma
 import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
 import { realHost } from "./live/host.ts";
 import { describe, differences, readLive } from "./live/reader.ts";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
 import { acceptanceVm } from "./commands/acceptance-vm.ts";
 import { normaliseBody } from "./mail/compose.ts";
 import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { loadConfig } from "./core/config.ts";
 import { factAttributes, readFirmwareFacts, renderFacts } from "./collect/firmware-facts.ts";
 import { overlayYaml } from "./otel/forward.ts";
@@ -60,6 +60,7 @@ export type Command =
   | { readonly tag: "apt-upgrade" }
   | { readonly tag: "sudoers" }
   | { readonly tag: "login-watch" }
+  | { readonly tag: "install" }
   | { readonly tag: "logins" }
   | { readonly tag: "ops"; readonly verb: string }
   | { readonly tag: "selfcheck" }
@@ -110,6 +111,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "apt-upgrade": return { tag: "apt-upgrade" };
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
+    case "install": return { tag: "install" };
     case "logins": return { tag: "logins" };
     case "ops": return { tag: "ops", verb: rest[0] ?? "" };
     case "selfcheck": return { tag: "selfcheck" };
@@ -255,6 +257,14 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "self-update": return selfUpdateCommand(paths, cmd.mode);
     case "apt-upgrade": return aptUpgradeCommand(paths);
     case "login-watch": return loginWatch(paths);
+    case "install": {   // @satisfies 024-FR-019
+      if (process.getuid?.() !== 0) { console.error("run as root: sudo ./device-oat-<version>-linux-x64 install"); return 1; }
+      for (const d of [join(paths.opt, "bin"), paths.var, paths.runs, paths.otel, paths.reports]) mkdirSync(d, { recursive: true });
+      mkdirSync(paths.etc, { recursive: true, mode: 0o750 });
+      const dest = join(paths.opt, "bin/device-oat"); if (resolve(process.execPath) !== resolve(dest)) { copyFileSync(process.execPath, `${dest}.new`); chmodSync(`${dest}.new`, 0o755); renameSync(`${dest}.new`, dest); }
+      try { rmSync("/usr/local/bin/device-oat", { force: true }); symlinkSync(dest, "/usr/local/bin/device-oat"); } catch { /* no /usr/local/bin here */ }
+      console.log(`installed ${VERSION} to ${dest}. Updates later: sudo device-oat self-update --now (only from the public release, checked against its published sha256).`); return 0;
+    }
     case "logins": { try { console.log(readFileSync(join(paths.var, "logins.log"), "utf8").trim().split("\n").slice(-40).join("\n")); } catch { console.log("no login events seen yet (the login-watch service writes them as they happen)"); } return 0; }
     case "sudoers": process.stdout.write(sudoersText()); return 0;
     case "ops": return opsCommand(paths, cmd.verb,

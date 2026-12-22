@@ -19,7 +19,8 @@ export type Spec024Requirements =
   | "024-FR-015"
   | "024-FR-016"
   | "024-FR-017"
-  | "024-FR-018";
+  | "024-FR-018"
+  | "024-FR-019";
 
 export const spec024: Spec<Spec024Requirements> = {
   number: "024",
@@ -50,6 +51,7 @@ export const spec024: Spec<Spec024Requirements> = {
     "024-FR-014": { text: "every successful login to a machine is mailed through the relay: ssh (any account, key or password) with who, from which address, how (method), which key (public SHA256 fingerprint) and the time, and console logins with who and the time; the account's role (look-only, operations, root, a person) is stated." },
     "024-FR-015": { text: "failed logins (wrong password, wrong key, unknown user) are only counted and mailed as ONE summary at most every 15 minutes: attempts per address, user names tried, methods." },
     "024-FR-016": { text: "rate limits: a repeat login of the same user, address, method and key within 30 minutes is counted and reported with the next mail, not mailed again, and no more than 20 login mails an hour are sent, so watchers that log in often and scans cannot flood the inbox." },
+    "024-FR-019": { text: "device-oat is one binary, like osquery: anyone can install and use it (`sudo ./device-oat-<version>-linux-x64 install` puts it in place and makes the directories), and upgrades are done by a sudo operator running the device-oat CLI (`self-update`, or `ops self-update-now` through s-device-ops). A machine never needs a git clone, checkout or build tools; building from source is for developers only." },
     "024-FR-018": { text: "`device-oat status` shows the running version, the first 16 characters of the binary's sha256 and the adoption state, so drift between machines is visible without a server." },
     "024-FR-017": { text: "a mail never contains secrets: it is built only from parsed fields (user, address, method, public key fingerprint, time), never from the raw log line, and no password is ever recorded; the watcher is its own systemd service reading the journal, so a dead relay or full queue cannot delay or block a login. What the watcher saw and whether it mailed or only counted is readable by the look-only account with `device-oat logins`." },
   },
