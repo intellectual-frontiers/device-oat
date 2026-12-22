@@ -488,3 +488,20 @@ Decision: Yes, as one narrow exception: a single-use, expiring adopt key that op
 Owner's words: Allow: a single-use, expiring adopt key may be sent in the ADOPT ME email (owner's tap on the decision card, 2026-12-22).
 
 Check: `bun test test/hardening.test.ts`
+
+## dec-48: How is osquery extended?
+
+2026-12-22 · scope: device · articles: art-sql-first
+
+Decision: Use stock osquery: ATC drop-in JSON in /etc/osquery-extn/atc.d pointing at SQLite databases that cron or timers build, loaded through --config_path in the default flag file /etc/osquery/osquery.flags.default, so plain osqueryi works. Only the parts osquery lacks are ours: a merge of the drop-ins into one config file (osquery keeps only the last file's ATC tables otherwise), the producers, validation and a doctor verb. The wrapper /etc/osquery-extn/osqueryi is a convenience. Plan in spec 028; not built.
+
+Owner's words: Devise a contrarian but practical under-the-radar unconventional way to establish osQuery extensions like this:
+
+* keep an opinionated `/etc/osquery-extn/osqueryi` is a simple wrapper around `osqueryi` CLI and  `/etc/osquery-extn/atc.d` or similar directory where there are multiple osQuery ATC *.json configurations and their respective SQLite databases (which can be anywere) in there and that when `/etc/osquery-extn/osqueryi` is called, it figures out all the ATC .json configuration available and calls osQuery and responds exactly as osqueryi would but with those configured ATCs
+* then, we have cron jobs that fill `/etc/osquery-extn/atc.d` with the JSON and SQLite database files so that those files can be surfaced through osqueryi
+
+The idea is that osQuery is extended using ATC and that regular cron jobs help prepare ATCs as one or more SQLite databases and anyone who places JSON and SQLite into the /etc/osquery-extn/atc.d directory can make their data accessible.
+
+Show me a plan.
+
+Check: NOT YET BUILT: osquery-extn wrapper and atc.d merge (spec 028)
