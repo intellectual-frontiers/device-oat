@@ -466,3 +466,15 @@ Decision: An open-source core with an opinionated SQL-first approach: forensics,
 Owner's words: we want an open source-core, opinionated SQL-first approach to make forensics, diagnostics, compliance evidence, operations, etc. well understood so that any customers that use a similar approach would have their own servers, software, etc. that we could query and operate with our fleet operations command center in the future.
 
 Check: `bun test test/ontology.test.ts`
+
+## dec-46: How does a box get its operators (adoption)?
+
+2026-12-22 · scope: device · articles: art-never-silent
+
+Decision: By mail, with no server: the box knows only SMTP, mails an adopt-only key and its identity to the fleet inbox, and any operator who has that mail adopts it over SSH. Adoption writes a named record under s-device-ops' XDG configuration and can be repeated for several networks or boundaries, each listable and removable. Plan in spec 027; not built.
+
+Owner's words: no, the device does not know anything other than SMTP and sends the email and then whenever the operator who wants to "adopt" it can do so using that key, etc.
+
+the adoption process can manage content in `s-device-ops` user using $XDG and adoption could be done more than once for more than one network/boundary/etc.
+
+Check: NOT YET BUILT: adoption by mail (spec 027)

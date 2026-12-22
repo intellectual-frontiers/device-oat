@@ -451,4 +451,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-sql-first"],
     check: { kind: "command", run: "bun test test/ontology.test.ts" },
   },
+  {
+    id: "dec-46",
+    date: "2026-12-22",
+    question: "How does a box get its operators (adoption)?",
+    answer: "By mail, with no server: the box knows only SMTP, mails an adopt-only key and its identity to the fleet inbox, and any operator who has that mail adopts it over SSH. Adoption writes a named record under s-device-ops' XDG configuration and can be repeated for several networks or boundaries, each listable and removable. Plan in spec 027; not built.",
+    ownersWords: "no, the device does not know anything other than SMTP and sends the email and then whenever the operator who wants to \"adopt\" it can do so using that key, etc.\n\nthe adoption process can manage content in `s-device-ops` user using $XDG and adoption could be done more than once for more than one network/boundary/etc.",
+    scope: ["device"],
+    articles: ["art-never-silent"],
+    check: { kind: "unbuilt", what: "adoption by mail (spec 027)" },
+  },
 ];
