@@ -401,4 +401,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "command", run: "bun test test/logins.test.ts" },
   },
+  {
+    id: "dec-41",
+    date: "2026-12-22",
+    question: "Where does device-oat live, and what runs it as root?",
+    answer: "Spec 025 (plan, not built): one compiled binary from public GitHub Releases, installed in s-device-ops' XDG directories and used by s-device-oat; osquery and OpenTelemetry stay in OS locations. The owner chose, on a card, that the root services run the binary from s-device-ops' XDG location (the 'literal' option), which makes s-device-ops effectively root: recorded as a risk in 025-FR-004, with a hash check at service start proposed in 025-FR-005.",
+    ownersWords: "we also need to turn `device-oat` (using Bun 1.5 feature of compiled executable) into a single-binary delivered using public GitHub releases and the installation should be done in the `s-device-ops` user with $XDG defaults for its files, locations, etc. the `s-device-oat` user uses that location.\n\nthe osQuery, OTEL, etc. is installed in OS locations for global use of course.",
+    scope: ["device", "images"],
+    articles: ["art-never-silent"],
+    check: { kind: "unbuilt", what: "spec 025 is a plan: nothing implements it yet" },
+  },
 ];
