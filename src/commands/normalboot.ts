@@ -21,8 +21,9 @@ export const normalCmdlineDropIn = (text: string): string => {
 /** Pure: the unit text without the line that stops the login prompt. */
 export const unitWithoutGettyConflict = (unit: string): string => unit.split("\n").filter((l) => l.trim() !== "Conflicts=getty@tty1.service").join("\n");
 
-/** Pure: the /etc/issue.d text agetty shows above the login prompt (\n = host name, \4 = IPv4 address). */
-export const issueText = (verdict: string): string => `\nHost: \\n    Address: \\4\nTested by device-oat: ${verdict}.\nThis is now a normal machine. Report: device-oat report   Test again: sudo device-oat retest\n\n`;
+/** Pure: the /etc/issue.d text agetty shows above the login prompt. It is plain text with the real address filled in by us:
+ *  agetty escapes such as \\4 make agetty redraw the whole banner and prompt a second time when the network comes up (first with 127.0.1.1), so none are used. */
+export const issueText = (verdict: string, host: string, address: string | null): string => `\nHost: ${host}    Address: ${address ?? "none yet (no network)"}\nTested by device-oat: ${verdict}.\nThis is now a normal machine. Report: device-oat report   Test again: sudo device-oat retest\n\n`;
 
 /** Makes the installed machine boot normally from now on. Safe to run twice; returns what it changed. */
 export const applyNormalBoot = async (): Promise<readonly string[]> => {

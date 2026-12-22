@@ -8,6 +8,7 @@ import { applyUpdates, needsRetry, readUpdateResult } from "./updates.ts";
 import { readFirmwareFacts, renderFacts } from "../collect/firmware-facts.ts";
 import { applyNormalBoot, issueText } from "./normalboot.ts";
 import { lookup } from "node:dns/promises";
+import { liveAddresses } from "../mail/compose.ts";
 import { join } from "node:path";
 import { type Paths } from "../core/paths.ts";
 import { loadConfig } from "../core/config.ts";
@@ -51,9 +52,9 @@ export const WATCH_COMMANDS: readonly string[] = ["device-oat status", "device-o
 /** A machine that passed (any REUSE verdict) is released: from the next start it boots like a normal Debian machine (login prompt, ssh, the weekly check), without the device-oat screen.
  *  RETIRE or unstable machines keep the device-oat screen: it says what to do with them. */
 /** The login banner of a released machine: who tested it, the verdict, and the two commands that matter. */
-export const writeBanner = (varDir: string): void => {
+export const writeBanner = (varDir: string, address: string | null = liveAddresses()[0] ?? null): void => {
   let verdict = "see the report"; try { verdict = readFileSync(join(varDir, "acceptance.done"), "utf8").trim() || verdict; } catch { /* none */ }
-  try { writeAtomic("/etc/issue.d/20-device-oat.issue", issueText(verdict)); } catch { /* read-only root: no banner */ }
+  try { writeAtomic("/etc/issue.d/20-device-oat.issue", issueText(verdict, hostname(), address)); } catch { /* read-only root: no banner */ }
 };
 export const isReuseVerdict = (verdict: string): boolean => /^\s*REUSE/i.test(verdict);
 // @satisfies 012-R1

@@ -15,11 +15,13 @@ test("the status screen unit no longer stops the login prompt", () => {
   expect(r).toContain("Before=getty@tty1.service");
 });
 
-test("the login banner shows host name, address and the verdict", () => {
-  const t = issueText("REUSE");
-  expect(t).toContain("\\n");
-  expect(t).toContain("\\4");
+test("the login banner has the real address and no agetty escapes (they redraw the prompt when the network comes up)", () => {
+  const t = issueText("REUSE", "box-01", "192.168.1.108");
+  expect(t).toContain("Host: box-01    Address: 192.168.1.108");
   expect(t).toContain("REUSE");
+  expect(t).not.toMatch(/\\[4-6nl]/);
+  expect(t).not.toContain("127.0.1.1");
+  expect(issueText("REUSE", "box-01", null)).toContain("none yet");
 });
 
 import { readFileSync } from "node:fs";

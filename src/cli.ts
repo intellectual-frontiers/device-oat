@@ -15,7 +15,7 @@ import { describe, differences, readLive } from "./live/reader.ts";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
 import { acceptanceVm } from "./commands/acceptance-vm.ts";
-import { normaliseBody } from "./mail/compose.ts";
+import { liveAddresses, normaliseBody } from "./mail/compose.ts";
 import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
 import { join, resolve } from "node:path";
@@ -28,7 +28,7 @@ import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
 import { applyNormalBoot } from "./commands/normalboot.ts";
-import { isReuseVerdict, releaseMachine } from "./commands/firstboot.ts";
+import { isReuseVerdict, releaseMachine, writeBanner } from "./commands/firstboot.ts";
 import { firmware } from "./commands/firmware.ts";
 import { otelBrowser } from "./commands/otel.ts";
 import { wipeDisks } from "./commands/wipe-disks.ts";
@@ -61,6 +61,7 @@ export type Command =
   | { readonly tag: "sudoers" }
   | { readonly tag: "login-watch" }
   | { readonly tag: "install" }
+  | { readonly tag: "banner" }
   | { readonly tag: "logins" }
   | { readonly tag: "ops"; readonly verb: string }
   | { readonly tag: "selfcheck" }
@@ -112,6 +113,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
     case "install": return { tag: "install" };
+    case "banner": return { tag: "banner" };
     case "logins": return { tag: "logins" };
     case "ops": return { tag: "ops", verb: rest[0] ?? "" };
     case "selfcheck": return { tag: "selfcheck" };
@@ -257,6 +259,12 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "self-update": return selfUpdateCommand(paths, cmd.mode);
     case "apt-upgrade": return aptUpgradeCommand(paths);
     case "login-watch": return loginWatch(paths);
+    case "banner": {   // run once before the login prompt: the banner is written once, with the real address, so the prompt is drawn once
+      if (!existsSync(join(paths.var, "released"))) return 0;
+      let address = liveAddresses()[0] ?? null;
+      for (let i = 0; i < 20 && address === null; i++) { await new Promise((r) => setTimeout(r, 1000)); address = liveAddresses()[0] ?? null; }
+      writeBanner(paths.var, address); return 0;
+    }
     case "install": {   // @satisfies 024-FR-019
       if (process.getuid?.() !== 0) { console.error("run as root: sudo ./device-oat-<version>-linux-x64 install"); return 1; }
       for (const d of [join(paths.opt, "bin"), paths.var, paths.runs, paths.otel, paths.reports]) mkdirSync(d, { recursive: true });
