@@ -1,7 +1,12 @@
 #!/usr/bin/env bun
 /** device-oat: device/hardware operational acceptance test controller. */
+import { VERSION } from "./version.ts";
 import { expectations } from "../model/expected.ts";
 import { hostname } from "node:os";
+import { spawn } from "node:child_process";
+import { opsCommand } from "./commands/ops.ts";
+import { sudoersText } from "./update/sudoers.ts";
+import { aptUpgradeCommand, selfUpdateCommand, selfUpdateFromGit, selfcheckCommand } from "./commands/updatecmd.ts";
 import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
 import { realHost } from "./live/host.ts";
 import { describe, differences, readLive } from "./live/reader.ts";
@@ -48,7 +53,12 @@ export type Command =
   | { readonly tag: "bundle" }
   | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
-  | { readonly tag: "soak" }
+  | { readonly tag: "soak"; readonly now: boolean }
+  | { readonly tag: "self-update"; readonly mode: "check" | "now" | "auto"; readonly fromGit: string | null; readonly repo: string }
+  | { readonly tag: "apt-upgrade" }
+  | { readonly tag: "sudoers" }
+  | { readonly tag: "ops"; readonly verb: string }
+  | { readonly tag: "selfcheck" }
   | { readonly tag: "tools" }
   | { readonly tag: "release" }
   | { readonly tag: "retest" }
@@ -91,7 +101,12 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "bundle": return { tag: "bundle" };
     case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
-    case "soak": return { tag: "soak" };
+    case "soak": return { tag: "soak", now: rest.includes("--now") };
+    case "self-update": return { tag: "self-update", mode: rest.includes("--now") ? "now" : rest.includes("--auto") ? "auto" : "check", fromGit: flag("--from-git"), repo: flag("--repo") ?? "https://github.com/intellectual-frontiers/device-oat" };
+    case "apt-upgrade": return { tag: "apt-upgrade" };
+    case "sudoers": return { tag: "sudoers" };
+    case "ops": return { tag: "ops", verb: rest[0] ?? "" };
+    case "selfcheck": return { tag: "selfcheck" };
     case "tools": return { tag: "tools" };
     case "release": return { tag: "release" };
     case "retest": return { tag: "retest" };
@@ -130,6 +145,8 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat firmware check|ensure [--flash]  firmware behind? check reads only; ensure installs through safety gates or emails how (spec 011)
   device-oat otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
   device-oat release | retest           release: boot like a normal machine from now on (done by itself after a REUSE verdict); retest: forget the verdict and test again
+  device-oat self-update [--check|--now|--auto|--from-git vX.Y.Z]   signed release (or signed git tag) replaces the binary, checked, rolled back on trouble
+  device-oat apt-upgrade                Debian package upgrade (no removals), says if a reboot is needed
   device-oat soak                       the long second-tier test, run at night by cron after a fast test left a marginal machine (does nothing otherwise)
   device-oat weekly                     the moderate read-only check that cron runs every week and emails
   device-oat top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
@@ -162,7 +179,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
   if ((cmd.tag === "status" || cmd.tag === "report" || cmd.tag === "logs") && existsSync(paths.var)) { try { readdirSync(paths.var); } catch { console.error("device-oat: cannot read /var/device-oat as this user. Use: sudo device-oat " + cmd.tag + "  (or join the adm group)"); return 3; } }
   switch (cmd.tag) {
     case "help": console.log(HELP); return 0;
-    case "version": console.log("device-oat 0.1.0"); return 0;
+    case "version": console.log(`device-oat ${VERSION}`); return 0;
     case "unknown": console.error(`unknown command: ${cmd.given}\n\n${HELP}`); return 2;
     case "paths": console.log(JSON.stringify(paths, null, 2)); return 0;
     case "interrogate": {
@@ -229,9 +246,17 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       console.log("verdict cleared. Restart the machine (sudo reboot): the tests run again from the beginning and a new verdict mail follows.");
       return 0;
     }
+    case "self-update": return cmd.fromGit !== null ? selfUpdateFromGit(paths, cmd.fromGit, cmd.repo) : selfUpdateCommand(paths, cmd.mode);
+    case "apt-upgrade": return aptUpgradeCommand(paths);
+    case "sudoers": process.stdout.write(sudoersText()); return 0;
+    case "ops": return opsCommand(paths, cmd.verb,
+      async () => { spawn(process.execPath, ["soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },
+      () => main(["release"]));
+    case "selfcheck": return selfcheckCommand(paths);
     case "tools": { for (const t of TOOLS) console.log(`${t}\t${resolveTool(t, process.env["PATH"] ?? "") ?? "MISSING"}`); return 0; }
     case "soak": {   // @satisfies 022-FR-006
       const marker = join(paths.var, "soak.pending");
+      if (cmd.now && !existsSync(marker)) writeFileSync(marker, `${new Date().toISOString()} requested with --now`);
       if (!existsSync(marker)) { console.log("soak: nothing pending"); return 0; }
       const id = latestRun(paths.runs); const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
       if (st !== null && st.tag === "running" && Date.now() - Date.parse(st.heartbeat) < 120_000) { console.log("soak: a run is active; skipping"); return 0; }

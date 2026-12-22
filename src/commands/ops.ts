@@ -1,0 +1,29 @@
+/** `device-oat ops <verb>`: the one root entry point of the s-device-ops account. Logs to the journal, mails, then runs. */
+import { spawnSync } from "node:child_process";
+import { type Paths } from "../core/paths.ts";
+import { isOpsVerb, opsVerbs, type OpsVerb } from "../update/sudoers.ts";
+import { aptUpgradeCommand, selfUpdateCommand } from "./updatecmd.ts";
+import { sendNotice } from "./notice.ts";
+import { assertNever } from "../core/result.ts";
+
+// @satisfies 024-FR-010
+export const opsCommand = async (paths: Paths, verb: string, runSoak: () => Promise<number>, runRelease: () => Promise<number>): Promise<number> => {
+  if (!isOpsVerb(verb)) { console.error(`device-oat ops: "${verb}" is not allowed. Allowed: ${opsVerbs.join(", ")}`); return 126; }
+  const who = process.env["SUDO_USER"] ?? "unknown"; const from = process.env["SSH_CLIENT"]?.split(" ")[0] ?? "no ssh client";
+  const line = `${who} ran "ops ${verb}" from ${from}`;
+  spawnSync("logger", ["-t", "device-oat-ops", line]);                                  // journald: the audit trail on the machine
+  await sendNotice(paths, "OPS ACTION", `${line}.\n\nOnly the commands in /etc/sudoers.d/device-oat can be run this way; the result follows in its own mail where the action sends one.`);   // and one mail per action
+  return runVerb(paths, verb, runSoak, runRelease);
+};
+
+const runVerb = async (paths: Paths, verb: OpsVerb, runSoak: () => Promise<number>, runRelease: () => Promise<number>): Promise<number> => {
+  switch (verb) {
+    case "self-update-check": return selfUpdateCommand(paths, "check");
+    case "self-update-now": return selfUpdateCommand(paths, "now");
+    case "apt-upgrade": return aptUpgradeCommand(paths);
+    case "soak-now": return runSoak();
+    case "release": return runRelease();
+    case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["restart", "device-oat-otelcol.service"]).status ?? 1;
+    default: return assertNever(verb, "OpsVerb");
+  }
+};

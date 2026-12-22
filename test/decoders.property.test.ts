@@ -1,3 +1,4 @@
+import { decodeManifest } from "../src/update/manifest.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -86,6 +87,9 @@ describe("decoder properties", () => {
       const p = join(d, "s.json"); writeFileSync(p, t); const s = loadState(p);
       return s === null || (typeof s === "object" && ["pending", "running", "finished", "crashed"].includes(s.tag) && typeof s.runId === "string");
     }), 100);
+  });
+  test("prop-manifest-total", async () => {
+    await property("prop-manifest-total", fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), (t) => { const r = decodeManifest(t); return r.tag === "ok" || r.tag === "err"; });
   });
   test("prop-fwupd-total", async () => {
     await property("prop-fwupd-total", fc.tuple(fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j)))), ([a, b]) => Array.isArray(parseFwupd(a, b)));

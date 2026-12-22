@@ -9,6 +9,8 @@ import { deliver } from "../mail/outbox.ts";
 import { subjectFor } from "../mail/subject.ts";
 import { liveAddresses } from "../mail/compose.ts";
 import { readFileSync } from "node:fs";
+import { endProbation, rollbackIfProbation } from "../update/selfupdate.ts";
+import { sendNotice } from "./notice.ts";
 
 const SYSTEM_DIRS = ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"] as const;
 
@@ -31,8 +33,10 @@ const runningRun = (paths: Paths): { readonly id: string; readonly statePath: st
 // @satisfies 023-FR-002
 /** Runs a scheduled test. If it throws: the run is closed (not left "running"), a soak marker is put back so the next night retries, and a FAILED mail is sent. */
 export const guardedRun = async (paths: Paths, label: string, retryMarker: string | null, run: () => Promise<number>): Promise<number> => {
-  try { return await run(); }
+  try { const code = await run(); endProbation(paths); return code; }   // @satisfies 024-FR-006
   catch (e: unknown) {
+    const rb = rollbackIfProbation(paths, Date.now());
+    if (rb !== null) await sendNotice(paths, "SELF-UPDATE ROLLED BACK", `The scheduled ${label} failed after the update ${rb.from} -> ${rb.to}, so ${rb.from} was restored: ${e instanceof Error ? e.message : String(e)}`);
     const why = e instanceof Error ? e.message : String(e);
     const r = runningRun(paths);
     if (r !== null) { try { saveState(r.statePath, { tag: "finished", runId: r.id, at: new Date().toISOString(), verdict: "controller-error" }); } catch { /* best effort */ } }

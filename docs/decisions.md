@@ -372,3 +372,23 @@ Decision: Spec 023: the binary always searches the system directories, a missing
 Owner's words: the nightly soak crashed at 02:17:01Z with: Executable not found in $PATH: memtester (coordinator relay of the real-box finding; no owner words)
 
 Check: `bun test test/guard.test.ts`
+
+## dec-38: Must every software upgrade need the stick?
+
+2026-12-22 · scope: device, images · articles: art-never-silent
+
+Decision: No. Spec 024: signed releases (or signed git tags) are applied by `device-oat self-update` with a self-check and rollback, Debian packages by `device-oat apt-upgrade`, both reachable over ssh without a stick. v0.31 is skipped; this ships in v0.32.
+
+Owner's words: also, update v0.31+ to be able to accept sudo commands and allow `s-device-oat` to do software upgrades directly from clone or other approaches. it's silly to require the stick for every upgrade.
+
+Check: `bun test test/selfupdate.test.ts`
+
+## dec-39: Which accounts exist for remote work on a device?
+
+2026-12-22 · scope: device · articles: art-never-silent
+
+Decision: Two, each key-only with its own key from the stick: s-device-oat (read-only acceptance and watching, no sudo, unchanged) and s-device-ops (the only account with sudo, and only for the fixed `device-oat ops <verb>` commands, each logged and mailed).
+
+Owner's words: `s-device-ops` should be the user who can do sudo and other "operations" and manages anything that requires sudo. `s-device-oat` should be the same as the current user who does read-only operational acceptance tests
+
+Check: `bun test test/selfupdate.test.ts`

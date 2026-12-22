@@ -215,6 +215,28 @@ ch useradd -m -s /bin/bash -G sudo,adm,systemd-journal snshah >>"$LOG" 2>&1 || f
 echo 'snshah:changeme' | ch chpasswd && ch chage -d 0 snshah || fail "could not set the first-login password"    # published default; expired: changed at first login
 ch passwd -l root >/dev/null 2>&1
 mkdir -p $T/etc/ssh/sshd_config.d; printf 'PermitRootLogin no\nPasswordAuthentication yes\nKbdInteractiveAuthentication yes\nPubkeyAuthentication yes\n' > $T/etc/ssh/sshd_config.d/10-device-oat.conf
+# operations account for upgrades and other root actions: key login only, forced command allows `device-oat ops <verb>` for a fixed list of verbs, sudoers lists the same exact commands
+if [ -r $STICK/device-oat/ops.pub ] && ssh-keygen -l -f $STICK/device-oat/ops.pub >/dev/null 2>&1; then
+  ch useradd -m -s /bin/bash -G adm,systemd-journal s-device-ops >>"$LOG" 2>&1 && ch usermod -p '*' s-device-ops >>"$LOG" 2>&1 || fail "could not create the s-device-ops account"
+  install -d -m 0700 -o 0 -g 0 $T/home/s-device-ops/.ssh; cp $STICK/device-oat/ops.pub $T/home/s-device-ops/.ssh/authorized_keys
+  ch chown -R s-device-ops:s-device-ops /home/s-device-ops/.ssh; chmod 600 $T/home/s-device-ops/.ssh/authorized_keys; chmod 700 $T/home/s-device-ops/.ssh
+  cat > $T/opt/device-oat/bin/oat-ops <<'OPS'
+#!/bin/bash
+# forced command for s-device-ops: `device-oat ops <verb>` with a verb from the fixed list in the binary; nothing else
+c="${SSH_ORIGINAL_COMMAND:-}"
+[[ "$c" =~ ^device-oat\ ops\ [a-z-]+$ ]] && exec sudo /opt/device-oat/bin/device-oat ops "${c##* }"
+echo "s-device-ops may only run: device-oat ops <verb> (self-update-check, self-update-now, apt-upgrade, soak-now, release, restart-otelcol)" >&2; exit 126
+OPS
+  chmod 755 $T/opt/device-oat/bin/oat-ops
+  printf 'Match User s-device-ops\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-ops\n' > $T/etc/ssh/sshd_config.d/98-s-device-ops.conf
+  { "$OAT" sudoers > $T/etc/sudoers.d/device-oat && chmod 440 $T/etc/sudoers.d/device-oat && ch visudo -cf /etc/sudoers.d/device-oat >>"$LOG" 2>&1; } || fail "could not install the sudo rules for s-device-ops"
+  ok "operations account s-device-ops installed (key from the stick; may run only the listed device-oat ops commands as root)."
+else
+  warn "no device-oat/ops.pub on the stick: no operations account (upgrades need a stick or the human login)."
+fi
+# signed software updates: only when the stick carries the release key (public); without it the machine never updates itself
+if [ -r $STICK/device-oat/update.pub ] && ssh-keygen -l -f $STICK/device-oat/update.pub >/dev/null 2>&1; then install -m 0644 $STICK/device-oat/update.pub $T/etc/device-oat/update.pub; ok "release key installed: signed software updates are possible."
+else warn "no device-oat/update.pub on the stick: this machine will NOT update device-oat by itself."; fi
 # a separate look-only account for an AI assistant that watches the tests: key login only, no sudo, may run only the read-only commands in oat-watch
 if [ -r $STICK/device-oat/watch.pub ] && ssh-keygen -l -f $STICK/device-oat/watch.pub >/dev/null 2>&1; then
   ch useradd -m -s /bin/bash -G adm,systemd-journal s-device-oat >>"$LOG" 2>&1 && ch usermod -p '*' s-device-oat >>"$LOG" 2>&1 || fail "could not create the s-device-oat account"
@@ -234,7 +256,7 @@ echo "s-device-oat may only run: device-oat status [--json] | bundle | logs | re
 WATCH
   chmod 755 $T/opt/device-oat/bin/oat-watch
   printf 'Match User s-device-oat\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-watch\n' > $T/etc/ssh/sshd_config.d/99-s-device-oat.conf
-  ok "AI watch account s-device-oat installed (key from the stick)."
+  ok "AI watch account s-device-oat installed (key from the stick; read-only, no sudo)."
 else
   warn "no valid device-oat/watch.pub on the stick: no AI watch account (the human login still works)."
 fi
