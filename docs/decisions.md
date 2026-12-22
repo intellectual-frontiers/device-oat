@@ -428,3 +428,21 @@ Owner's words: all this should be $XDG now too:
 Also there's no such thing as "fcr-forensics" it's just "forensics" because it's general purpose.
 
 Check: NOT YET BUILT: spec 025 is a plan: nothing implements it yet
+
+## dec-43: What is device-oat in principle?
+
+2026-12-22 · scope: all-code, device · articles: art-never-silent
+
+Decision: Spec 026 (plan): a general operational-portfolio utility, not fleet-specific. SNMP and osquery are the core agents, OpenTelemetry is the format for everything else, osquery ATC tables are otel_*, device_ops_* and device_oat_*, local OpenTelemetry propagates to a server when one is on the network, and OSCAL/NIST/ISO evidence is captured continuously with reports gathered through osquery at report time.
+
+Owner's words: imagine that `device-oat` is no longer a fleet-specific capability but a widely acceptable operational portfolio utility which has these very opinionated views:
+
+* SNMP, open networking protocolos and osQuery are a core capability in all operating systems which can safely and securely install traditional "agents" (software running on a device). SNMP and osQuery form the basis of all operating system forensics, diagnostics and compliance evidence possible and then what they cannot do is done by widely acceptable other software that can be placed onto servers.
+* OpenTelemetry is our format for storing and presenting metrics, logs, and traces across any software components other than network protocols.
+* osQuery ATCs provide data like `otel_*` for OpenTelemetry and `device_ops_*` and `device_oat_*` for anything required.
+* When an OpenTelemetry server is available in the network, local OTEL is propagated to it.
+* OSCAL and NIST / ISO compliance controls evidence capture is built into the above but all reporting simply uses osQuery native or osQuery with device ATCs to gather whatever it needs at the time of reporting while evidence is continuously captured.
+
+We are creating an open _operational portfolio_ setup, installation, maintenance, compliance, etc. infrastructure and related tasks.
+
+Check: NOT YET BUILT: spec 026 is a plan: nothing implements it yet
