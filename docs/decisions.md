@@ -581,3 +581,31 @@ Decision: The schemas identity and compliance serve organizations, people, devic
 Owner's words: proceed and whatever can be generalized and put into `device-query` from `device-oat` repo make that happen, too. `device-query` also needs NIST/ISO compliance "boundary" and other organizational or identity data available via SQL. each device could belong to multiple boundaries and be used by multiple organizations so be sure to make it available many-to-many relationships
 
 Check: NOT YET BUILT: the move of controls, parts and ledger into device-query (spec 030 FR-007)
+
+## dec-56: What are device-oat and device-query, now that the stick is gone?
+
+2026-12-22 · scope: device · articles: art-sql-first
+
+Decision: device-oat keeps its name and is one binary deployed onto any Linux machine that already runs sshd, with all the triage commands; there is no stick and no installer, and the rename to device-ops is dropped (one account, s-device-oat). device-query serves what the owner calls fleet queries (job, step, flight and finding views, the verdict explained by its rules, parts, boot forensics, boundary-driven test depth, job requests) from the ledger, which is the only contract between the two. Spec 031 records the plan.
+
+Owner's words: Let's go with this design:
+
+* All your recommendations above except `whole-bench queries` are called "fleet queries".
+* Now we have a clean separation: (a) `device-query` is everything that you said and (b) `device-oat` repo stays the same name but has different duties:
+   * It assumes the operating system is already installed so there's no "stick" to create, that's just any Linux distro with SSHd running
+   * The one binary `device-oat` is deployed onto a server and then all of its commands are used to help do all the triage work.
+
+
+Show me the plan and next steps.
+
+Check: NOT YET BUILT: spec 031: install and uninstall on any Linux, ledger contract v2, the fleet queries and the job requests
+
+## dec-57: May device-query write job requests?
+
+2026-12-22 · scope: device · articles: art-safe-by-default
+
+Decision: Yes, one append-only write: the role operator may only INSERT into job_request, in a database of its own, and the supervisor of device-oat runs the job. The kinds are a closed list of safe jobs; wipe, updates, adoption and the sudoers file stay SSH-only.
+
+Owner's words: Allow one append-only job_request write through device-query? Yes, closed list of safe jobs (owner's tap on the decision card, 2026-12-22): the role operator may only INSERT into job_request; the kinds are interrogate, fast burn-in, smart-short, comply and firmware-check; wipe and updates stay SSH-only.
+
+Check: NOT YET BUILT: job_request and its supervisor (spec 031 FR-006)

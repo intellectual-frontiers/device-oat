@@ -15,9 +15,10 @@ export type Spec003Requirements =
 export const spec003: Spec<Spec003Requirements> = {
   number: "003",
   slug: "installer-stick",
-  title: "Feature Specification: Install-first installer stick",
+  title: "Feature Specification: Install-first installer stick (RETIRED by spec 031)",
   ownersWords: [],
   blocks: [
+    { kind: "paragraph", text: "RETIRED by spec 031 (owner, 2026-12-22): device-oat assumes an installed operating system, so there is no stick. This text stays as the record." },
     { kind: "paragraph", text: "**Feature Branch**: `003-installer-stick` | **Created**: 2026-12-20 | **Status**: Draft **Input**: \"Triage should begin by installing the slimmest Debian 13 on the first hard disk with username `snshah` password `changeme`, plus all test software in /etc/device-oat. Reboot, then after first boot email the system information. If it cannot get that far assume bad hardware. Otherwise run the tests with all the same functionality. When finished email final judgements and shut down. During install also set up sshd, and say in the first email how to connect over SSH and see what it is doing.\"" },
     { kind: "heading", text: "User Scenarios & Testing" },
     { kind: "heading", text: "User Story 1 - Stick installs the controller and Debian (P1)", level: 3 },

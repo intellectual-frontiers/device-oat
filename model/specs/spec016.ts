@@ -3,7 +3,7 @@ import type { Spec } from "../schema.ts";
 export const spec016: Spec<never> = {
   number: "016",
   slug: "stick-flow",
-  title: "Stick flow (owner, 2026-12-21; supersedes the READY-boot of spec 006)",
+  title: "Stick flow (owner, 2026-12-21; supersedes the READY-boot of spec 006) (RETIRED by spec 031)",
   ownersWords: [],
   blocks: [
     {

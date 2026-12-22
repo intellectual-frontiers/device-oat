@@ -27,6 +27,7 @@ export const spec029: Spec<Spec029Requirements> = {
     { date: "2026-12-22", words: "Pin the hash (owner's tap on the decision card, 2026-12-22): the device-ops binary's sha256 is pinned in the sudoers line, and self-update is a root verb that rewrites the pin." },
   ],
   blocks: [
+    { kind: "paragraph", text: "AMENDED by spec 031 (owner, 2026-12-22): the repository, the binary and the account keep the name device-oat and there is one account, s-device-oat. Read device-ops as device-oat and s-device-ops as s-device-oat everywhere below; FR-001 to FR-004, FR-009 and FR-010 (the rename) are retired. The footprint, hash pin, configuration and uninstall rules stand." },
     { kind: "paragraph", text: "Plan only. It builds on specs 024 (adoption), 025 (XDG), 026 (no organisation names in code), 027 (adoption by mail) and 030 (device-query, which replaced 028, osqueryx). Nothing is renamed yet and the stick in progress is not delayed." },
     { kind: "paragraph", text: "Main risks: a `.ts` config is code, so the design never lets root run it (FR-006); boxes in the field pick release assets by the old name (FR-004); sudoers and forced commands must be regenerated or `ops` stops working after an update (FR-003); the repository rename is only safe while GitHub's redirect stays unbroken (FR-010)." },
   ],

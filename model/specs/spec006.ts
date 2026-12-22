@@ -3,9 +3,10 @@ import type { Spec } from "../schema.ts";
 export const spec006: Spec<never> = {
   number: "006",
   slug: "ready-then-triage",
-  title: "Ready, then triage",
+  title: "Ready, then triage (RETIRED by spec 031)",
   ownersWords: [{ date: "2026-12-20", words: "The stick experience was poor. After the install, send an email that the machine is ready to be triaged, shut down, and give complete instructions: how to turn it on and how to give an AI assistant a prompt to watch progress over SSH." }],
   blocks: [
+    { kind: "paragraph", text: "RETIRED by spec 031 (owner, 2026-12-22): device-oat assumes an installed operating system, so there is no stick. This text stays as the record." },
     { kind: "heading", text: "Flow" },
     {
       kind: "numbered",
