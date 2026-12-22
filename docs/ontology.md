@@ -387,26 +387,6 @@ SOC 2 is a report view over the same evidence, not a separate catalogue. Planned
 - code: not a code type
 - refers-to Control run result: SOC 2 is a report view over the same control results (planned).
 
-## Wipe method
-
-One way to erase a disk: nvme sanitize, nvme format, ata secure erase, blkdiscard secure, blkdiscard or overwrite.
-
-- id: `concept-wipe-method`
-- source: spec 010 R3
-- code: `WipeMethod` in `src/commands/wipe-disks.ts`
-- cases: `nvme-sanitize`, `nvme-format`, `ata-secure-erase`, `blkdiscard-secure`, `blkdiscard`, `overwrite`
-- requirements: 010-R3
-
-## Wipe record
-
-What was done to one disk: serial, methods tried, method used, times and result.
-
-- id: `concept-wipe-record`
-- source: spec 010 R5
-- code: `WipeRecord` in `src/commands/wipe-disks.ts`
-- requirements: 010-R5
-- has-many Wipe method (property `tried`): A wipe record lists the methods tried.
-
 ## Wipe gate state
 
 A state of the wipe gate state machine.

@@ -1,2 +1,0 @@
-# device-oat second tier: after a fast test left a marginal machine, the long soak runs at night (spec 022)
-17 2 * * * root /opt/device-oat/bin/device-oat soak >> /var/device-oat/soak.log 2>&1

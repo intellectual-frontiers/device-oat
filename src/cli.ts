@@ -15,7 +15,7 @@ import { describe, differences, readLive } from "./live/reader.ts";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
 import { acceptanceVm } from "./commands/acceptance-vm.ts";
-import { liveAddresses, normaliseBody } from "./mail/compose.ts";
+import { normaliseBody } from "./mail/compose.ts";
 import { runTop } from "./ui/top/run.ts";
 import { pending } from "./mail/outbox.ts";
 import { join, resolve } from "node:path";
@@ -27,29 +27,21 @@ import { defaultPaths } from "./core/paths.ts";
 import { interrogate } from "./commands/interrogate.ts";
 import { parseMailConf, send } from "./mail/mail.ts";
 import { runTests } from "./commands/test.ts";
-import { applyNormalBoot } from "./commands/normalboot.ts";
-import { isReuseVerdict, releaseMachine, writeBanner } from "./commands/firstboot.ts";
 import { firmware } from "./commands/firmware.ts";
 import { otelBrowser } from "./commands/otel.ts";
-import { wipeDisks } from "./commands/wipe-disks.ts";
 import { wipeTest } from "./commands/wipe-test.ts";
 import { RULES } from "./evaluate/rules.ts";
 import { querySql } from "./ledger/ledger.ts";
 import { snapshot, vanished } from "./osq/components.ts";
 import { logsArgs } from "./commands/logs.ts";
-import { firstboot } from "./commands/firstboot.ts";
 import { deliver } from "./mail/outbox.ts";
-import { collectDisks } from "./collect/inventory.ts";
-import { partitionArgs, planInstall, type Existing } from "./install/plan.ts";
 import { comply, evidenceReport } from "./compliance/run.ts";
 import { forensicsMain } from "./forensics/main.ts";
-import { firstReal, suggestHostname } from "./install/hostname.ts";
 
 export type Command =
   | { readonly tag: "interrogate"; readonly email: boolean }
   | { readonly tag: "test"; readonly depth: "fast" | "quick" | "moderate" | "standard" | "thorough"; readonly full: boolean }
   | { readonly tag: "simtemp"; readonly value: string }
-  | { readonly tag: "wipe-disks" }
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
   | { readonly tag: "status"; readonly json: boolean }
   | { readonly tag: "bundle" }
@@ -61,26 +53,19 @@ export type Command =
   | { readonly tag: "sudoers" }
   | { readonly tag: "login-watch" }
   | { readonly tag: "install" }
-  | { readonly tag: "banner" }
   | { readonly tag: "logins" }
   | { readonly tag: "ops"; readonly verb: string }
   | { readonly tag: "selfcheck" }
   | { readonly tag: "tools"; readonly cron: boolean }
-  | { readonly tag: "release" }
-  | { readonly tag: "retest" }
-  | { readonly tag: "verdict-sim"; readonly label: string }
   | { readonly tag: "otel" }
   | { readonly tag: "firmware"; readonly sub: "check" | "ensure"; readonly flash: boolean }
   | { readonly tag: "otel-config" }
   | { readonly tag: "top"; readonly once: boolean; readonly kiosk: boolean; readonly ascii: boolean }
   | { readonly tag: "logs"; readonly follow: boolean }
-  | { readonly tag: "firstboot" }
-  | { readonly tag: "plan-install" }
   | { readonly tag: "firmware-facts" }
   | { readonly tag: "comply" }
   | { readonly tag: "evidence" }
   | { readonly tag: "forensics"; readonly sub: string }
-  | { readonly tag: "suggest-name"; readonly index: number }
   | { readonly tag: "sql"; readonly query: string }
   | { readonly tag: "drift" }
   | { readonly tag: "live" }
@@ -101,7 +86,6 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "interrogate": return { tag: "interrogate", email: !rest.includes("--no-email") };
     case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "fast" || d === "quick" || d === "moderate" || d === "thorough" || d === "standard" ? d : "fast", full: flag("--load") === "full" }; }
     case "simtemp": return { tag: "simtemp", value: rest[0] ?? "off" };
-    case "wipe-disks": return { tag: "wipe-disks" };
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status", json: rest.includes("--json") };
     case "bundle": return { tag: "bundle" };
@@ -113,31 +97,24 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
     case "install": return { tag: "install" };
-    case "banner": return { tag: "banner" };
     case "logins": return { tag: "logins" };
     case "ops": return { tag: "ops", verb: rest[0] ?? "" };
     case "selfcheck": return { tag: "selfcheck" };
     case "tools": return { tag: "tools", cron: rest.includes("--cron") };
-    case "release": return { tag: "release" };
-    case "retest": return { tag: "retest" };
-    case "verdict-sim": return { tag: "verdict-sim", label: rest.join(" ") || "REUSE" };
     case "otel": return { tag: "otel" };
     case "firmware": return { tag: "firmware", sub: rest[0] === "ensure" ? "ensure" : "check", flash: rest.includes("--flash") };
     case "otel-config": return { tag: "otel-config" };
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
-    case "plan-install": return { tag: "plan-install" };
     case "firmware-facts": return { tag: "firmware-facts" };
     case "comply": return { tag: "comply" };
     case "evidence": return { tag: "evidence" };
     case "forensics": return { tag: "forensics", sub: rest[0] ?? "check" };
-    case "suggest-name": return { tag: "suggest-name", index: Number(rest[0] ?? "1") || 1 };
     case "sql": return { tag: "sql", query: rest.join(" ") };
     case "drift": return { tag: "drift" };
     case "live": return { tag: "live" };
     case "rules": return { tag: "rules", runId: rest[0] ?? null };
     case "notify": return { tag: "notify", subject: rest[0] ?? "(no subject)", body: normaliseBody(rest[1] ?? "") };
     case "logs": return { tag: "logs", follow: rest.includes("-f") };
-    case "firstboot": return { tag: "firstboot" };
     case "report": return { tag: "report", runId: rest[0] ?? null };
     case "paths": return { tag: "paths" };
     default: return { tag: "unknown", given: cmd };
@@ -148,13 +125,11 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
 
   device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
   device-oat test [--depth fast|quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
-  device-oat wipe-disks                 from the stick only (boot entry WIPE): erase EVERY internal disk completely, typed ERASE, certificate + email
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
   device-oat simtemp <C|off>            TEST ONLY: simulate a CPU temperature to exercise the heat governor
   device-oat acceptance-vm [--json]     FAST functional check of the software on a VM (not a hardware verdict; refuses on physical machines)
   device-oat firmware check|ensure [--flash]  firmware behind? check reads only; ensure installs through safety gates or emails how (spec 011)
   device-oat otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
-  device-oat release | retest           release: boot like a normal machine from now on (done by itself after a REUSE verdict); retest: forget the verdict and test again
   device-oat self-update [--check|--now|--auto]   pull the latest release (sha256 checked against the published digest), self-check, roll back on trouble; --auto only acts on an adopted box
   device-oat apt-upgrade                Debian package upgrade (no removals), says if a reboot is needed
   device-oat soak                       the long second-tier test, run at night by cron after a fast test left a marginal machine (does nothing otherwise)
@@ -223,12 +198,6 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       const cfg = loadConfig(paths.config);
       return firmware(cmd.sub, cfg.firmwareAutoUpdate, async (subject, body) => { await Bun.spawn([process.argv[0] ?? "device-oat", "notify", subject, body], { stdout: "inherit", stderr: "inherit" }).exited; }, cmd.flash);
     }
-    case "suggest-name": {   // used by the installer: physical hardware + index, e.g. asrock4x4-4800u-01 (spec 013)
-      const rd = (f: string): string => { try { return readFileSync(`/sys/class/dmi/id/${f}`, "utf8").trim(); } catch { return ""; } };
-      let cpu = ""; try { cpu = /model name\s*:\s*(.+)/.exec(readFileSync("/proc/cpuinfo", "utf8"))?.[1] ?? ""; } catch { /* none */ }
-      console.log(suggestHostname({ vendor: firstReal(rd("sys_vendor"), rd("board_vendor"), rd("chassis_vendor"), rd("bios_vendor")), product: rd("product_name"), board: rd("board_name"), cpu }, cmd.index));
-      return 0;
-    }
     case "forensics": return forensicsMain(cmd.sub);
     case "comply": {
       if (process.getuid?.() !== 0) { console.error("run as root (it reads /etc/shadow and sshd settings): sudo device-oat comply"); return 1; }
@@ -240,31 +209,9 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "evidence": console.log(evidenceReport()); return 0;
     case "firmware-facts": console.log(renderFacts(readFirmwareFacts())); return 0;
     case "otel": return otelBrowser(paths);
-    // @satisfies 012-R5
-    case "release": { releaseMachine(paths.var); const ch = await applyNormalBoot(); console.log(`released: this machine now starts like a normal Debian machine (boot messages, login prompt with host name and address, ssh, weekly check); the device-oat screen is off${ch.length > 0 ? `\nchanged: ${ch.join("; ")}` : ""}`); return 0; }
-    case "verdict-sim": {   // TEST ONLY: store a final verdict as if the tests had finished, so the finished-boot path (release, normal login, no re-test) can be tried in a VM
-      const label = `${cmd.label} (SIMULATED)`;
-      writeFileSync(join(paths.var, "acceptance.done"), label); writeFileSync(join(paths.var, "final.txt"), `${label}\n\nSimulated verdict: no tests were run.\n`);
-      if (isReuseVerdict(label)) releaseMachine(paths.var);
-      console.log(`stored verdict: ${label}. Restart (sudo reboot): ${isReuseVerdict(label) ? "a normal login prompt and banner" : "the finished screen"} must appear and no test may start.`);
-      return 0;
-    }
-    case "retest": {   // forget the verdict and let the next start (or this command) run the whole acceptance again
-      for (const f of ["acceptance.done", "started.done", "attempts", "final.txt", "released", "phase"]) { try { rmSync(join(paths.var, f), { force: true }); } catch { /* absent */ } }
-      try { rmSync("/etc/issue.d/20-device-oat.issue", { force: true }); } catch { /* absent */ }
-      Bun.spawnSync(["systemctl", "start", "device-oat-top.service"]);
-      console.log("verdict cleared. Restart the machine (sudo reboot): the tests run again from the beginning and a new verdict mail follows.");
-      return 0;
-    }
     case "self-update": return selfUpdateCommand(paths, cmd.mode);
     case "apt-upgrade": return aptUpgradeCommand(paths);
     case "login-watch": return loginWatch(paths);
-    case "banner": {   // run once before the login prompt: the banner is written once, with the real address, so the prompt is drawn once
-      if (!existsSync(join(paths.var, "released"))) return 0;
-      let address = liveAddresses()[0] ?? null;
-      for (let i = 0; i < 20 && address === null; i++) { await new Promise((r) => setTimeout(r, 1000)); address = liveAddresses()[0] ?? null; }
-      writeBanner(paths.var, address); return 0;
-    }
     case "install": {   // @satisfies 024-FR-019
       if (process.getuid?.() !== 0) { console.error("run as root: sudo ./device-oat-<version>-linux-x64 install"); return 1; }
       for (const d of [join(paths.opt, "bin"), paths.var, paths.runs, paths.otel, paths.reports]) mkdirSync(d, { recursive: true });
@@ -276,8 +223,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "logins": { try { console.log(readFileSync(join(paths.var, "logins.log"), "utf8").trim().split("\n").slice(-40).join("\n")); } catch { console.log("no login events seen yet (the login-watch service writes them as they happen)"); } return 0; }
     case "sudoers": process.stdout.write(sudoersText()); return 0;
     case "ops": return opsCommand(paths, cmd.verb,
-      async () => { spawn(process.execPath, ["soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },
-      () => main(["release"]));
+      async () => { spawn(process.execPath, ["soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },);
     case "selfcheck": return selfcheckCommand(paths);
     case "tools": {
       if (cmd.cron) { const r = spawnSync(process.execPath, ["tools"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" }); console.log(`as cron starts it (PATH=/usr/bin:/bin):\n${r.stdout}`); return r.status ?? 1; }   // read-only proof that scheduled jobs find their tools
@@ -291,8 +237,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       rmSync(marker, { force: true });
       return guardedRun(paths, "night soak", marker, async () => { const r = await runTests(paths, { depth: "standard", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, maxLevel: 75 }); return r.verdict === "retire" ? 1 : 0; });
     }
-    case "weekly": {   // run by cron/anacron: a moderate, read-only check that emails its report; never powers off, never overlaps a run, waits until the first acceptance is finished
-      if (!existsSync(join(paths.var, "acceptance.done"))) { console.log("weekly: the first acceptance run is not finished; nothing to do"); return 0; }
+    case "weekly": {   // run by cron/anacron: a moderate, read-only check that emails its report; never powers off, never overlaps a run,
       const id = latestRun(paths.runs); const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
       if (st !== null && st.tag === "running" && Date.now() - Date.parse(st.heartbeat) < 120_000) { console.log("weekly: a run is active; skipping"); return 0; }
       return guardedRun(paths, "weekly check", null, async () => { const r = await runTests(paths, { depth: "moderate", telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, maxLevel: 75 }); return r.verdict === "retire" ? 1 : 0; });
@@ -326,21 +271,14 @@ export const main = async (argv: readonly string[]): Promise<number> => {
         `acceptance  ${existsSync(join(paths.var, "acceptance.done")) ? `FINISHED: ${read("acceptance.done")}` : `not finished, attempt ${read("attempts") || "0"} of 3`}`,
         `run         ${id === null ? "none yet" : `${id}: ${stateLine(join(paths.runs, id, "state.json"))}`}`,
         `temperature ${sh("sensors 2>/dev/null | grep -Ei 'Package id 0|Tctl|Core 0' | head -2 | tr -s ' ' | paste -sd,") || "no sensor"}`,
-        `services    firstboot=${sh("systemctl is-active device-oat-firstboot")}  collector=${sh("systemctl is-active device-oat-otelcol")}  ssh=${sh("systemctl is-active ssh")}`,
+        `services    collector=${sh("systemctl is-active device-oat-otelcol")}  ssh=${sh("systemctl is-active ssh")}`,
         `email       ${existsSync(paths.mailConf) ? "mail.conf present" : "NO mail.conf (key removed or never installed)"}; waiting to send: ${pending(paths.var).length}`,
         `final       ${existsSync(join(paths.var, "final.txt")) ? "saved: run device-oat report" : "not yet"}`,
-        `screen      ${sh("tail -c 600 /var/device-oat/firstboot.log 2>/dev/null | tr '\\r' '\\n' | sed 's/\\x1b\\[[0-9;?]*[A-Za-z]//g' | tail -1")}`,
       ];
       console.log(lines.join("\n")); return 0;
     }
     case "test": { const r = await runTests(paths, { depth: cmd.depth, telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null, email: true, fullLoad: cmd.full }); return r.verdict === "retire" ? 1 : 0; }
-    case "wipe-disks": {   // only from the stick (live system): a running installed system never wipes its own disks
-      if (!readFileSync("/proc/cmdline", "utf8").includes("boot=live") || existsSync("/etc/device-oat/installed")) { console.log("wipe-disks only runs from the device-oat stick (boot entry WIPE), never from an installed system"); return 2; }
-      const code = await wipeDisks(paths, async (subject, body) => { await Bun.spawn([process.argv[0] ?? "device-oat", "notify", `${subject}`, body], { stdout: "inherit", stderr: "inherit" }).exited; });
-      await Bun.sleep(30_000); Bun.spawnSync(["systemctl", "poweroff"]); return code;
-    }
     case "wipe-test": return wipeTest(paths, cmd.disk, cmd.confirmSerial, "standard");
-    case "firstboot": return firstboot(paths, "http://127.0.0.1:4318");
     case "notify": {
       const mail = await Bun.file(paths.mailConf).text().then((t) => { const c = parseMailConf(t); return c.tag === "ok" ? c.value : null; }).catch(() => null);
       const sent = await deliver(paths.var, mail, cmd.subject, cmd.body, (() => { let last = ""; return (m: string): void => { const calm = m.startsWith("email not sent (will retry)") ? `email "${cmd.subject}" is waiting for the mail service; it keeps trying in the background (nothing for you to do)` : m; const k = calm.replace(/\d+/g, "#"); if (k !== last) { console.log(calm); last = k; } }; })(), 600_000);
@@ -383,30 +321,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       console.log(missing.length + added.length === 0 ? "no drift: the parts match the accepted list" : `${missing.length} missing, ${added.length} new since acceptance`);
       return missing.length + added.length === 0 ? 0 : 1;
     }
-    case "plan-install": {
-      const disks = await collectDisks();
-      const inspect = (d: { path: string }): Existing => {
-        const r = Bun.spawnSync(["lsblk", "-J", "-o", "NAME,FSTYPE,LABEL,PTTYPE", d.path]);
-        if (r.exitCode !== 0) return "foreign";                      // cannot tell: assume it holds something
-        type N = { fstype?: string | null; label?: string | null; pttype?: string | null; children?: N[] };
-        const all = (n: N): N[] => [n, ...(n.children ?? []).flatMap(all)];
-        const nodes = ((JSON.parse(r.stdout.toString()) as { blockdevices: N[] }).blockdevices).flatMap(all);
-        if (nodes.some((n) => n.label === "oat-root")) return "device-oat";
-        return nodes.some((n) => (n.fstype ?? "") !== "" || (n.pttype ?? "") !== "") ? "foreign" : "none";
-      };
-      const plan = planInstall(disks, inspect);
-      console.log(JSON.stringify(plan.tag === "install" ? { ...plan, sgdisk: partitionArgs(plan.disk.path, plan) } : plan));
-      return 0;
-    }
-    case "logs": {
-      // the test's own progress lives in firstboot.log (the run prints there), the collector and osquery in the journal: show the test log first, then the services
-      const fb = join(paths.var, "firstboot.log");
-      if (existsSync(fb)) {
-        console.log("=== test log (last 200 lines of firstboot.log) ===");
-        if (cmd.follow) { const t = Bun.spawn(["tail", "-n", "50", "-F", fb], { stdout: "inherit", stderr: "inherit" }); return t.exited; }
-        const t = Bun.spawnSync(["tail", "-n", "200", fb]); process.stdout.write(t.stdout.toString().replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r/g, ""));
-        console.log("\n=== services (collector, osquery) ===");
-      }
+    case "logs": {   // the collector, osquery and this program's own messages, from the journal
       const p = Bun.spawn(["journalctl", ...logsArgs(cmd.follow)], { stdout: "inherit", stderr: "inherit" });
       return p.exited;
     }

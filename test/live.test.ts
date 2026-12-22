@@ -7,7 +7,6 @@ import { pins } from "../model/pins.ts";
 import { realHost } from "../src/live/host.ts";
 import { differences, readLive, type Host } from "../src/live/reader.ts";
 import { pinProblems } from "../tools/pins.ts";
-import { readFileSync } from "node:fs";
 
 const fake = (over: Partial<Host> = {}): Host => ({
   stat: async (p) => (p === "/opt/device-oat" || p === "/etc/device-oat" || p === "/var/device-oat" ? { type: "dir", mode: 0o755 } : null),
@@ -52,6 +51,6 @@ describe("live against the records", () => {
 });
 
 describe("pins", () => {
-  test("image/build.sh matches the model", () => expect(pinProblems(readFileSync("image/build.sh", "utf8"))).toEqual([]));
-  test("a different pin is named", () => expect(pinProblems("OTELCOL_VERSION:-9.9.9} OSQUERY_VERSION:-5.19.0} OTELTUI_VERSION:-0.7.6}").length).toBeGreaterThan(0));
+  test("the pins are well formed", () => expect(pinProblems(pins)).toEqual([]));
+  test("a bad pin is named", () => expect(pinProblems([{ name: "x", version: "1", sha256: "zz", source: "install" }]).length).toBe(2));
 });

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseMailConf } from "../src/mail/mail.ts";
 import { enqueue, pending, deliver } from "../src/mail/outbox.ts";
-import { subjectFor, connectText } from "../src/commands/firstboot.ts";
+import { subjectFor } from "../src/mail/subject.ts";
 
 test("placeholder mail.conf values are refused, real ones accepted", () => {
   expect(parseMailConf("MAIL_TO=you@your-domain.invalid\nMAIL_FROM=a@b.invalid\nCF_API_TOKEN=x\nCF_ACCOUNT_ID=y").tag).toBe("err");
@@ -32,11 +32,6 @@ test("an unreachable mail service gives up after the patience, message stays que
 test("subjects lead with the verdict and identify the machine", () => {
   expect(subjectFor("RETIRE", "intelnuc8i7beh-8559u-01", ["192.168.1.5"])).toBe("RETIRE | intelnuc8i7beh-8559u-01 | 192.168.1.5");
   expect(subjectFor("OK", "", [])).toBe("OK | unnamed | {ip}");
-});
-test("first-boot text says when to expect the final email and what to do if SSH fails", () => {
-  const t = connectText("h", ["10.0.0.2"], "snshah", "2026-12-20 04:00 UTC");
-  expect(t).toContain("EXPECT the FINAL email");
-  expect(t).toContain("If SSH does not answer");
 });
 import { logsArgs } from "../src/commands/logs.ts";
 test("the journalctl query is accepted by the real journalctl", () => {
@@ -77,20 +72,6 @@ test("every SQL string sent to osquery runs on the real osqueryi (skipped where 
     expect(`${name}: ${r.stderr.toString()}`).not.toMatch(/^Error:|no such (column|table)|syntax error/im);
     expect(r.exitCode).toBe(0);
   }
-});
-
-import { readyText, WATCH_COMMANDS } from "../src/commands/firstboot.ts";
-describe("ready email", () => {
-  const base = { host: "oat-abc", serial: "SN1", mac: "aa:bb:cc:dd:ee:ff", ips: ["192.168.1.50"], user: "snshah", fingerprint: "SHA256:abc" };
-  test("tells the owner what to do and carries the AI block", () => {
-    const t = readyText({ ...base, watchKey: true });
-    expect(t).toContain("Pull the USB stick"); expect(t).toContain("Press the power button"); expect(t).toContain("ssh s-device-oat@192.168.1.50");
-    expect(t).toContain("oat-abc"); expect(t).toContain("aa:bb:cc:dd:ee:ff"); for (const c of WATCH_COMMANDS) expect(t).toContain(c);
-  });
-  test("never contains a password or key, and says so when there is no watch key", () => {
-    const t = readyText({ ...base, watchKey: false });
-    expect(t).toContain("no AI-watch key"); expect(t).not.toContain("ssh s-device-oat@"); expect(t).not.toMatch(/token|BEGIN|ssh-ed25519/i);
-  });
 });
 
 import { assessRemote, type RemoteFacts } from "../src/collect/remote.ts";
@@ -153,7 +134,7 @@ describe("no literal backslash-n in mail", () => {
     expect(r.text).not.toContain("\\n"); expect(r.html).not.toContain("\\n");
   });
   test("bodies composed in the code use real newlines", () => {
-    for (const f of ["src/commands/firstboot.ts", "src/commands/test.ts"]) expect(readFileSync(f, "utf8")).not.toMatch(/note\("[A-Z ]+", `[^`]*\\\\n/);
+    for (const f of ["src/commands/test.ts"]) expect(readFileSync(f, "utf8")).not.toMatch(/note\("[A-Z ]+", `[^`]*\\\\n/);
   });
 });
 
@@ -172,30 +153,7 @@ test("otel overlay without an endpoint has no forward exporter; bad endpoints ar
   expect(validEndpoint("https://m.example.org:4318/")).toBe("https://m.example.org:4318");
 });
 
-import { methodChain, sampleOffsets, isAllZero, wipeTargets } from "../src/commands/wipe-disks.ts";
-test("wipe: method order per drive type, overwrite always last", () => {
-  expect(methodChain("nvme", { nvmeSanitize: true, ataSecureErase: false })).toEqual(["nvme-sanitize", "nvme-format", "blkdiscard-secure", "blkdiscard", "overwrite"]);
-  expect(methodChain("nvme", { nvmeSanitize: false, ataSecureErase: false })[0]).toBe("nvme-format");
-  expect(methodChain("hdd", { nvmeSanitize: false, ataSecureErase: false })).toEqual(["overwrite"]);
-  expect(methodChain("ssd", { nvmeSanitize: false, ataSecureErase: true })[0]).toBe("ata-secure-erase");
-});
-test("wipe: sample offsets cover first and last MiB, are unique and inside the disk", () => {
-  const size = 1_000_000_000_000; const o = sampleOffsets(size);
-  expect(o[0]).toBe(0); expect(o.at(-1)).toBe(size - 1024 * 1024); expect(new Set(o).size).toBe(o.length);
-  expect(o.every((x) => x >= 0 && x + 1024 * 1024 <= size)).toBe(true);
-  expect(sampleOffsets(3 * 1024 * 1024).length).toBeGreaterThan(0);
-});
-test("wipe: zero check and target selection", () => {
-  expect(isAllZero(new Uint8Array(100))).toBe(true);
-  const b = new Uint8Array(100); b[99] = 1; expect(isAllZero(b)).toBe(false);
-  expect(wipeTargets([])).toEqual([]);
-});
 
-test("ready mail says the install copied an image and did not securely wipe", () => {
-  const t = readyText({ host: "h", serial: "s", mac: "m", ips: ["10.0.0.5"], fingerprint: "SHA256:x", watchKey: true, user: "snshah" });
-  expect(t).toContain("COPIED from the stick");
-  expect(t).toContain("NOT securely wiped");
-});
 
 import { parseFwupd, behind, flashGate, biosAgeYears, emailBody, vendorLink } from "../src/commands/firmware.ts";
 const DEVS = JSON.stringify({ Devices: [
@@ -266,17 +224,6 @@ test("otel browser: follows the three collector files, listens on spare ports, t
 
 test("otel browser: does not start its own self-metrics server (port 8888 clashes with the running collector)", () => {
   expect(otelPlan(pf2("/"), "/tmp/v.jsonl").tui).toContain("--disable-internal-metrics");
-});
-
-import { isReuseVerdict } from "../src/commands/firstboot.ts";
-test("released machines: only REUSE verdicts leave the device-oat screen", () => {
-  expect(isReuseVerdict("REUSE")).toBe(true);
-  expect(isReuseVerdict("REUSE WITH CAUTION | 4X4 BOX")).toBe(true);
-  expect(isReuseVerdict("REUSE NEW DISK")).toBe(true);
-  expect(isReuseVerdict("RETIRE")).toBe(false);
-  expect(isReuseVerdict("RETIRE (unstable: crashed 3 times)")).toBe(false);
-  const unit = require("node:fs").readFileSync("image/live/includes.chroot/etc/systemd/system/device-oat-top.service", "utf8") as string;
-  expect(unit).toContain("ConditionPathExists=!/var/device-oat/released");
 });
 
 import { describeUpdate, needsRetry } from "../src/commands/updates.ts";

@@ -12,9 +12,10 @@ export type Spec012Requirements =
 export const spec012: Spec<Spec012Requirements> = {
   number: "012",
   slug: "after-the-verdict",
-  title: "After the verdict",
+  title: "After the verdict (RETIRED by spec 031)",
   ownersWords: [{ date: "2026-12-21", words: "Once a test has finished with a good result, the machine should start like a normal machine, not like device-oat. device-oat exists to answer \"put it into use\" or \"retire / wipe it\"." }],
   blocks: [
+    { kind: "paragraph", text: "RETIRED by spec 031 (owner, 2026-12-22): a machine is no longer released from a console dashboard, because device-oat runs on an installed system. This text stays as the record." },
     { kind: "heading", text: "Rules" },
     { kind: "requirements" },
   ],

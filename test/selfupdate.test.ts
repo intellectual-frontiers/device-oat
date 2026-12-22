@@ -116,10 +116,9 @@ test("sudoers: only s-device-ops, exact commands, the look-only account never ap
   expect(t).not.toMatch(/NOPASSWD:\s*ALL/);
 });
 
-test("ops refuses an unknown verb and the installer's forced command lists exactly the verbs", async () => {
+test("ops refuses an unknown verb and the sudoers text lists exactly the verbs", async () => {
   expect(isOpsVerb("adopt-auto")).toBe(true); expect(isOpsVerb("bash")).toBe(false);
-  expect(await opsCommand(box(), "rm -rf", async () => 0, async () => 0)).toBe(126);
-  const installer = readFileSync(join(import.meta.dir, "../image/live/includes.chroot/usr/local/sbin/device-oat-installer"), "utf8");
-  for (const v of opsVerbs) expect(installer).toContain(`"device-oat ops ${v}"`);
-  expect(installer).toContain("sudo -n"); expect(installer).not.toMatch(/"sudo device-oat/);
+  expect(await opsCommand(box(), "rm -rf", async () => 0)).toBe(126);
+  const text = sudoersText();
+  for (const v of opsVerbs) expect(text).toContain(`device-oat ops ${v}`);
 });
