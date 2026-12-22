@@ -16,7 +16,7 @@ test("parses ssh and console lines", () => {
 test("a login mail has who, address, method, key and time, and names the role", () => {
   const m = onLogin(newPending(), ok("s-device-oat"), Date.parse("2026-12-22T04:00:00Z"), "box-01");
   expect(m?.label).toBe("LOGIN s-device-oat");
-  for (const t of ["s-device-oat", "look-only", "192.168.1.9", "publickey", "SHA256:abc/DEF+1=", "2026-12-22T04:00:00.000Z", "box-01"]) expect(m?.body).toContain(t);
+  for (const t of ["s-device-oat", "device-oat account", "192.168.1.9", "publickey", "SHA256:abc/DEF+1=", "2026-12-22T04:00:00.000Z", "box-01"]) expect(m?.body).toContain(t);
   expect(onLogin(newPending(), { tag: "ok-console", user: "root" }, 0, "b")?.body).toContain("console");
 });
 
