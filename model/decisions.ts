@@ -431,4 +431,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "unbuilt", what: "spec 026 is a plan: nothing implements it yet" },
   },
+  {
+    id: "dec-44",
+    date: "2026-12-22",
+    question: "How are updates trusted?",
+    answer: "Without signatures (spec 024 changed): a box pulls releases only from the public project (or a source pinned on the stick), checks the download against the sha256 digest GitHub publishes for it, and changes itself only if the owner adopted it (manual or auto with a 24 h delay) through the ops account or a stick file. Self-check, the previous copy and the 72 h probation rollback stay. The owner approved this on a card (\"Go\").",
+    ownersWords: "I don't want signing or anything complicated; each machine is independent and the fleet owner decides which ones they will \"adopt\". no complicated signing or other processes required. simplify creatively but in a contrarian but practical way with under-the-radar and unconventional ideas.",
+    scope: ["device"],
+    articles: ["art-never-silent"],
+    check: { kind: "command", run: "bun test test/selfupdate.test.ts" },
+  },
 ];

@@ -1,5 +1,5 @@
 /** CLI side of spec 024: self-update (signed release or signed git tag), apt-upgrade, selfcheck. Everything it changes is mailed. */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Paths } from "../core/paths.ts";
@@ -7,8 +7,8 @@ import { run } from "../core/exec.ts";
 import { loadConfig } from "../core/config.ts";
 import { openLedger } from "../ledger/ledger.ts";
 import { VERSION } from "../version.ts";
-import { allowedSigners, SIGNER } from "../update/manifest.ts";
-import { DEFAULT_RELEASE_URL, installBinary, selfUpdate, type UpdateEnv, type UpdateMode, type UpdateResult } from "../update/selfupdate.ts";
+import { DEFAULT_RELEASE_URL, readAdoption, removeAdoption, selfUpdate, writeAdoption, type UpdateEnv, type UpdateMode, type UpdateResult } from "../update/selfupdate.ts";
+import { sha256Hex } from "../update/manifest.ts";
 import { applyUpdates } from "./updates.ts";
 import { sendNotice } from "./notice.ts";
 
@@ -16,7 +16,7 @@ export const describeResult = (r: UpdateResult): string => {
   switch (r.tag) {
     case "disabled": return `updates are off: ${r.why}`;
     case "up-to-date": return `up to date (${r.version})`;
-    case "available": return `release ${r.version} is available: ${r.notes}`;
+    case "available": return `release ${r.version} is available (sha256 ${r.sha256}): ${r.notes}`;
     case "waiting": return `release ${r.version} is known; it applies after the ${24} h delay (about ${r.hoursLeft} h left). \`device-oat self-update --now\` applies it at once`;
     case "busy": return `not now: ${r.why}`;
     case "refused": return `REFUSED: ${r.why}`;
@@ -49,39 +49,36 @@ export const selfCheck = async (binary: string): Promise<{ readonly ok: boolean;
   return { ok: r.value.code === 0 && m !== null, version: m?.[1] ?? "", detail: (r.value.stderr || r.value.stdout).trim().split("\n").at(-1) ?? "" };
 };
 
+export const binaryFingerprint = (paths: Paths): string => { try { return sha256Hex(new Uint8Array(readFileSync(join(paths.opt, "bin/device-oat")))); } catch { return "unknown"; } };
 const realEnv = (paths: Paths): UpdateEnv => ({ current: VERSION, now: () => Date.now(), fetchBytes, busy: () => lockBusy(paths), selfCheck });
-const releaseUrl = (paths: Paths): string => { try { const u = readFileSync(join(paths.etc, "update.url"), "utf8").trim(); return u !== "" ? u.replace(/\/$/, "") : DEFAULT_RELEASE_URL; } catch { return DEFAULT_RELEASE_URL; } };
+/** Where releases come from: the source pinned when the box was adopted (never changed by the network), else the stick's update.url, else the public project. */
+const sourceFor = (paths: Paths): string => {
+  const a = readAdoption(paths); if (a !== null) return a.source;
+  try { const u = readFileSync(join(paths.etc, "update.url"), "utf8").trim(); return u !== "" ? u.replace(/\/$/, "") : DEFAULT_RELEASE_URL; } catch { return DEFAULT_RELEASE_URL; }
+};
 
-const report = async (paths: Paths, mode: UpdateMode | "git", r: UpdateResult): Promise<number> => {
+const report = async (paths: Paths, mode: UpdateMode, r: UpdateResult): Promise<number> => {
   const line = describeResult(r); console.log(line);
-  const changed = r.tag === "updated" || r.tag === "rolled-back" || r.tag === "refused" || (r.tag === "failed" && mode !== "check");
-  if (changed && r.tag !== "failed") await sendNotice(paths, r.tag === "updated" ? "SELF-UPDATE DONE" : r.tag === "rolled-back" ? "SELF-UPDATE ROLLED BACK" : "SELF-UPDATE REFUSED", `${line}\n\nThe previous version is kept as /opt/device-oat/bin/device-oat.prev. Look with: device-oat status`);
+  if (r.tag === "available" && mode === "auto") {   // a box that is not adopted (or adopted as manual) says so once per release, with the hash to compare
+    const seen = join(paths.var, "update", `announced-${r.version}`);
+    if (!existsSync(seen)) { mkdirSync(join(paths.var, "update"), { recursive: true }); writeFileSync(seen, new Date().toISOString()); await sendNotice(paths, "UPDATE AVAILABLE", `${line}\n\nThis machine ${readAdoption(paths) === null ? "is not adopted, so it never updates itself" : "is adopted as manual"}. Compare the hash with the release page, then apply with: ssh s-device-ops@<address> "device-oat ops self-update-now". Or let it update by itself after a 24 h delay: device-oat ops adopt-auto.`); }
+  }
+  if (r.tag === "updated" || r.tag === "rolled-back" || r.tag === "refused") await sendNotice(paths, r.tag === "updated" ? "SELF-UPDATE DONE" : r.tag === "rolled-back" ? "SELF-UPDATE ROLLED BACK" : "SELF-UPDATE REFUSED", `${line}\n\nThe previous version is kept as /opt/device-oat/bin/device-oat.prev. Look with: device-oat status`);
   return r.tag === "refused" || r.tag === "failed" || r.tag === "rolled-back" ? 1 : 0;
 };
 
 // @satisfies 024-FR-001
-export const selfUpdateCommand = async (paths: Paths, mode: UpdateMode): Promise<number> => report(paths, mode, await selfUpdate(paths, realEnv(paths), mode, releaseUrl(paths)));
+export const selfUpdateCommand = async (paths: Paths, mode: UpdateMode): Promise<number> => report(paths, mode, await selfUpdate(paths, realEnv(paths), mode, sourceFor(paths), readAdoption(paths)));
 
 // @satisfies 024-FR-007
-/** Builds a release from a git tag whose signature verifies against the pinned key (needs git and bun on the machine). */
-export const selfUpdateFromGit = async (paths: Paths, tag: string, repo: string): Promise<number> => {
-  if (!/^v\d+\.\d+\.\d+$/.test(tag)) return report(paths, "git", { tag: "refused", why: `"${tag}" is not a release tag like v0.32.0` });
-  let pub: string; try { pub = readFileSync(join(paths.etc, "update.pub"), "utf8"); } catch { return report(paths, "git", { tag: "disabled", why: "no release key (update.pub): updates are off" }); }
-  const d = mkdtempSync(join(tmpdir(), "oat-git-"));
-  try {
-    writeFileSync(join(d, "signers"), allowedSigners(pub));
-    const need = ["git", "bun"]; for (const n of need) { if ((await run("env", ["which", n])).tag === "err") return report(paths, "git", { tag: "failed", why: `${n} is not installed here; use the signed release route (self-update) instead` }); }
-    const src = join(d, "src");
-    const c = await run("git", ["clone", "--quiet", "--depth", "1", "--branch", tag, repo, src], { timeoutMs: 180_000 });
-    if (c.tag === "err" || c.value.code !== 0) return report(paths, "git", { tag: "failed", why: `could not clone ${repo} at ${tag}` });
-    const v = await run("git", ["-C", src, "-c", "gpg.format=ssh", "-c", `gpg.ssh.allowedSignersFile=${join(d, "signers")}`, "verify-tag", tag], { timeoutMs: 30_000 });
-    if (v.tag === "err" || v.value.code !== 0) return report(paths, "git", { tag: "refused", why: `the tag ${tag} is not signed by the pinned release key (${SIGNER}): nothing was changed` });
-    for (const args of [["install", "--frozen-lockfile"], ["run", "build"]]) { const b = await run("env", ["-C", src, "bun", ...args], { timeoutMs: 900_000 }); if (b.tag === "err" || b.value.code !== 0) return report(paths, "git", { tag: "failed", why: `bun ${args.join(" ")} failed` }); }
-    const out = join(src, "dist/device-oat"); if (!existsSync(out)) return report(paths, "git", { tag: "failed", why: "the build produced no dist/device-oat" });
-    const env = realEnv(paths); const want = tag.slice(1);
-    if (want === env.current) return report(paths, "git", { tag: "up-to-date", version: env.current });
-    return report(paths, "git", await installBinary(paths, env, new Uint8Array(readFileSync(out)), want));
-  } finally { rmSync(d, { recursive: true, force: true }); }
+/** The owner's decision for this box, taken through ops: adopt as manual or auto (pins the source on first use) or let go. */
+export const adoptCommand = async (paths: Paths, what: "manual" | "auto" | "none"): Promise<number> => {
+  if (what === "none") { removeAdoption(paths); console.log("this machine is no longer adopted: it only mails when a release is available"); return 0; }
+  const prior = readAdoption(paths); const source = prior?.source ?? sourceFor(paths);
+  writeAdoption(paths, what, source, Date.now());
+  console.log(`adopted as ${what}; releases come only from ${source}${what === "auto" ? " (applied after a 24 h delay)" : " (applied when you run self-update-now)"}`);
+  await sendNotice(paths, "ADOPTED", `This machine was adopted as ${what}. Updates come only from ${source}.`);
+  return 0;
 };
 
 // @satisfies 024-FR-008

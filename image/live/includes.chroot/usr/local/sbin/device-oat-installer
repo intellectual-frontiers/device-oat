@@ -225,9 +225,9 @@ if [ -r $STICK/device-oat/ops.pub ] && ssh-keygen -l -f $STICK/device-oat/ops.pu
 # forced command for s-device-ops: `device-oat ops <verb>` with a verb from the fixed list in the binary; nothing else
 c="${SSH_ORIGINAL_COMMAND:-}"
 case "$c" in
-  "device-oat ops self-update-check"|"device-oat ops self-update-now"|"device-oat ops apt-upgrade"|"device-oat ops soak-now"|"device-oat ops release"|"device-oat ops restart-otelcol") exec sudo -n /opt/device-oat/bin/device-oat ops "${c##* }" ;;
+  "device-oat ops self-update-check"|"device-oat ops self-update-now"|"device-oat ops adopt-manual"|"device-oat ops adopt-auto"|"device-oat ops unadopt"|"device-oat ops apt-upgrade"|"device-oat ops soak-now"|"device-oat ops release"|"device-oat ops restart-otelcol") exec sudo -n /opt/device-oat/bin/device-oat ops "${c##* }" ;;
 esac
-echo "s-device-ops may only run: device-oat ops <verb> (self-update-check, self-update-now, apt-upgrade, soak-now, release, restart-otelcol)" >&2; exit 126
+echo "s-device-ops may only run: device-oat ops <verb> (self-update-check, self-update-now, adopt-manual, adopt-auto, unadopt, apt-upgrade, soak-now, release, restart-otelcol)" >&2; exit 126
 OPS
   chmod 755 $T/opt/device-oat/bin/oat-ops
   printf 'Match User s-device-ops\n  PasswordAuthentication no\n  KbdInteractiveAuthentication no\n  AllowTcpForwarding no\n  X11Forwarding no\n  PermitTTY no\n  ForceCommand /opt/device-oat/bin/oat-ops\n' > $T/etc/ssh/sshd_config.d/98-s-device-ops.conf
@@ -236,9 +236,8 @@ OPS
 else
   warn "no device-oat/ops.pub on the stick: no operations account (upgrades need a stick or the human login)."
 fi
-# signed software updates: only when the stick carries the release key (public); without it the machine never updates itself
-if [ -r $STICK/device-oat/update.pub ] && ssh-keygen -l -f $STICK/device-oat/update.pub >/dev/null 2>&1; then install -m 0644 $STICK/device-oat/update.pub $T/etc/device-oat/update.pub; ok "release key installed: signed software updates are possible."
-else warn "no device-oat/update.pub on the stick: this machine will NOT update device-oat by itself."; fi
+# updates: pull-only from the public project (or a source given on the stick); an unadopted machine never changes itself. Adoption can be decided on the stick (device-oat/adopt = manual or auto) or later through the ops account.
+[ -r $STICK/device-oat/adopt ] && { m=$(tr -d " \r\n" < $STICK/device-oat/adopt); case "$m" in manual|auto) src=$(cat $STICK/device-oat/update.url 2>/dev/null | tr -d "\r\n"); [ -z "$src" ] && src=https://github.com/intellectual-frontiers/device-oat; install -d -m 0750 $T/var/device-oat/update; printf '{"mode":"%s","source":"%s","at":"%s"}' "$m" "$src" "$(date -u +%FT%TZ)" > $T/var/device-oat/adopted.json; ok "this machine is adopted as $m: releases come only from $src." ;; *) warn "device-oat/adopt must say manual or auto: not adopted." ;; esac; } || warn "not adopted: this machine only mails when a release is available (adopt it with the ops account)."
 # for tests and offline sites: where releases come from (a URL in device-oat/update.url) and/or a release folder carried on the stick (device-oat/release, used as file:///var/device-oat/release)
 [ -r $STICK/device-oat/update.url ] && install -m 0644 $STICK/device-oat/update.url $T/etc/device-oat/update.url
 [ -d $STICK/device-oat/release ] && { mkdir -p $T/var/device-oat/release && cp -r $STICK/device-oat/release/. $T/var/device-oat/release/ && ok "a release folder from the stick was copied (offline updates)."; }

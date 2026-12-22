@@ -3,7 +3,7 @@ Description=device-oat: check for a signed release and apply it after the delay
 After=network-online.target
 Wants=network-online.target
 ConditionKernelCommandLine=!boot=live
-ConditionPathExists=/etc/device-oat/update.pub
+ConditionPathExists=/etc/device-oat/installed
 
 [Service]
 Type=oneshot

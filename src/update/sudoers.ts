@@ -3,7 +3,7 @@ export const BIN = "/opt/device-oat/bin/device-oat";
 export const ACCOUNT = "s-device-ops";
 
 /** The only verbs of `device-oat ops <verb>`: each is mailed and logged, then run. Anything else is refused. */
-export const opsVerbs = ["self-update-check", "self-update-now", "apt-upgrade", "soak-now", "release", "restart-otelcol"] as const;
+export const opsVerbs = ["self-update-check", "self-update-now", "adopt-manual", "adopt-auto", "unadopt", "apt-upgrade", "soak-now", "release", "restart-otelcol"] as const;
 export type OpsVerb = (typeof opsVerbs)[number];
 export const isOpsVerb = (s: string): s is OpsVerb => opsVerbs.some((v) => v === s);
 

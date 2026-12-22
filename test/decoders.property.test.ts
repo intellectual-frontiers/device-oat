@@ -1,5 +1,5 @@
 import { parseAuthLine } from "../src/security/logins.ts";
-import { decodeManifest } from "../src/update/manifest.ts";
+import { decodeRelease } from "../src/update/manifest.ts";
 import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -92,8 +92,8 @@ describe("decoder properties", () => {
   test("prop-auth-line-total", async () => {
     await property("prop-auth-line-total", fc.string({ maxLength: 300 }), (t) => { const e = parseAuthLine(t); return e === null || typeof e.tag === "string"; });
   });
-  test("prop-manifest-total", async () => {
-    await property("prop-manifest-total", fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), (t) => { const r = decodeManifest(t); return r.tag === "ok" || r.tag === "err"; });
+  test("prop-release-total", async () => {
+    await property("prop-release-total", fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), (t) => { const r = decodeRelease(t); return r.tag === "ok" || r.tag === "err"; });
   });
   test("prop-fwupd-total", async () => {
     await property("prop-fwupd-total", fc.tuple(fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j))), fc.oneof(fc.string(), fc.jsonValue().map((j) => JSON.stringify(j)))), ([a, b]) => Array.isArray(parseFwupd(a, b)));

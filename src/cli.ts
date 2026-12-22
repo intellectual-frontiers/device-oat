@@ -7,7 +7,8 @@ import { spawn, spawnSync } from "node:child_process";
 import { loginWatch } from "./commands/loginwatch.ts";
 import { opsCommand } from "./commands/ops.ts";
 import { sudoersText } from "./update/sudoers.ts";
-import { aptUpgradeCommand, selfUpdateCommand, selfUpdateFromGit, selfcheckCommand } from "./commands/updatecmd.ts";
+import { readAdoption } from "./update/selfupdate.ts";
+import { aptUpgradeCommand, binaryFingerprint, selfUpdateCommand, selfcheckCommand } from "./commands/updatecmd.ts";
 import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
 import { realHost } from "./live/host.ts";
 import { describe, differences, readLive } from "./live/reader.ts";
@@ -55,7 +56,7 @@ export type Command =
   | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
   | { readonly tag: "soak"; readonly now: boolean }
-  | { readonly tag: "self-update"; readonly mode: "check" | "now" | "auto"; readonly fromGit: string | null; readonly repo: string }
+  | { readonly tag: "self-update"; readonly mode: "check" | "now" | "auto" }
   | { readonly tag: "apt-upgrade" }
   | { readonly tag: "sudoers" }
   | { readonly tag: "login-watch" }
@@ -105,7 +106,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
     case "soak": return { tag: "soak", now: rest.includes("--now") };
-    case "self-update": return { tag: "self-update", mode: rest.includes("--now") ? "now" : rest.includes("--auto") ? "auto" : "check", fromGit: flag("--from-git"), repo: flag("--repo") ?? "https://github.com/intellectual-frontiers/device-oat" };
+    case "self-update": return { tag: "self-update", mode: rest.includes("--now") ? "now" : rest.includes("--auto") ? "auto" : "check" };
     case "apt-upgrade": return { tag: "apt-upgrade" };
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
@@ -150,7 +151,7 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat firmware check|ensure [--flash]  firmware behind? check reads only; ensure installs through safety gates or emails how (spec 011)
   device-oat otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
   device-oat release | retest           release: boot like a normal machine from now on (done by itself after a REUSE verdict); retest: forget the verdict and test again
-  device-oat self-update [--check|--now|--auto|--from-git vX.Y.Z]   signed release (or signed git tag) replaces the binary, checked, rolled back on trouble
+  device-oat self-update [--check|--now|--auto]   pull the latest release (sha256 checked against the published digest), self-check, roll back on trouble; --auto only acts on an adopted box
   device-oat apt-upgrade                Debian package upgrade (no removals), says if a reboot is needed
   device-oat soak                       the long second-tier test, run at night by cron after a fast test left a marginal machine (does nothing otherwise)
   device-oat weekly                     the moderate read-only check that cron runs every week and emails
@@ -251,7 +252,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       console.log("verdict cleared. Restart the machine (sudo reboot): the tests run again from the beginning and a new verdict mail follows.");
       return 0;
     }
-    case "self-update": return cmd.fromGit !== null ? selfUpdateFromGit(paths, cmd.fromGit, cmd.repo) : selfUpdateCommand(paths, cmd.mode);
+    case "self-update": return selfUpdateCommand(paths, cmd.mode);
     case "apt-upgrade": return aptUpgradeCommand(paths);
     case "login-watch": return loginWatch(paths);
     case "logins": { try { console.log(readFileSync(join(paths.var, "logins.log"), "utf8").trim().split("\n").slice(-40).join("\n")); } catch { console.log("no login events seen yet (the login-watch service writes them as they happen)"); } return 0; }
@@ -299,8 +300,10 @@ export const main = async (argv: readonly string[]): Promise<number> => {
         console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: existsSync(join(paths.var, "acceptance.done")), verdict: read("acceptance.done") || null, attempt: Number(read("attempts") || "0"), run: id, state: st, services: { collector: sh("systemctl is-active device-oat-otelcol"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, at: new Date().toISOString() }));
         return 0;
       }
+      const adopt = readAdoption(paths);
       const lines = [
         `machine     ${sh("hostname")}   ${sh("uptime -p")}`,
+        `software    device-oat ${VERSION}, binary sha256 ${binaryFingerprint(paths).slice(0, 16)}...; ${adopt === null ? "not adopted (never updates itself)" : `adopted as ${adopt.mode} from ${adopt.source}`}`,   // @satisfies 024-FR-018
         `addresses   ${sh("hostname -I") || "none (no network)"}`,
         `acceptance  ${existsSync(join(paths.var, "acceptance.done")) ? `FINISHED: ${read("acceptance.done")}` : `not finished, attempt ${read("attempts") || "0"} of 3`}`,
         `run         ${id === null ? "none yet" : `${id}: ${stateLine(join(paths.runs, id, "state.json"))}`}`,

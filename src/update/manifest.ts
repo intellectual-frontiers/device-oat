@@ -1,29 +1,23 @@
-/** Signed release manifest for `device-oat self-update` (spec 024). Pure functions plus the ssh-keygen signature check. */
+/** Release description for `device-oat self-update` (spec 024): the shape GitHub's releases API returns, read defensively. No signatures: the integrity check is the sha256 digest GitHub publishes for each asset. */
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { run } from "../core/exec.ts";
+import { array, nullable, object, orElse, str } from "../core/decode.ts";
 import { err, ok, type Result } from "../core/result.ts";
-import { object, str, nullable } from "../core/decode.ts";
 
-export interface Manifest { readonly version: string; readonly sha256: string; readonly asset: string; readonly minVersion: string | null; readonly notes: string }
-export const NAMESPACE = "device-oat-release";
-export const SIGNER = "release@device-oat";
+export interface Asset { readonly name: string; readonly url: string; readonly digest: string | null }
+export interface Release { readonly version: string; readonly notes: string; readonly assets: readonly Asset[] }
 
-const shape = object({ version: str, sha256: str, asset: str, minVersion: nullable(str), notes: str });
+const assetShape = object({ name: str, browser_download_url: str, digest: orElse(nullable(str), null) });
+const shape = object({ tag_name: str, body: orElse(nullable(str), null), assets: array(assetShape) });
 
 // @satisfies 024-FR-002
-/** A manifest is only trusted after its signature is checked; this only reads the shape, and refuses an unsafe asset name or a malformed hash/version. */
-export const decodeManifest = (text: string): Result<Manifest, string> => {
-  let j: unknown; try { j = JSON.parse(text); } catch { return err("the manifest is not JSON"); }
-  const r = shape(j); if (r.tag === "err") return err(`the manifest has the wrong shape: ${r.error.path}`);
-  const m = r.value;
-  if (!/^\d+\.\d+\.\d+$/.test(m.version)) return err(`bad version "${m.version}"`);
-  if (m.minVersion !== null && !/^\d+\.\d+\.\d+$/.test(m.minVersion)) return err(`bad minVersion "${m.minVersion}"`);
-  if (!/^[0-9a-f]{64}$/.test(m.sha256)) return err("bad sha256");
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(m.asset)) return err("bad asset name");
-  return ok(m);
+/** Reads a GitHub release (or the release.json of an offline release folder, same shape). Refuses a tag that is not vX.Y.Z and asset names that could escape a directory. */
+export const decodeRelease = (text: string): Result<Release, string> => {
+  let j: unknown; try { j = JSON.parse(text); } catch { return err("the release description is not JSON"); }
+  const r = shape(j); if (r.tag === "err") return err(`the release description has the wrong shape: ${r.error.path}`);
+  const m = /^v?(\d+\.\d+\.\d+)$/.exec(r.value.tag_name); if (m === null || m[1] === undefined) return err(`bad release tag "${r.value.tag_name}"`);
+  const assets: Asset[] = [];
+  for (const a of r.value.assets) { if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(a.name)) return err(`bad asset name "${a.name}"`); assets.push({ name: a.name, url: a.browser_download_url, digest: a.digest }); }
+  return ok({ version: m[1], notes: (r.value.body ?? "").slice(0, 500), assets });
 };
 
 const parts = (v: string): readonly number[] => v.split(".").map((x) => Number(x));
@@ -31,25 +25,31 @@ export const compareVersions = (a: string, b: string): -1 | 0 | 1 => { const x =
 // @satisfies 024-FR-004
 /** Versions only go up: an equal or older release is never applied. */
 export const isNewer = (candidate: string, current: string): boolean => compareVersions(candidate, current) > 0;
-/** The update can be applied directly only when the box is at least `minVersion` (a release that needs an intermediate step says so). */
-export const reachableFrom = (m: Manifest, current: string): boolean => m.minVersion === null || compareVersions(current, m.minVersion) >= 0;
 
 export const sha256Hex = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
-/** allowed_signers lines for the one release key (manifests: namespace device-oat-release; git tags: namespace git). `pub` is an OpenSSH public key line. */
-export const allowedSigners = (pub: string): string => { const k = pub.trim().split(/\s+/).slice(0, 2).join(" "); return `${SIGNER} namespaces="${NAMESPACE},git" ${k}\n`; };
+/** The binary asset for this machine (linux-x64 for now). */
+export const pickBinary = (r: Release): Asset | null => r.assets.find((a) => /^device-oat-.*linux-x64$/.test(a.name)) ?? null;
 
-// @satisfies 024-FR-002
-/** Verifies an ssh signature (ssh-keygen -Y verify) of `data` against the pinned public key. */
-export const verifySignature = async (data: string, signature: string, pub: string): Promise<boolean> => {
-  const d = mkdtempSync(join(tmpdir(), "oat-verify-"));
-  try {
-    writeFileSync(join(d, "signers"), allowedSigners(pub)); writeFileSync(join(d, "sig"), signature);
-    const r = await run("ssh-keygen", ["-Y", "verify", "-f", join(d, "signers"), "-I", SIGNER, "-n", NAMESPACE, "-s", join(d, "sig")], { stdin: data, timeoutMs: 20_000 });
-    return r.tag === "ok" && r.value.code === 0;
-  } finally { rmSync(d, { recursive: true, force: true }); }
+/** The expected sha256 of an asset: GitHub's `digest` ("sha256:<hex>") or a line of the release's SHA256SUMS text. null = nothing published, so nothing may be applied. */
+export const expectedSha256 = (a: Asset, sums: string | null): string | null => {
+  const d = /^sha256:([0-9a-f]{64})$/.exec(a.digest ?? ""); if (d?.[1] !== undefined) return d[1];
+  if (sums !== null) for (const l of sums.split("\n")) { const m = /^([0-9a-f]{64})\s+\*?(\S+)$/.exec(l.trim()); if (m !== null && m[2] === a.name && m[1] !== undefined) return m[1]; }
+  return null;
 };
 
+/** Where the release description lives for a source: a GitHub repo URL (the releases API), a folder (file:// or https://, release.json inside) or a direct .json URL. */
+export const releaseDescriptionUrl = (source: string): string => {
+  const g = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(source);
+  if (g !== null) return `https://api.github.com/repos/${g[1]}/${g[2]}/releases/latest`;
+  return source.endsWith(".json") ? source : `${source.replace(/\/$/, "")}/release.json`;
+};
+/** An asset URL, resolved against the folder when the description gives a relative name (offline folders). */
+export const assetUrl = (source: string, a: Asset): string => (a.url.includes("://") ? a.url : `${source.replace(/\/$/, "")}/${a.url}`);
+
 // @satisfies 024-FR-012
-/** The manifest a release publishes: the asset name, its sha256 and the version; it is then signed with the release key (`bun tools/release.ts`). */
-export const buildManifest = (bytes: Uint8Array, version: string, minVersion: string | null, notes: string): Manifest => ({ version, sha256: sha256Hex(bytes), asset: `device-oat-${version}-linux-x64`, minVersion, notes });
+/** The release.json an offline release folder carries (the GitHub shape, with the digest of the binary). */
+export const buildReleaseJson = (bytes: Uint8Array, version: string, notes: string): string => {
+  const name = `device-oat-${version}-linux-x64`;
+  return `${JSON.stringify({ tag_name: `v${version}`, body: notes, assets: [{ name, browser_download_url: name, digest: `sha256:${sha256Hex(bytes)}` }] }, null, 2)}\n`;
+};
