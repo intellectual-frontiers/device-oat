@@ -586,7 +586,7 @@ Check: NOT YET BUILT: the move of controls, parts and ledger into device-query (
 
 2026-12-22 · scope: device · articles: art-sql-first
 
-Decision: device-oat keeps its name and is one binary deployed onto any Linux machine that already runs sshd, with all the triage commands; there is no stick and no installer, and the rename to device-ops is dropped (one account, s-device-oat). device-query serves what the owner calls fleet queries (job, step, flight and finding views, the verdict explained by its rules, parts, boot forensics, boundary-driven test depth, job requests) from the ledger, which is the only contract between the two. Spec 031 records the plan.
+Decision: device-oat keeps its name and is one binary deployed onto any Linux machine that already runs sshd, with all the triage commands; there is no stick and no installer, and the rename to device-ops is dropped (one account, s-device-oat). device-query serves the device level from the ledger (job, step, flight and finding views, the verdict explained by its rules, parts, boot forensics, boundary-driven test depth, job requests), which is the only contract between the two; the owner's fleet queries run on a fleet server that knows the devices and aggregates across them into a fleet view or dashboard (to be specified). Spec 031 records the plan.
 
 Owner's words: Let's go with this design:
 
