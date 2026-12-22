@@ -31,7 +31,7 @@ export const MAX_SUCCESS_MAILS_PER_HOUR: number = 20;
 
 export interface Outgoing { readonly label: string; readonly body: string }
 
-const roleOf = (user: string): string => user === "s-device-oat" ? "look-only watcher account (no sudo)" : user === "s-device-ops" ? "operations account (can run the listed root commands)" : user === "root" ? "ROOT" : "a person's account";
+const roleOf = (user: string): string => user === "s-device-oat" ? "the device-oat account (can run the listed root commands)" : user === "root" ? "ROOT" : "a person's account";
 
 // @satisfies 024-FR-016
 /** A successful login. First one from a given user/address/method/key is mailed at once; repeats inside 30 minutes are only counted and reported with the next mail; at most 20 such mails an hour. */

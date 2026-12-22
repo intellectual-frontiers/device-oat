@@ -109,10 +109,10 @@ test("probation: a failing scheduled run after an update restores the old binary
   expect(rollbackIfProbation(p, Date.now() + 80 * 3600_000)).toBeNull();
 });
 
-test("sudoers: only s-device-ops, exact commands, the look-only account never appears", () => {
-  const t = sudoersText();
-  expect(t).toContain("s-device-ops ALL=(root) NOPASSWD:"); expect(t).not.toContain("s-device-oat");
-  for (const v of opsVerbs) expect(t).toContain(`/opt/device-oat/bin/device-oat ops ${v}`);
+test("sudoers: only s-device-oat, exact commands, each pinned by sha256 when given", () => {
+  const t = sudoersText(); const pin = "a".repeat(64);
+  expect(t).toContain("s-device-oat ALL=(root) NOPASSWD:"); expect(t).not.toContain("s-device-ops");
+  for (const v of opsVerbs) { expect(t).toContain(`/home/s-device-oat/.local/bin/device-oat ops ${v}`); expect(sudoersText(pin)).toContain(`sha256:${pin} /home/s-device-oat/.local/bin/device-oat ops ${v}`); }
   expect(t).not.toMatch(/NOPASSWD:\s*ALL/);
 });
 
