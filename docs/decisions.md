@@ -414,3 +414,17 @@ Owner's words: we also need to turn `device-oat` (using Bun 1.5 feature of compi
 the osQuery, OTEL, etc. is installed in OS locations for global use of course.
 
 Check: NOT YET BUILT: spec 025 is a plan: nothing implements it yet
+
+## dec-42: Does root-owned state stay in /etc and /var, and what is forensics called?
+
+2026-12-22 · scope: device, images · articles: art-never-silent
+
+Decision: Spec 025 FR-007..009: all state moves to s-device-ops' XDG directories too (config and mail.conf, ledger, outbox, reports, evidence, markers, test lock), with group device-oat read access for s-device-oat and mode 0600 for secrets; "fcr-forensics" becomes plain "forensics" everywhere. Plan only; nothing is built yet.
+
+Owner's words: all this should be $XDG now too:
+
+> Root-owned state: /etc/device-oat (mail.conf and config), /var/device-oat and /var/lib/fcr-forensics (ledger, outbox, reports, evidence, markers, test lock).
+
+Also there's no such thing as "fcr-forensics" it's just "forensics" because it's general purpose.
+
+Check: NOT YET BUILT: spec 025 is a plan: nothing implements it yet

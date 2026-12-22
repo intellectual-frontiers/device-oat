@@ -411,4 +411,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-never-silent"],
     check: { kind: "unbuilt", what: "spec 025 is a plan: nothing implements it yet" },
   },
+  {
+    id: "dec-42",
+    date: "2026-12-22",
+    question: "Does root-owned state stay in /etc and /var, and what is forensics called?",
+    answer: "Spec 025 FR-007..009: all state moves to s-device-ops' XDG directories too (config and mail.conf, ledger, outbox, reports, evidence, markers, test lock), with group device-oat read access for s-device-oat and mode 0600 for secrets; \"fcr-forensics\" becomes plain \"forensics\" everywhere. Plan only; nothing is built yet.",
+    ownersWords: "all this should be $XDG now too:\n\n> Root-owned state: /etc/device-oat (mail.conf and config), /var/device-oat and /var/lib/fcr-forensics (ledger, outbox, reports, evidence, markers, test lock).\n\nAlso there's no such thing as \"fcr-forensics\" it's just \"forensics\" because it's general purpose.",
+    scope: ["device", "images"],
+    articles: ["art-never-silent"],
+    check: { kind: "unbuilt", what: "spec 025 is a plan: nothing implements it yet" },
+  },
 ];
