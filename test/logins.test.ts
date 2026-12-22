@@ -53,3 +53,29 @@ test("a line with a password-looking text never reaches a mail", () => {
   const p = newPending(); if (e !== null && e.tag === "failed") onFailure(p, e);
   expect(digest(p, 99_999_999, "b")?.body).not.toContain("hunter2");
 });
+
+import { spawnSync } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { journalArgs } from "../src/commands/loginwatch.ts";
+
+test("journalctl arguments never combine options that exclude each other", () => {
+  for (const exists of [true, false]) {
+    const a = journalArgs("/var/device-oat", exists);
+    const exclusive = a.filter((x) => /^--(since|cursor|cursor-file|after-cursor)(=|$)/.test(x));
+    expect(exclusive.length).toBe(1);
+    expect(exclusive[0]).toBe("--cursor-file=/var/device-oat/loginwatch.cursor");
+  }
+});
+
+test("the real journalctl accepts the arguments (first start and restart with a cursor file)", () => {
+  const d = mkdtempSync(join(tmpdir(), "oat-jc-"));
+  for (const exists of [false, true]) {
+    const args = journalArgs(d, exists).filter((x) => x !== "-f");   // same arguments, minus following, so the command ends
+    const r = spawnSync("journalctl", ["--no-pager", ...args], { encoding: "utf8", timeout: 20_000 });
+    if (r.error !== undefined) return;   // no journalctl on this machine (the Hyper-V acceptance run covers it)
+    expect(`${r.stderr}`).not.toContain("Please specify only one");
+    expect(`${r.stderr}`).not.toContain("unrecognized option");
+  }
+});

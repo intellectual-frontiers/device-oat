@@ -1,5 +1,5 @@
 /** `device-oat login-watch`: follows the journal for ssh and console logins and mails them. A separate service: a dead relay or a full queue can never delay a login. */
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { hostname } from "node:os";
@@ -8,10 +8,16 @@ import { digest, newPending, onFailure, onLogin, parseAuthLine } from "../securi
 import { sendNotice } from "./notice.ts";
 
 // @satisfies 024-FR-017
+/** The journalctl arguments. --since, --cursor, --cursor-file and --after-cursor exclude each other: with a saved cursor only the cursor file is given, the first time only "no history" plus the cursor file that will be written. */
+export const journalArgs = (varDir: string, cursorExists: boolean): readonly string[] => [
+  "-f", "-o", "cat", ...(cursorExists ? [] : ["-n", "0"]), `--cursor-file=${varDir}/loginwatch.cursor`,
+  "SYSLOG_IDENTIFIER=sshd", "SYSLOG_IDENTIFIER=sshd-session", "SYSLOG_IDENTIFIER=login",
+];
+
 export const loginWatch = async (paths: Paths): Promise<number> => {
   const p = newPending(); const host = hostname();
   const send = (o: { readonly label: string; readonly body: string } | null): void => { if (o !== null) void sendNotice(paths, o.label, o.body).catch(() => undefined); };   // fire and forget: never awaited by the reader
-  const j = spawn("journalctl", ["-f", "-o", "cat", "--since=-10min", `--cursor-file=${paths.var}/loginwatch.cursor`, "SYSLOG_IDENTIFIER=sshd", "SYSLOG_IDENTIFIER=sshd-session", "SYSLOG_IDENTIFIER=login"], { stdio: ["ignore", "pipe", "inherit"] });
+  const j = spawn("journalctl", [...journalArgs(paths.var, existsSync(`${paths.var}/loginwatch.cursor`))], { stdio: ["ignore", "pipe", "inherit"] });
   const timer = setInterval(() => send(digest(p, Date.now(), host)), 60_000);
   const rl = createInterface({ input: j.stdout });
   rl.on("line", (line) => {

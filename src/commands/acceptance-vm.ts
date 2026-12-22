@@ -231,6 +231,15 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
     return { ok: lost.length === 0, detail: lost.length === 0 ? "every installed tool is found with PATH=/usr/bin:/bin" : `NOT found under cron's PATH: ${lost.join(", ")}` };
   });
 
+  if (installed) {
+    await add("login-watch service is running", async () => {   // 024-FR-017: a service that restarts every 10 s records nothing
+      const a = await run("systemctl", ["show", "-p", "ActiveState,NRestarts", "device-oat-loginwatch.service"], { timeoutMs: 15_000 });
+      if (a.tag === "err") return { ok: false, detail: describeExecError(a.error) };
+      const active = /ActiveState=active/.test(a.value.stdout); const restarts = Number(/NRestarts=(\d+)/.exec(a.value.stdout)?.[1] ?? 0);
+      return { ok: active && restarts === 0, detail: active && restarts === 0 ? "active, no restarts" : `ActiveState active=${active}, restarts=${restarts}` };
+    });
+  }
+
   if (o.systemFaults && installed) {
     await add("fault: SSH stopped, gate notices", async () => {
       await run("systemctl", ["stop", "ssh", "ssh.socket"], { timeoutMs: 15_000 });
