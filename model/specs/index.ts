@@ -17,7 +17,6 @@ import { spec021 } from "./spec021.ts";
 import { spec022 } from "./spec022.ts";
 import { spec023 } from "./spec023.ts";
 import { spec024 } from "./spec024.ts";
-import { spec025 } from "./spec025.ts";
 import { spec026 } from "./spec026.ts";
 import { spec027 } from "./spec027.ts";
 import { spec029 } from "./spec029.ts";
@@ -44,7 +43,6 @@ export const specs: readonly Spec[] = [
   spec022,
   spec023,
   spec024,
-  spec025,
   spec026,
   spec027,
   spec029,
