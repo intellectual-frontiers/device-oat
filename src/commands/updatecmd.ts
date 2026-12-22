@@ -12,6 +12,10 @@ import { sha256Hex } from "../update/manifest.ts";
 import { applyUpdates } from "./updates.ts";
 import { sendNotice } from "./notice.ts";
 
+/** Exit codes of the update and ops commands: 0 done or nothing to do, 1 failed or refused by a check, 75 "not now" (a test is running; try later), 77 refused by policy (not adopted), 126 unknown ops verb. */
+export const EXIT_NOT_NOW = 75;
+export const EXIT_NOT_ADOPTED = 77;
+
 export const describeResult = (r: UpdateResult): string => {
   switch (r.tag) {
     case "disabled": return `updates are off: ${r.why}`;
@@ -64,7 +68,7 @@ const report = async (paths: Paths, mode: UpdateMode, r: UpdateResult): Promise<
     if (!existsSync(seen)) { mkdirSync(join(paths.var, "update"), { recursive: true }); writeFileSync(seen, new Date().toISOString()); await sendNotice(paths, "UPDATE AVAILABLE", `${line}\n\nThis machine ${readAdoption(paths) === null ? "is not adopted, so it never updates itself" : "is adopted as manual"}. Compare the hash with the release page, then apply with: ssh s-device-ops@<address> "device-oat ops self-update-now". Or let it update by itself after a 24 h delay: device-oat ops adopt-auto.`); }
   }
   if (r.tag === "updated" || r.tag === "rolled-back" || r.tag === "refused") await sendNotice(paths, r.tag === "updated" ? "SELF-UPDATE DONE" : r.tag === "rolled-back" ? "SELF-UPDATE ROLLED BACK" : "SELF-UPDATE REFUSED", `${line}\n\nThe previous version is kept as /opt/device-oat/bin/device-oat.prev. Look with: device-oat status`);
-  return r.tag === "refused" || r.tag === "failed" || r.tag === "rolled-back" ? 1 : 0;
+  return r.tag === "busy" ? EXIT_NOT_NOW : r.tag === "refused" || r.tag === "failed" || r.tag === "rolled-back" ? 1 : 0;
 };
 
 // @satisfies 024-FR-001
@@ -84,7 +88,7 @@ export const adoptCommand = async (paths: Paths, what: "manual" | "auto" | "none
 // @satisfies 024-FR-008
 /** Debian package upgrade (upgrade only, no removals), refused while a test runs; says whether a reboot is needed. */
 export const aptUpgradeCommand = async (paths: Paths): Promise<number> => {
-  const busy = lockBusy(paths); if (busy !== null) { console.log(`not now: ${busy}`); return 1; }
+  const busy = lockBusy(paths); if (busy !== null) { console.log(`not now: ${busy}`); return EXIT_NOT_NOW; }
   const line = await applyUpdates(paths.var);
   const reboot = existsSync("/run/reboot-required") ? " A reboot is needed (the machine will NOT reboot by itself)." : "";
   console.log(`Debian updates: ${line}.${reboot}`);

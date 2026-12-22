@@ -94,7 +94,7 @@ if ($vol -and $vol.DriveLetter) {
   $dest = "$($vol.DriveLetter):\device-oat"
   if ($MailConf) { [IO.File]::WriteAllText("$dest\mail.conf", ((Get-Content -Raw $MailConf) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] mail.conf copied to $dest (Unix line endings)" }
   if ($WatchKey) { [IO.File]::WriteAllText("$dest\watch.pub", ((Get-Content -Raw $WatchKey) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] watch.pub (public key for the AI watch account) copied to $dest" }
-  if ($Adopt) { if ($Adopt -notin @("manual","auto")) { throw "-Adopt must be manual or auto" }; [IO.File]::WriteAllText("$destdopt", "$Adopt`n", (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] adopt = $Adopt" }
+  if ($Adopt) { if ($Adopt -notin @("manual","auto")) { throw "-Adopt must be manual or auto" }; [IO.File]::WriteAllText("$dest\adopt", "$Adopt`n", (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] adopt = $Adopt" }
   if ($OpsKey) { [IO.File]::WriteAllText("$dest\ops.pub", ((Get-Content -Raw $OpsKey) -replace "`r`n","`n"), (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] ops.pub (operations account s-device-ops)" }
   if ($ReleaseDir) { Copy-Item -Recurse -Force (Join-Path $ReleaseDir '*') (New-Item -ItemType Directory -Force "$dest\release").FullName; [IO.File]::WriteAllText("$dest\update.url", "file:///var/device-oat/release`n", (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] release folder copied (offline updates)" }
   elseif ($UpdateUrl) { [IO.File]::WriteAllText("$dest\update.url", "$UpdateUrl`n", (New-Object Text.UTF8Encoding $false)); Write-Host "[OK] update.url" }
