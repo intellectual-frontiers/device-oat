@@ -17,7 +17,13 @@ export const captureCtx = (): Ctx => {
   cached = { host: process.env["OAT_HOST"] ?? hostname(), model: `${dmi("sys_vendor")} ${dmi("product_name")}`.trim(), serial: /^(none|default|tobefilled|systemserial|notspecified|unknown|0+$|123456789)/.test(dmi("product_serial").toLowerCase().replace(/[^a-z0-9]/g, "")) ? "" : dmi("product_serial"), mac: nic?.mac ?? "", fingerprint: fp, bios: biosLine(readFirmwareFacts()), at: "" };
   return { ...cached, at: new Date().toISOString() };
 };
-export const liveAddresses = (): readonly string[] => Object.values(networkInterfaces()).flatMap((l) => l ?? []).filter((a) => !a.internal && a.family === "IPv4").map((a) => a.address);
+/** Address of the interface that carries the default route, or "" when there is none (read from /proc/net/route). */
+const defaultIface = (): string => { try { for (const l of readFileSync("/proc/net/route", "utf8").split("\n").slice(1)) { const f = l.split(/\s+/); if (f[1] === "00000000" && f[0] !== undefined && f[0] !== "") return f[0]; } } catch { /* no routing table */ } return ""; };
+/** Non-loopback IPv4 addresses, the one on the default-route interface first, no duplicates: the address a person should use comes first. */
+export const liveAddresses = (): readonly string[] => {
+  const di = defaultIface(); const all = Object.entries(networkInterfaces()).flatMap(([n, l]) => (l ?? []).filter((a) => !a.internal && a.family === "IPv4").map((a) => ({ n, a: a.address })));
+  return [...new Set([...all.filter((x) => x.n === di), ...all.filter((x) => x.n !== di)].map((x) => x.a))];
+};
 
 export const toneOf = (subject: string): Tone => {
   const s = subject.toUpperCase();
@@ -94,6 +100,7 @@ export const renderMail = (subject: string, body: string, ctx: Ctx, ips: readonl
   const access = [
     `ssh snshah@${target}`,
     `ssh s-device-oat@${target} device-oat status`,
+    ...(/INSTALL (STARTED|FINISHED)/i.test(subject) ? ["(this is the installer's address; the installed system may get a different one from the router. The TRIAGE STARTED mail names the address to use.)"] : []),
   ];
   const text = [
     `${c.word}: ${title}`, "", ...(lead === null ? [] : ["IN PLAIN WORDS", `  ${lead.what}`, ...(lead.steps.length === 0 ? [] : ["", "WHAT TO DO", ...lead.steps.map((st, i) => `  ${i + 1}. ${st}`)]), "", "DETAILS (for technical people)"]), body.trim(), "", "-- THIS MACHINE --",
