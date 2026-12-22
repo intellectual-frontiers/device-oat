@@ -493,7 +493,7 @@ Check: `bun test test/hardening.test.ts`
 
 2026-12-22 · scope: device · articles: art-sql-first
 
-Decision: Use stock osquery: ATC drop-in JSON in /etc/osquery-extn/atc.d pointing at SQLite databases that cron or timers build, loaded through --config_path in the default flag file /etc/osquery/osquery.flags.default, so plain osqueryi works. Only the parts osquery lacks are ours: a merge of the drop-ins into one config file (osquery keeps only the last file's ATC tables otherwise), the producers, validation and a doctor verb. The wrapper /etc/osquery-extn/osqueryi is a convenience. Plan in spec 028; not built.
+Decision: Use stock osquery: ATC drop-in JSON in /var/osquery/atc.d pointing at SQLite databases that cron or timers build, loaded through --config_path in the default flag file /etc/osquery/osquery.flags.default, so plain osqueryi works. Only the parts osquery lacks are ours: a merge of the drop-ins into one config file (osquery keeps only the last file's ATC tables otherwise), the producers, validation and a doctor verb. The wrapper /etc/osquery-extn/osqueryi is a convenience. Plan in spec 028; not built.
 
 Owner's words: Devise a contrarian but practical under-the-radar unconventional way to establish osQuery extensions like this:
 
@@ -525,3 +525,15 @@ Decision: The operations CLI is `device-ops` (interactive operational work) and 
 Owner's words: the `ops` CLI should be called `device-ops` since we'll be changing the `device-oat` repo name to `device-ops` repo too. `device-ops` is the interactive, operational work and `device-oat` is the name for the operational acceptance test parts; also, make sure that the `device-ops` configurations like SMTP email and other settings are not hard-coded, they should be specified as part of `s-device-ops` $XDG by default in `~/.config/device-ops/<X>.ts` by default.
 
 Check: NOT YET BUILT: device-ops CLI name and typed XDG configuration (spec 029)
+
+## dec-51: How much may osqueryx and device-ops put on a machine outside their own homes?
+
+2026-12-22 · scope: device · articles: art-never-silent
+
+Decision: osqueryx adds nothing new under /etc, /var or /usr: binary in /opt/osquery/bin, drop-ins and merged config in /var/osquery, one flag line in osquery's own /etc/osquery/osquery.flags.default (spec 028 FR-016). device-ops and s-device-ops live entirely in /home/s-device-ops so deleting it uninstalls them, except five root-side items (accounts, one sudoers file, the linger flag, one sshd drop-in for the read-only account, the banner file) that `device-ops uninstall` removes (spec 029 FR-011 to FR-013). Plan only.
+
+Owner's words: for `osqueryx` don't pollute more `/etc/` `/var` and stuff, just use what `osquery` already creates.
+
+for `device-ops` CLI and `s-device-ops` work don't pollute anything outside of the `s-device-ops` username so that anyone who wants to eliminate `s-device-ops` can easily uninstall just by deleting /home/s-device-ops.
+
+Check: NOT YET BUILT: the footprint rules and `device-ops uninstall` (specs 028 FR-016, 029 FR-011 to FR-013)
