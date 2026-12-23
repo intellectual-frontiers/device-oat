@@ -72,15 +72,16 @@ export const collectInventory = async (): Promise<Inventory> => {
   };
 };
 
-interface LsblkNode { readonly name?: string; readonly path?: string; readonly type?: string; readonly size?: number | string; readonly model?: string | null; readonly serial?: string | null; readonly tran?: string | null; readonly rota?: boolean | string | number; readonly rm?: boolean | string | number; readonly hotplug?: boolean | string | number; readonly label?: string | null; readonly mountpoints?: readonly (string | null)[]; readonly children?: readonly LsblkNode[] }
+interface LsblkNode { readonly fstype?: string | null; readonly name?: string; readonly path?: string; readonly type?: string; readonly size?: number | string; readonly model?: string | null; readonly serial?: string | null; readonly tran?: string | null; readonly rota?: boolean | string | number; readonly rm?: boolean | string | number; readonly hotplug?: boolean | string | number; readonly label?: string | null; readonly mountpoints?: readonly (string | null)[]; readonly children?: readonly LsblkNode[] }
 
 const mountsRoot = (n: LsblkNode): boolean => (n.mountpoints ?? []).includes("/") || (n.children ?? []).some(mountsRoot);
 const mountsAnything = (n: LsblkNode): boolean => (n.mountpoints ?? []).some((m) => m !== null) || (n.children ?? []).some(mountsAnything);
+const holdsInstaller = (n: LsblkNode): boolean => n.fstype === "iso9660" || (n.children ?? []).some(holdsInstaller);   // an installer image is media, never a test target
 const truthy = (v: boolean | string | number | undefined): boolean => v === true || v === "1" || v === 1;
 
 /** Disks and what each is to this run: the one holding `/` is `system`, USB is `removable-other`. */
 export const collectDisks = async (): Promise<readonly DiskIdentity[]> => {
-  const r = await run("lsblk", ["-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,ROTA,RM,HOTPLUG,LABEL,MOUNTPOINTS"], { timeoutMs: 10_000 });
+  const r = await run("lsblk", ["-J", "-b", "-o", "NAME,PATH,TYPE,SIZE,MODEL,SERIAL,TRAN,ROTA,RM,HOTPLUG,LABEL,FSTYPE,MOUNTPOINTS"], { timeoutMs: 10_000 });
   if (r.tag === "err") return [];
   let nodes: readonly LsblkNode[] = [];
   try { nodes = (JSON.parse(r.value.stdout) as { blockdevices: LsblkNode[] }).blockdevices; } catch { return []; }
@@ -88,7 +89,7 @@ export const collectDisks = async (): Promise<readonly DiskIdentity[]> => {
     const name = n.name ?? "?";
     const tran = n.tran ?? "";
     const rota = n.rota === true || n.rota === "1" || n.rota === 1;
-    const role: DiskRole = mountsRoot(n) ? { tag: "system" } : tran === "usb" || truthy(n.rm) || truthy(n.hotplug) ? { tag: "removable-other" } : mountsAnything(n) ? { tag: "system" } : { tag: "test-target" };   // fail closed: removable, hot-plug or anything mounted (also /home, /data, swap) is never a target
+    const role: DiskRole = mountsRoot(n) ? { tag: "system" } : tran === "usb" || truthy(n.rm) || truthy(n.hotplug) || holdsInstaller(n) ? { tag: "removable-other" } : mountsAnything(n) ? { tag: "system" } : { tag: "test-target" };   // fail closed: removable, hot-plug or anything mounted (also /home, /data, swap) is never a target
     return { name, path: n.path ?? `/dev/${name}`, kind: kindOf(name, tran, rota), sizeBytes: bytes(Number(n.size ?? 0)), model: (n.model ?? "").trim(), serial: (n.serial ?? "").trim(), firmware: "", role };
   });
 };

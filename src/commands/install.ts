@@ -190,6 +190,7 @@ export const installCommand = async (binary: string, from: string | null = null,
   const name = wanted.name ?? account.name;
   const again = chooseAccount({ name, group: wanted.group ?? (wanted.name === undefined ? account.group : name), home: wanted.home ?? (wanted.name === undefined ? account.home : `/home/${name}`) }, from);
   if (again !== null) return again;
+  if (!existsSync(ACCOUNT_FILE)) { mkdirSync(dirname(ACCOUNT_FILE), { recursive: true }); writeFileSync(ACCOUNT_FILE, accountText(account)); }   // the choice is always on record, also when it is the default
   const sha = createHash("sha256").update(readFileSync(binary)).digest("hex");
   const code = await runAll(installPlan(sha), binary);
   if (code !== 0) return code;
