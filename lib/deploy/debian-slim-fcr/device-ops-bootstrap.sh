@@ -45,6 +45,8 @@ for f in "$bin" "$pgdbp"; do curl -fsSL -o "$work/$f" "$URL/$f"; done
 chmod +x "$work/$bin" "$work/$pgdbp"
 # shellcheck disable=SC2086
 sudo "$work/$bin" install --from "$work" $INSTALL_ARGS
+# A box that trusts a fleet key lets that login upgrade device-ops without a password (this one command only).
+[ ! -s "$HOME/.ssh/authorized_keys" ] || sudo "$work/$bin" sudoers --allow-upgrade "$(id -un)"
 # Mail: the machine's own sendmail relays to the fleet mail server; device-ops only calls sendmail.
 if [ ! -x /usr/sbin/sendmail ]; then
   host="${RELAY%:*}"

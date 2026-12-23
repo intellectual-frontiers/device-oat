@@ -17,3 +17,7 @@ Write the image to a stick with `dd`, Rufus or balenaEtcher. Nothing in the imag
 - Press Enter on the first menu entry. With one internal disk the installer goes straight to its "write the changes to disks?" question (default No). The stick itself is never offered as a target.
 - With two or more internal disks it first shows the partitioning methods: choose "Guided - use entire disk", then pick the disk by its size and model, then confirm. Other disks are left untouched (tested).
 - After the reboot log in on the console as `s-prime` with `changeme`, change the password when asked, and run `./device-ops-bootstrap.sh`.
+
+## Fleet key and upgrades
+
+When the image carries public keys (`--authorized-keys`) or the bootstrap is given `--authorize-key`, the bootstrap also runs `sudo device-ops sudoers --allow-upgrade s-prime`. That writes `/etc/sudoers.d/device-ops-upgrade` with one line: `s-prime` may run `/usr/local/bin/device-ops root upgrade` without a password, and nothing else. The program is the root-owned copy, so only root can change what runs. Remove the file to take the permission away.

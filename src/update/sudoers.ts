@@ -24,3 +24,12 @@ export const watchRootCases = (): readonly string[] => rootVerbs.map((v) => `dev
 
 /** The copy of the program that units running as root execute: root owned (an account-owned file must never run as root) and labelled as a system binary, so SELinux lets init run it. */
 export const ROOT_BIN = "/usr/local/bin/device-ops";
+
+/** The one extra rule an operator can grant: a named login user (such as `s-prime`) may run `device-ops root upgrade` without a password, nothing else. The program is the root-owned copy, which only root can change, so no digest pin is needed. */
+export const UPGRADE_SUDOERS_PATH = "/etc/sudoers.d/device-ops-upgrade";
+export const isLoginName = (s: string): boolean => /^[a-z_][a-z0-9_-]{0,31}$/.test(s);
+export const upgradeRuleText = (user: string): string => [
+  `# device-ops: ${user} may upgrade device-ops without a password, and run nothing else this way. Written by \`device-ops sudoers --allow-upgrade ${user}\`.`,
+  `${user} ALL=(root) NOPASSWD: ${ROOT_BIN} root upgrade`,
+  "",
+].join("\n");

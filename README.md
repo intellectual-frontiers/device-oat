@@ -13,7 +13,7 @@ The fleet installer stick (Debian 13, user `s-prime`, `device-ops-bootstrap.sh`)
 ## Install
 
 ```sh
-v=0.39.4
+v=0.39.5
 curl -fsSLO https://github.com/intellectual-frontiers/device-ops/releases/download/v$v/device-ops-$v-linux-x64
 scp device-ops-$v-linux-x64 host:/tmp/device-ops
 ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'
@@ -30,6 +30,8 @@ A weekly timer (`device-ops-tools.timer`) runs `device-ops root upgrade-tools`: 
 ### Mail is a message queue too
 
 Every fleet mail has a human HTML body and an attachment `fleet-message.json` (schemaVersion, kind, label, severity, machine identity, summary, body, typed `data`). Both are built from one object, so they cannot drift, and the JSON never holds a secret. A mail watcher reads the attachment and never parses the text. The schema is [`schema/fleet-message.schema.json`](schema/fleet-message.schema.json), generated from `fleetMessageSchema` in `src/mail/fleet-message.ts`.
+
+**Upgrade without a password for a trusted key.** `sudo device-ops sudoers --allow-upgrade USER` writes `/etc/sudoers.d/device-ops-upgrade`: that login may run `/usr/local/bin/device-ops root upgrade` without a password and nothing else (the program is the root-owned copy). The stick bootstrap does this for `s-prime` when it carries an authorized key. Delete the file to withdraw it.
 
 ### device-ops ensure
 

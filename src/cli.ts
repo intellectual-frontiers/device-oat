@@ -10,12 +10,12 @@ import { spawn, spawnSync } from "node:child_process";
 import { loginWatch } from "./commands/loginwatch.ts";
 import { ensureCommand, installCommand, uninstallCommand } from "./commands/install.ts";
 import { rootCommand } from "./commands/root.ts";
-import { BIN, sudoersText } from "./update/sudoers.ts";
+import { BIN, ROOT_BIN, UPGRADE_SUDOERS_PATH, isLoginName, sudoersText, upgradeRuleText } from "./update/sudoers.ts";
 import { upgradePackagesCommand, binaryFingerprint, upgradeCommand, selfcheckCommand } from "./commands/updatecmd.ts";
 import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
 import { realHost } from "./live/host.ts";
 import { describe, differences, readLive } from "./live/reader.ts";
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { loadState } from "./run/state.ts";
 import { acceptanceVm } from "./commands/acceptance-vm.ts";
 import { normaliseBody } from "./mail/compose.ts";
@@ -53,7 +53,7 @@ export type Command =
   | { readonly tag: "soak"; readonly now: boolean }
   | { readonly tag: "upgrade"; readonly check: boolean; readonly version: string | null }
   | { readonly tag: "upgrade-packages" }
-  | { readonly tag: "sudoers" }
+  | { readonly tag: "sudoers"; readonly allowUpgrade: string | null }
   | { readonly tag: "login-watch" }
   | { readonly tag: "install"; readonly from: string | null; readonly account: string | null; readonly group: string | null; readonly home: string | null }
   | { readonly tag: "uninstall" }
@@ -99,7 +99,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "soak": return { tag: "soak", now: rest.includes("--now") };
     case "upgrade": return { tag: "upgrade", check: rest.includes("--check"), version: flag("--version") };
     case "upgrade-packages": return { tag: "upgrade-packages" };
-    case "sudoers": return { tag: "sudoers" };
+    case "sudoers": return { tag: "sudoers", allowUpgrade: flag("--allow-upgrade") };
     case "login-watch": return { tag: "login-watch" };
     case "install": return { tag: "install", from: flag("--from"), account: flag("--account"), group: flag("--group"), home: flag("--home") };
     case "ensure": return { tag: "ensure", from: flag("--from") };
@@ -243,7 +243,14 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "install": return installCommand(process.execPath, cmd.from, { ...(cmd.account === null ? {} : { name: cmd.account }), ...(cmd.group === null ? {} : { group: cmd.group }), ...(cmd.home === null ? {} : { home: cmd.home }) });   // @satisfies 031-FR-002
     case "uninstall": return uninstallCommand();
     case "logins": { try { console.log(readFileSync(join(paths.var, "logins.log"), "utf8").trim().split("\n").slice(-40).join("\n")); } catch { console.log("no login events seen yet (the login-watch service writes them as they happen)"); } return 0; }
-    case "sudoers": process.stdout.write(sudoersText()); return 0;
+    case "sudoers": {
+      if (cmd.allowUpgrade === null) { process.stdout.write(sudoersText()); return 0; }
+      if (!isLoginName(cmd.allowUpgrade)) { console.error(`not a login name: ${cmd.allowUpgrade}`); return 2; }
+      if (process.getuid?.() !== 0) { console.error("run with sudo: sudo device-ops sudoers --allow-upgrade USER"); return 1; }
+      writeFileSync(`${UPGRADE_SUDOERS_PATH}.new`, upgradeRuleText(cmd.allowUpgrade), { mode: 0o440 });
+      if (spawnSync("visudo", ["-cf", `${UPGRADE_SUDOERS_PATH}.new`]).status !== 0) { rmSync(`${UPGRADE_SUDOERS_PATH}.new`, { force: true }); console.error("visudo refused the rule; nothing changed"); return 1; }
+      renameSync(`${UPGRADE_SUDOERS_PATH}.new`, UPGRADE_SUDOERS_PATH); console.log(`${cmd.allowUpgrade} may now run: sudo -n ${ROOT_BIN} root upgrade`); return 0;
+    }
     case "root": return rootCommand(paths, cmd.verb,
       async () => { spawn(BIN, ["oat", "soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },);
     case "selfcheck": return selfcheckCommand(paths);
