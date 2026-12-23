@@ -20,7 +20,7 @@ jobs:
         with:
           repository: intellectual-frontiers/agora
           path: agora
-          token: ${{ secrets.AGORA_READ_TOKEN }}
+          ssh-key: ${{ secrets.AGORA_DEPLOY_KEY }}
           lfs: false
       - uses: oven-sh/setup-bun@v2
         with:
