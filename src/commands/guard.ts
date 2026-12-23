@@ -16,7 +16,7 @@ import { sendNotice } from "./notice.ts";
 const SYSTEM_DIRS = ["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"] as const;
 
 // @satisfies 023-FR-001
-/** cron starts programs with PATH=/usr/bin:/bin; the tools device-oat uses (memtester, smartctl, nvme, dmidecode) live in /usr/sbin. The standard system directories are always searched, in this order, after whatever was given. */
+/** cron starts programs with PATH=/usr/bin:/bin; the tools device-ops uses (memtester, smartctl, nvme, dmidecode) live in /usr/sbin. The standard system directories are always searched, in this order, after whatever was given. */
 export const withSystemPath = (path: string | undefined): string => {
   const given = (path ?? "").split(":").filter((d) => d !== "");
   return [...new Set([...given, ...SYSTEM_DIRS])].join(":");
@@ -46,7 +46,7 @@ export const guardedRun = async (paths: Paths, label: string, retryMarker: strin
     console.error(`${label} FAILED: ${why}`);
     const mail = (() => { try { const c = parseMailConf(readFileSync(paths.mailConf, "utf8")); return c.tag === "ok" ? c.value : null; } catch { return null; } })();
     const retry = retryMarker !== null ? "It will be tried again tonight." : "It runs again at its next schedule.";
-    await deliver(paths.var, mail, subjectFor(`${label.toUpperCase()} FAILED`, hostname(), liveAddresses()), `The scheduled ${label} could not run: ${why}\n\nThe machine's earlier verdict is unchanged. ${retry} Look at it with: ssh ${ACCOUNT}@<address> device-oat logs\n\n(${existsSync("/etc/device-oat/mail.conf") ? "mail configured" : "no mail.conf"})`, () => undefined, 0, 30_000);
+    await deliver(paths.var, mail, subjectFor(`${label.toUpperCase()} FAILED`, hostname(), liveAddresses()), `The scheduled ${label} could not run: ${why}\n\nThe machine's earlier verdict is unchanged. ${retry} Look at it with: ssh ${ACCOUNT}@<address> device-ops oat logs\n\n(${existsSync("/etc/device-ops/mail.conf") ? "mail configured" : "no mail.conf"})`, () => undefined, 0, 30_000);
     return 1;
   }
 };

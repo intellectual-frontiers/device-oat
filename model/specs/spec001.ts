@@ -21,17 +21,17 @@ export const spec001: Spec<Spec001Requirements> = {
     { kind: "paragraph", text: "**Feature Branch**: `001-controller-cli` | **Created**: 2026-12-20 | **Status**: Draft **Input**: \"Make the triage a hardware interrogation capability which can be used anytime, not just once; CLI `device-oat`, strongly typed TypeScript on Bun, permanent part of the device.\"" },
     { kind: "heading", text: "User Scenarios & Testing" },
     { kind: "heading", text: "User Story 1 - Interrogate a machine safely, any time (Priority: P1)", level: 3 },
-    { kind: "paragraph", text: "An operator runs `device-oat interrogate` on a machine, in service or not, and gets an inventory and health verdict in a minute or two, with nothing erased or written to a disk. **Why this priority**: it is the safe core that every other command builds on, and it works on machines in service. **Independent Test**: run it on a VM with several disks; the report lists the machine and every disk with its role, and no disk is written. **Acceptance Scenarios**:" },
+    { kind: "paragraph", text: "An operator runs `device-ops oat interrogate` on a machine, in service or not, and gets an inventory and health verdict in a minute or two, with nothing erased or written to a disk. **Why this priority**: it is the safe core that every other command builds on, and it works on machines in service. **Independent Test**: run it on a VM with several disks; the report lists the machine and every disk with its role, and no disk is written. **Acceptance Scenarios**:" },
     {
       kind: "numbered",
       items: [
-        "**Given** a running machine, **When** `device-oat interrogate` runs, **Then** it prints a report with verdict, machine details, temperatures, and one row per disk with its role (system, boot media, test target).",
+        "**Given** a running machine, **When** `device-ops oat interrogate` runs, **Then** it prints a report with verdict, machine details, temperatures, and one row per disk with its role (system, boot media, test target).",
         "**Given** a mail configuration, **When** it finishes, **Then** the report is emailed unless `--no-email` is given.",
         "**Given** no SMART support on a disk, **Then** that disk is shown with a plain warning, not an error.",
       ],
     },
     { kind: "heading", text: "User Story 2 - Test a machine with heat protection (Priority: P1)", level: 3 },
-    { kind: "paragraph", text: "`device-oat test --depth quick|standard|thorough` runs memory, CPU and non-destructive disk tests, with the thermal watchdog and live progress, and produces a verdict. **Independent Test**: run `quick` on a VM; progress shows every second; a simulated hot sensor pauses then stops the run; the report says \"stopped for heat\", not \"memory failed\". **Acceptance Scenarios**:" },
+    { kind: "paragraph", text: "`device-ops oat test --depth quick|standard|thorough` runs memory, CPU and non-destructive disk tests, with the thermal watchdog and live progress, and produces a verdict. **Independent Test**: run `quick` on a VM; progress shows every second; a simulated hot sensor pauses then stops the run; the report says \"stopped for heat\", not \"memory failed\". **Acceptance Scenarios**:" },
     {
       kind: "numbered",
       items: [
@@ -41,9 +41,9 @@ export const spec001: Spec<Spec001Requirements> = {
       ],
     },
     { kind: "heading", text: "User Story 3 - Wipe and surface-test a non-system disk (Priority: P2)", level: 3 },
-    { kind: "paragraph", text: "`device-oat wipe-test <disk> --confirm <serial>` erases and write-verifies a disk that is not the system disk or installer stick. **Independent Test**: wrong serial: refused; system disk: refused whatever is typed; right serial on a spare virtual disk: erased and verified. **Acceptance Scenarios**: as above; the report records the erase method and surface coverage." },
+    { kind: "paragraph", text: "`device-ops oat wipe-test <disk> --confirm <serial>` erases and write-verifies a disk that is not the system disk or installer stick. **Independent Test**: wrong serial: refused; system disk: refused whatever is typed; right serial on a spare virtual disk: erased and verified. **Acceptance Scenarios**: as above; the report records the erase method and surface coverage." },
     { kind: "heading", text: "User Story 4 - Look at a past or running run (Priority: P2)", level: 3 },
-    { kind: "paragraph", text: "`device-oat status`, `logs [-f]` and `report [run-id]` show the current or a past run, over SSH." },
+    { kind: "paragraph", text: "`device-ops oat status`, `logs [-f]` and `report [run-id]` show the current or a past run, over SSH." },
     { kind: "heading", text: "Edge Cases", level: 3 },
     {
       kind: "bullets",

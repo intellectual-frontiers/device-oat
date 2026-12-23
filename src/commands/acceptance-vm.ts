@@ -1,6 +1,6 @@
-/** `device-oat acceptance-vm`: a FAST functional acceptance of the software on a virtual machine. It never tests hardware (a VM has none to test) and never gives a
+/** `device-ops oat acceptance-vm`: a FAST functional acceptance of the software on a virtual machine. It never tests hardware (a VM has none to test) and never gives a
  *  hardware verdict. Real pipeline, stand-ins instead of burn-in, a mail sink instead of real mail, faults injected in software, one compressed clock.
- *  Physical tests stay with `device-oat test` on physical servers. */
+ *  Physical tests stay with `device-ops oat test` on physical servers. */
 import { TOOLS, resolveTool, withSystemPath } from "./guard.ts";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -68,7 +68,7 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
   const t0 = Date.now();
   const virt = await run("systemd-detect-virt", [], { timeoutMs: 5000 });
   const kind = virt.tag === "ok" ? virt.value.stdout.trim() : "unknown";
-  if ((virt.tag !== "ok" || kind === "none") && !o.force) { console.error("device-oat acceptance-vm only runs inside a virtual machine (it tests the software, not hardware). On a physical machine use: device-oat test"); return 3; }
+  if ((virt.tag !== "ok" || kind === "none") && !o.force) { console.error("device-ops oat acceptance-vm only runs inside a virtual machine (it tests the software, not hardware). On a physical machine use: device-ops oat test"); return 3; }
   const say = (s: string): void => { if (!o.json) console.log(s); };
   say(`VM ACCEPTANCE (${kind}) - functional checks only, NOT A HARDWARE VERDICT. Clock x${o.clock}.\n`);
   const results: CheckResult[] = [];
@@ -161,9 +161,9 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
   });
 
   await add("s-device-ops allow-list", async () => {
-    const w = "/opt/device-oat/bin/oat-watch"; if (!existsSync(w)) return "skip";
+    const w = "/opt/device-ops/bin/oat-watch"; if (!existsSync(w)) return "skip";
     const tryIt = async (c: string): Promise<number> => { const r = await Bun.spawn([w], { env: { ...process.env, SSH_ORIGINAL_COMMAND: c }, stdout: "ignore", stderr: "ignore" }).exited; return r; };
-    const denied = await Promise.all(["id", "device-oat status; id", "sudo -n true", "bash", "device-oat report ../x", "cat /etc/shadow"].map(tryIt));
+    const denied = await Promise.all(["id", "device-ops oat status; id", "sudo -n true", "bash", "device-ops oat report ../x", "cat /etc/shadow"].map(tryIt));
     const allowed = await tryIt("uptime");
     const ok = denied.every((c) => c === 126) && allowed === 0;
     return { ok, detail: ok ? "uptime allowed; shell, id, sudo, pipes, path tricks all refused" : `denied codes ${denied.join(",")} allowed ${allowed}` };
@@ -172,7 +172,7 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
   await add("bundle has no secrets", async () => {
     if (!installed) return "skip";
     const out = join(work, "bundle.tgz");
-    const p = Bun.spawn(["sh", "-c", `${process.execPath === "" ? "device-oat" : "device-oat"} bundle > ${out}`], { stdout: "ignore", stderr: "ignore" }); await p.exited;
+    const p = Bun.spawn(["sh", "-c", `${process.execPath === "" ? "device-ops" : "device-ops"} bundle > ${out}`], { stdout: "ignore", stderr: "ignore" }); await p.exited;
     const raw = gunzipSync(readFileSync(out)).toString("latin1");
     const secrets = [mailConf?.match(/(?:CF_API_TOKEN|SMTP_PASS)=(\S{6,})/)?.[1]].filter((x): x is string => x !== undefined);
     const leaked = secrets.some((s) => raw.includes(s)) || raw.includes("mail.conf");
@@ -213,7 +213,7 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
 
   if (installed) {
     await add("login-watch service is running", async () => {   // 024-FR-017: a service that restarts every 10 s records nothing
-      const a = await run("systemctl", ["show", "-p", "ActiveState,NRestarts", "device-oat-loginwatch.service"], { timeoutMs: 15_000 });
+      const a = await run("systemctl", ["show", "-p", "ActiveState,NRestarts", "device-ops-loginwatch.service"], { timeoutMs: 15_000 });
       if (a.tag === "err") return { ok: false, detail: describeExecError(a.error) };
       const active = /ActiveState=active/.test(a.value.stdout); const restarts = Number(/NRestarts=(\d+)/.exec(a.value.stdout)?.[1] ?? 0);
       return { ok: active && restarts === 0, detail: active && restarts === 0 ? "active, no restarts" : `ActiveState active=${active}, restarts=${restarts}` };

@@ -22,7 +22,7 @@ export const spec002: Spec<Spec002Requirements> = {
     { kind: "heading", text: "User Story 1 - Everything a run does is recorded (P1)", level: 3 },
     { kind: "paragraph", text: "Each run is a trace; each step, test and disk is a span; temperatures, progress and rates are metrics; messages are logs. Records are stored durably on the device. **Independent Test**: run `interrogate` with the collector stopped: records land in the spool file; start the collector: nothing is lost and the records arrive in its store." },
     { kind: "heading", text: "User Story 2 - Check in remotely (P1)", level: 3 },
-    { kind: "paragraph", text: "Over SSH, `device-oat status`, `logs -f` and `report` show a run in progress; a Prometheus-format metrics page is available on the LAN; optionally the collector forwards everything to an OTLP endpoint given in the configuration." },
+    { kind: "paragraph", text: "Over SSH, `device-ops oat status`, `logs -f` and `report` show a run in progress; a Prometheus-format metrics page is available on the LAN; optionally the collector forwards everything to an OTLP endpoint given in the configuration." },
     { kind: "heading", text: "User Story 3 - Evidence survives a crash (P2)", level: 3 },
     { kind: "paragraph", text: "After a freeze or power cut the records up to the last few seconds are on disk and are shown by the next boot." },
     { kind: "heading", text: "Edge Cases", level: 3 },

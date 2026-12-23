@@ -35,7 +35,7 @@ export const spec020: Spec<Spec020Requirements> = {
       kind: "bullets",
       items: [
         "Resource attributes on everything: `service.name=device-oat`, `host.name` (chosen name), `device.oat.machine_id` (stable: machine-id of the installed system, survives renames), `host.id`, `os.type`, `os.version`, `device.model.identifier`, `device.oat.release`.",
-        "Local durable files (`logs/metrics/traces.jsonl`) with retention in **days (90 logs, 365 evidence) and a size cap**; compliance and forensics evidence is never rotated out before its days end; a disk budget (at most 5 GB of 920 GB) is reported in `device-oat status`.",
+        "Local durable files (`logs/metrics/traces.jsonl`) with retention in **days (90 logs, 365 evidence) and a size cap**; compliance and forensics evidence is never rotated out before its days end; a disk budget (at most 5 GB of 920 GB) is reported in `device-ops oat status`.",
         "Forward to the fleet collector (OTLP/HTTP, to OpenObserve) when it answers; file-backed send queue sized for 30 days of data, retry forever; the forward's last success time is a metric and a log line, and `evidence` reports it. TLS and a bearer header are configured when the collector offers them (`otlpForwardHeaders` in config, secrets from a root-only file, never in the repo).",
         "PostHog: a second exporter through PostHog's OTLP/HTTP logs endpoint with a project key from a root-only file; only compliance and triage verdict events are sent (not raw metrics).",
         "Prometheus endpoint binds to 127.0.0.1 unless configured otherwise.",

@@ -3,7 +3,7 @@
   End to end on Hyper-V: a clean Linux VM gets device-ops from an offline release folder, `install` and `ensure` run, and everything is checked remotely with psql against device-query.
 .DESCRIPTION
   Prepare once: a VM with any Linux distribution that has systemd and sshd, a sudo user with your public key in ~/.ssh/authorized_keys and passwordless sudo, then power it off and take a checkpoint named 'clean'.
-  The release folder holds device-ops-<v>-linux-x64, device-oat-<v>-linux-x64, device-pgdbp-<v>-linux-x64 and SHA256SUMS.
+  The release folder holds device-ops-<v>-linux-x64, device-ops-<v>-linux-x64, device-pgdbp-<v>-linux-x64 and SHA256SUMS.
   Every run: revert to the checkpoint, start the VM, copy the folder, install, ensure again (must change nothing), open device-query to the network, then ask it with psql from this host.
   Needs: elevated PowerShell, the Hyper-V module, ssh/scp (Windows OpenSSH) and psql on this host.
 .EXAMPLE
@@ -56,7 +56,7 @@ try {
   Check 'second ensure installs nothing' (($installOk) -and ($again -notmatch 'not found, installing') -and ($again -match 'using'))
   Check 'account s-device-ops exists' ((Vm 'getent passwd s-device-ops') -match 's-device-ops')
   Check 'sudoers file pins a sha256' ((Vm 'sudo cat /etc/sudoers.d/device-ops') -match 'sha256:[0-9a-f]{64}')
-  Check 'device-oat is in the account home' ((Vm 'sudo test -x /home/s-device-ops/.local/bin/device-oat && echo yes') -match 'yes')
+  Check 'device-ops is in the account home' ((Vm 'sudo test -x /home/s-device-ops/.local/bin/device-ops && echo yes') -match 'yes')
   Check 'device-query is in /opt/device-query' ((Vm 'cat /opt/device-query/VERSION') -match $v)
   $units = Vm 'sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/$(id -u s-device-ops) systemctl --user list-units "device-ops-*" --no-legend'
   Write-Host $units

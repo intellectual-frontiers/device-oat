@@ -17,17 +17,17 @@ test("install plan: one account, everything of it under its home, sudoers pinned
 test("ensure: what is found is used where it is, what is missing is installed, as the distribution does it", () => {
   const all = Object.fromEntries(tools().map((t) => [t.name, `/usr/bin/${t.name}`]));
   const none = Object.fromEntries(tools().map((t) => [t.name, null]));
-  expect(ensureInstallSteps(all, "0.37.0", "0.37.0", "0.37.0")).toEqual([]);
+  expect(ensureInstallSteps(all, "0.37.0", "0.37.0")).toEqual([]);
   const text = ensureConfigSteps({ osquery: "/usr/bin/osqueryd", "otelcol-contrib": "/usr/bin/otelcol-contrib" }, "pw", "system").filter((s) => s.tag === "unit").map((s) => s.tag === "unit" ? s.text : "").join("\n");
   expect(text).not.toContain("otelcol-contrib --config=");   // the package's own service runs it
   expect(text).toContain("--osqueryi /usr/bin/osqueryd ");
-  const bare = ensureInstallSteps(none, "0.37.0", null, null);
+  const bare = ensureInstallSteps(none, "0.37.0", null);
   expect(bare.filter((s) => s.tag === "tool").map((s) => s.tag === "tool" ? s.tool.name : "")).toEqual(["osquery", "otelcol-contrib", "otel-tui"]);
   expect(tools().every((t) => t.repo.includes("/") && t.tar.test(t.name === "osquery" ? "osquery-5.20.0_1.linux_x86_64.tar.gz" : t.name === "otel-tui" ? "otel-tui_Linux_x86_64.tar.gz" : `${t.name}_0.131.0_linux_amd64.tar.gz`))).toBe(true);
   const osq = tools()[0]; expect(osq?.deb !== null && osq?.rpm !== null && osq?.dir === "/opt/osquery").toBe(true);   // osquery's own package puts it in /opt/osquery; the others go to /usr
   expect(tools().filter((t) => t.name !== "osquery").every((t) => t.dir === "/usr/local/bin")).toBe(true);
-  expect(bare.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.asset : "")).toEqual(["device-pgdbp-0.37.0-linux-x64", "device-oat-0.37.0-linux-x64"]);
-  const old = ensureInstallSteps(all, "0.38.0", "0.37.0", "0.38.0");
+  expect(bare.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.asset : "")).toEqual(["device-pgdbp-0.37.0-linux-x64"]);
+  const old = ensureInstallSteps(all, "0.38.0", "0.37.0");
   expect(old.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.to : "")).toEqual(["/opt/device-query/bin/device-pgdbp"]);
 });
 

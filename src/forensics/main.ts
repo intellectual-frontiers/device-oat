@@ -85,7 +85,7 @@ const doShell = async (): Promise<number> => {
   return 0;
 };
 
-/** `device-oat forensics <check|apply|heartbeat|boot|stop|status|ledger|beats>`; returns the exit code. */
+/** `device-ops oat forensics <check|apply|heartbeat|boot|stop|status|ledger|beats>`; returns the exit code. */
 export const forensicsMain = async (command: string): Promise<number> => {
   switch (command) {
     case "check": case "apply":

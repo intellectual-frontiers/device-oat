@@ -1,4 +1,4 @@
-/** The ledger: one SQLite file that holds the machine's medical record. osquery's ATC reads it as tables (oat_*); device-oat reads it too.
+/** The ledger: one SQLite file that holds the machine's medical record. osquery's ATC reads it as tables (oat_*); device-ops reads it too.
  *  Never holds secrets. WAL mode so osquery can read while a run writes. */
 import { Database } from "bun:sqlite";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -37,7 +37,7 @@ export const openLedger = (path: string): Ledger => {
   const db = new Database(path, { create: true });
   db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
   const v = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
-  if (v > SCHEMA_VERSION) throw new Error(`ledger schema ${v} is newer than this device-oat (${SCHEMA_VERSION})`);
+  if (v > SCHEMA_VERSION) throw new Error(`ledger schema ${v} is newer than this device-ops (${SCHEMA_VERSION})`);
   db.exec(DDL); db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
   if (fresh) { try { chmodSync(path, 0o640); } catch { /* best effort */ } }
   const now = (): string => new Date().toISOString();
@@ -56,7 +56,7 @@ export const openLedger = (path: string): Ledger => {
   };
 };
 
-/** Read-only query helper for `device-oat sql`: refuses anything that is not a single SELECT/PRAGMA-free statement. */
+/** Read-only query helper for `device-ops oat sql`: refuses anything that is not a single SELECT/PRAGMA-free statement. */
 export const isReadOnlySql = (sql: string): boolean => {
   const s = sql.trim().replace(/;+\s*$/, "");
   return /^(select|with)\b/i.test(s) && !s.includes(";") && !/\b(insert|update|delete|drop|alter|create|attach|pragma|replace|vacuum)\b/i.test(s);

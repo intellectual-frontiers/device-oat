@@ -1,4 +1,4 @@
-/** `device-oat firmware check|ensure` (spec 011): find firmware that is behind, install it only through safety gates, otherwise explain by email. */
+/** `device-ops oat firmware check|ensure` (spec 011): find firmware that is behind, install it only through safety gates, otherwise explain by email. */
 import { defaultPaths } from "../core/paths.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { run } from "../core/exec.ts";
@@ -100,7 +100,7 @@ export const firmware = async (sub: "check" | "ensure", cfgMode: "install" | "re
     const r = await run("fwupdmgr", ["update", d.id, "--no-reboot-check", "-y"], { timeoutMs: 30 * 60_000 });
     if (r.tag === "ok" && r.value.code === 0) installed++; else notInstalled.push({ d, why: "the update command failed or was refused by fwupd" });
   }
-  if (installed > 0) sayOk(`${installed} update(s) staged. They finish at the next restart; the machine was NOT restarted by device-oat.`);
+  if (installed > 0) sayOk(`${installed} update(s) staged. They finish at the next restart; the machine was NOT restarted by device-ops.`);
   if (notInstalled.length > 0 || ageNote !== null) await notify("FIRMWARE MAY BE BEHIND", emailBody(inv.system.serial === "" ? "this machine" : `this machine (serial ${inv.system.serial})`, bios, old, notInstalled, ageNote));
   return old.length > 0 ? 3 : 0;
 };

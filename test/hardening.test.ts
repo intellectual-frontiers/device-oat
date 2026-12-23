@@ -133,7 +133,7 @@ import { overlayYaml, validEndpoint } from "../src/otel/forward.ts";
 test("otel overlay forwards all three signals and names the service", () => {
   const y = overlayYaml("http://collector.example.org:4318");
   expect(y).toContain("service.name");
-  expect(y).toContain("device-oat");
+  expect(y).toContain("device-ops");
   expect((y.match(/otlphttp\/forward\]/g) ?? []).length).toBe(3);
   expect(y).toContain("http://collector.example.org:4318");
 });
@@ -194,13 +194,13 @@ test("mail: DETAILS heading is a table row with the same 24px left padding as th
 
 import { senderIdentity, bareAddress, buildMessage as bm2 } from "../src/mail/mail.ts";
 test("mail identity: new sender name and prefix, envelope address is bare", () => {
-  expect(senderIdentity("device-oat@corp.org", "")).toEqual({ from: "Device OAT Service <device-oat@corp.org>", prefix: "[Device OAT]" });
-  expect(senderIdentity("Device OAT Service <s-device-oat@corp.org>", "[Device OAT]")).toEqual({ from: "Device OAT Service <s-device-oat@corp.org>", prefix: "[Device OAT]" });
+  expect(senderIdentity("device-ops@corp.org", "")).toEqual({ from: "Device OAT Service <device-ops@corp.org>", prefix: "[Device OAT]" });
+  expect(senderIdentity("Device OAT Service <s-device-ops@corp.org>", "[Device OAT]")).toEqual({ from: "Device OAT Service <s-device-ops@corp.org>", prefix: "[Device OAT]" });
   expect(senderIdentity("ops@corp.org", "[mine]")).toEqual({ from: "Device OAT Service <ops@corp.org>", prefix: "[mine]" });
-  expect(bareAddress("Device OAT Service <s-device-oat@corp.org>")).toBe("s-device-oat@corp.org");
-  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=s-device-oat@corp.org\nMAIL_SUBJECT_PREFIX=[Device OAT]");
-  expect(c.tag === "ok" && c.value.from === "Device OAT Service <s-device-oat@corp.org>" && c.value.prefix === "[Device OAT]").toBe(true);
-  expect(bm2({ from: "Device OAT Service <s-device-oat@corp.org>", to: "a@b.org" }, "S", "t", [], "id", "d")).toContain("From: Device OAT Service <s-device-oat@corp.org>");
+  expect(bareAddress("Device OAT Service <s-device-ops@corp.org>")).toBe("s-device-ops@corp.org");
+  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=s-device-ops@corp.org\nMAIL_SUBJECT_PREFIX=[Device OAT]");
+  expect(c.tag === "ok" && c.value.from === "Device OAT Service <s-device-ops@corp.org>" && c.value.prefix === "[Device OAT]").toBe(true);
+  expect(bm2({ from: "Device OAT Service <s-device-ops@corp.org>", to: "a@b.org" }, "S", "t", [], "id", "d")).toContain("From: Device OAT Service <s-device-ops@corp.org>");
 });
 
 import { plan as otelPlan, FILES as OTEL_FILES } from "../src/commands/otel.ts";
@@ -210,7 +210,7 @@ test("otel browser: follows the three collector files, listens on spare ports, t
   expect(p.follow.filter((a) => a.endsWith(".jsonl")).length).toBe(OTEL_FILES.length);
   expect(p.tui).toContain("14318"); expect(p.tui).not.toContain("4318"); expect(p.tui).toContain("--from-json-file");
   const r = renderMail2("PROGRESS", "x", { host: "h", at: "n", model: "m", serial: "s", mac: "x", fingerprint: "", bios: "" } as never, ["10.0.0.1"]) as { html: string; text: string };
-  expect(r.html).toContain("device-oat otel"); expect(r.text).toContain("device-oat otel");
+  expect(r.html).toContain("device-ops otel"); expect(r.text).toContain("device-ops otel");
 });
 
 test("otel browser: does not start its own self-metrics server (port 8888 clashes with the running collector)", () => {

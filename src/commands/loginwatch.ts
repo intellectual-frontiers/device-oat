@@ -1,4 +1,4 @@
-/** `device-oat login-watch`: follows the journal for ssh and console logins and mails them. A separate service: a dead relay or a full queue can never delay a login. */
+/** `device-ops login-watch`: follows the journal for ssh and console logins and mails them. A separate service: a dead relay or a full queue can never delay a login. */
 import { appendFileSync, existsSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";

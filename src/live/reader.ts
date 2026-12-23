@@ -51,7 +51,7 @@ export const readLive = async (host: Host, expectations: readonly Expectation[])
   const installed = root !== null && root.type === "dir";
   const out: Line[] = [];
   for (const expectation of expectations) {
-    if (expectation.applies === "installed" && !installed) { out.push({ expectation, outcome: { kind: "skipped", why: "device-oat is not installed here" } }); continue; }
+    if (expectation.applies === "installed" && !installed) { out.push({ expectation, outcome: { kind: "skipped", why: "device-ops is not installed here" } }); continue; }
     out.push({ expectation, outcome: await observe(host, expectation.observe) });
   }
   return out;

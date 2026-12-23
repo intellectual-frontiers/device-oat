@@ -1,4 +1,4 @@
-/** Pure screen renderer for `device-oat top`: Snapshot + terminal facts in, lines of text out. Works on a Linux console (16 colours, plain glyphs) and over SSH. */
+/** Pure screen renderer for `device-ops oat top`: Snapshot + terminal facts in, lines of text out. Works on a Linux console (16 colours, plain glyphs) and over SSH. */
 import { assertNever } from "../../core/result.ts";
 import type { Snapshot } from "./types.ts";
 
@@ -120,14 +120,14 @@ export const renderFrame = (s: Snapshot, term: Term): string[] => {
   const left = s.boundS !== null && s.elapsedS !== null ? `  up to ${hms(Math.max(0, s.boundS - s.elapsedS))} left` : "";
   const beat = s.heartbeatAgeS === null ? "" : `  heartbeat ${Math.round(s.heartbeatAgeS)}s`;
   lines.push(fit(` ${s.phase === "testing" || s.phase === "finished" ? `step ${s.stepIndex}/${s.stepTotal} ${s.step}` : s.phase}  [${bar(pct, Math.max(6, Math.min(24, cols - 72)), g)}] ${Math.round(pct * 100)}%${s.elapsedS !== null ? `  ${hms(s.elapsedS)}` : ""}${left.replace("up to ", "<").replace(" left", "")}${beat}  try ${s.attempt}/3`, cols));
-  const foot = fit(p("dim", ` q quit  l logs  p problems  d disks  m main  ? help  (device-oat otel: browse telemetry)   updated ${clock} UTC   (q: console login when finished; never stops a test)`), cols);
+  const foot = fit(p("dim", ` q quit  l logs  p problems  d disks  m main  ? help  (device-ops otel: browse telemetry)   updated ${clock} UTC   (q: console login when finished; never stops a test)`), cols);
   const room = rows - lines.length - 1;
   const full = (title: string, body: readonly string[]): string[] => panel(title, body.slice(0, room - 2), cols, Math.max(3, room), g, p);
   switch (term.view) {
     case "log": lines.push(...full("LOG", s.log.slice(-(room - 2)))); break;
     case "problems": lines.push(...full("PROBLEMS", s.findings.length === 0 ? ["none so far"] : s.findings.map((f) => `${f.severity.toUpperCase()} ${f.code}: ${f.message}`))); break;
     case "disks": lines.push(...full("DISKS", s.disks.map((d) => `${d.name.padEnd(8)} ${d.size.padEnd(8)} ${d.role.padEnd(12)} ${d.tempC === null ? "   " : `${d.tempC.toFixed(0)}C`} ${d.model}`))); break;
-    case "help": lines.push(...full("KEYS", ["q  quit this screen (the test keeps running)", "m  main screen", "l  log", "p  problems", "d  disks", "?  this help", "", "Other ways to look: device-oat status [--json], device-oat logs -f, device-oat report"])); break;
+    case "help": lines.push(...full("KEYS", ["q  quit this screen (the test keeps running)", "m  main screen", "l  log", "p  problems", "d  disks", "?  this help", "", "Other ways to look: device-ops oat status [--json], device-ops oat logs -f, device-ops oat report"])); break;
     case "main": {
       const wide = cols >= 76; const pw = wide ? Math.floor(cols / 2) : cols; const pw2 = wide ? cols - pw : cols;
       const m = mainPanels(s, Math.min(pw, pw2), g, p);

@@ -1,5 +1,5 @@
 // @satisfies 031-FR-011
-/** The package managers device-ops and device-oat work with, as data: how each refreshes, lists what is waiting, and upgrades. The same on every distribution that has one of them. */
+/** The package managers device-ops and device-ops work with, as data: how each refreshes, lists what is waiting, and upgrades. The same on every distribution that has one of them. */
 export interface Manager {
   readonly name: "apt" | "dnf" | "zypper" | "pacman";
   readonly program: string;

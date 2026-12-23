@@ -33,7 +33,7 @@ export const describeResult = (r: UpdateResult): string => {
 export const lockBusy = (paths: Paths): string | null => {
   try {
     const [, pid] = readFileSync(join(paths.var, "test.lock"), "utf8").trim().split(" "); const n = Number(pid);
-    if (n > 0 && readFileSync(`/proc/${n}/cmdline`, "utf8").includes("device-oat")) return `a test run is in progress (pid ${n})`;
+    if (n > 0 && readFileSync(`/proc/${n}/cmdline`, "utf8").includes("device-ops")) return `a test run is in progress (pid ${n})`;
   } catch { /* no lock, or the process is gone */ }
   return null;
 };
@@ -57,12 +57,12 @@ export const binaryFingerprint = (paths: Paths): string => { try { return sha256
 const realEnv = (paths: Paths): UpdateEnv => ({ current: VERSION, now: () => Date.now(), fetchBytes, busy: () => lockBusy(paths), selfCheck });
 const report = async (paths: Paths, r: UpdateResult): Promise<number> => {
   const line = describeResult(r); console.log(line);
-  if (r.tag === "updated" || r.tag === "rolled-back" || r.tag === "refused") await sendNotice(paths, r.tag === "updated" ? "UPGRADE DONE" : r.tag === "rolled-back" ? "UPGRADE ROLLED BACK" : "UPGRADE REFUSED", `${line}\n\nThe previous version is kept as ${BIN}.prev. Look with: device-oat status`);
+  if (r.tag === "updated" || r.tag === "rolled-back" || r.tag === "refused") await sendNotice(paths, r.tag === "updated" ? "UPGRADE DONE" : r.tag === "rolled-back" ? "UPGRADE ROLLED BACK" : "UPGRADE REFUSED", `${line}\n\nThe previous version is kept as ${BIN}.prev. Look with: device-ops oat status`);
   return r.tag === "busy" ? EXIT_NOT_NOW : r.tag === "refused" || r.tag === "failed" || r.tag === "rolled-back" ? 1 : 0;
 };
 
 // @satisfies 024-FR-001
-/** `device-ops upgrade [--check] [--version X]`: replaces this binary with the latest release (or X), then re-pins the sudo rule to it and runs `ensure` with it so device-oat and device-query follow. */
+/** `device-ops upgrade [--check] [--version X]`: replaces this binary with the latest release (or X), then re-pins the sudo rule to it and runs `ensure` with it so device-ops and device-query follow. */
 export const upgradeCommand = async (paths: Paths, mode: UpdateMode, version: string | null, source: string = DEFAULT_SOURCE): Promise<number> => {
   const r = await selfUpdate(paths, realEnv(paths), mode, source, version);
   const code = await report(paths, r);

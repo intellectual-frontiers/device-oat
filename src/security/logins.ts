@@ -31,7 +31,7 @@ export const MAX_SUCCESS_MAILS_PER_HOUR: number = 20;
 
 export interface Outgoing { readonly label: string; readonly body: string }
 
-const roleOf = (user: string): string => user === "s-device-ops" ? "the device-oat account (can run the listed root commands)" : user === "root" ? "ROOT" : "a person's account";
+const roleOf = (user: string): string => user === "s-device-ops" ? "the device-ops oat account (can run the listed root commands)" : user === "root" ? "ROOT" : "a person's account";
 
 // @satisfies 024-FR-016
 /** A successful login. First one from a given user/address/method/key is mailed at once; repeats inside 30 minutes are only counted and reported with the next mail; at most 20 such mails an hour. */
@@ -48,7 +48,7 @@ export const onLogin = (p: Pending, e: LoginEvent & { readonly tag: "ok" | "ok-c
   const lines = e.tag === "ok"
     ? [`WHO:      ${e.user}  (${roleOf(e.user)})`, `FROM:     ${e.from}`, `HOW:      ssh, ${e.method}`, `KEY:      ${e.key ?? "none (not a key login)"}`, `TIME:     ${when}`, `MACHINE:  ${host}`]
     : [`WHO:      ${e.user}  (${roleOf(e.user)})`, "FROM:     the machine's own console (keyboard and screen)", "HOW:      console login", `TIME:     ${when}`, `MACHINE:  ${host}`];
-  return { label: `LOGIN ${e.user}`, body: `Someone logged in to ${host}.\n\n${lines.join("\n")}${extra}\n\nIf this was not expected, look with: ssh s-device-ops@<address> device-oat logs. Passwords are never in this mail.` };
+  return { label: `LOGIN ${e.user}`, body: `Someone logged in to ${host}.\n\n${lines.join("\n")}${extra}\n\nIf this was not expected, look with: ssh s-device-ops@<address> device-ops oat logs. Passwords are never in this mail.` };
 };
 
 // @satisfies 024-FR-015

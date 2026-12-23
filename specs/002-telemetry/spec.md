@@ -11,7 +11,7 @@ Each run is a trace; each step, test and disk is a span; temperatures, progress 
 
 ### User Story 2 - Check in remotely (P1)
 
-Over SSH, `device-oat status`, `logs -f` and `report` show a run in progress; a Prometheus-format metrics page is available on the LAN; optionally the collector forwards everything to an OTLP endpoint given in the configuration.
+Over SSH, `device-ops oat status`, `logs -f` and `report` show a run in progress; a Prometheus-format metrics page is available on the LAN; optionally the collector forwards everything to an OTLP endpoint given in the configuration.
 
 ### User Story 3 - Evidence survives a crash (P2)
 

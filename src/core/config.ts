@@ -1,4 +1,4 @@
-/** /etc/device-oat/device-oat.json, decoded. Missing file or fields fall back to safe defaults. */
+/** /etc/device-ops/device-ops.json, decoded. Missing file or fields fall back to safe defaults. */
 import { readFileSync } from "node:fs";
 import { bool, nullable, num, object, orElse, str, type Decoder } from "./decode.ts";
 import type { Depth } from "../run/profile.ts";

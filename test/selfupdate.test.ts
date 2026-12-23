@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { pathsFor } from "../src/core/paths.ts";
 import { assetUrl, buildReleaseJson, compareVersions, decodeRelease, expectedSha256, isNewer, pickBinary, releaseDescriptionUrl, sha256Hex } from "../src/update/manifest.ts";
 import { endProbation, rollbackIfProbation, selfUpdate, type UpdateEnv } from "../src/update/selfupdate.ts";
-import { isOpsVerb, opsVerbs, sudoersText } from "../src/update/sudoers.ts";
-import { opsCommand } from "../src/commands/ops.ts";
+import { isRootVerb, rootVerbs, sudoersText } from "../src/update/sudoers.ts";
+import { rootCommand } from "../src/commands/root.ts";
 
 const SRC = "https://github.com/intellectual-frontiers/device-ops";
 const API = "https://api.github.com/repos/intellectual-frontiers/device-ops/releases/latest";
@@ -43,7 +43,7 @@ test("release description: shape, tags, asset names, digest sources, urls", () =
   expect(expectedSha256({ name: "x", url: "u", digest: null }, `${"a".repeat(64)}  x\n`)).toBe("a".repeat(64));
   expect(expectedSha256({ name: "x", url: "u", digest: null }, null)).toBeNull();
   expect(releaseDescriptionUrl(SRC)).toBe(API);
-  expect(releaseDescriptionUrl("file:///var/device-oat/release")).toBe("file:///var/device-oat/release/release.json");
+  expect(releaseDescriptionUrl("file:///var/device-ops/release")).toBe("file:///var/device-ops/release/release.json");
   expect(assetUrl("file:///r", { name: "n", url: "n", digest: null })).toBe("file:///r/n");
   expect(compareVersions("0.36.0", "0.35.9")).toBe(1); expect(isNewer("0.35.0", "0.35.0")).toBe(false);
   const off = buildReleaseJson(enc("bin"), "0.36.0", "n"); expect(decodeRelease(off).tag).toBe("ok");
@@ -103,13 +103,13 @@ test("probation: a failing scheduled run after an update restores the old binary
 test("sudoers: only s-device-ops, exact commands, each pinned by sha256 when given", () => {
   const t = sudoersText(); const pin = "a".repeat(64);
   expect(t).toContain("s-device-ops ALL=(root) NOPASSWD:");
-  for (const v of opsVerbs) { expect(t).toContain(`/home/s-device-ops/.local/bin/device-ops ops ${v}`); expect(sudoersText(pin)).toContain(`sha256:${pin} /home/s-device-ops/.local/bin/device-ops ops ${v}`); }
+  for (const v of rootVerbs) { expect(t).toContain(`/home/s-device-ops/.local/bin/device-ops root ${v}`); expect(sudoersText(pin)).toContain(`sha256:${pin} /home/s-device-ops/.local/bin/device-ops root ${v}`); }
   expect(t).not.toMatch(/NOPASSWD:\s*ALL/);
 });
 
 test("ops refuses an unknown verb and the sudoers text lists exactly the verbs", async () => {
-  expect(isOpsVerb("upgrade")).toBe(true); expect(isOpsVerb("bash")).toBe(false);
-  expect(await opsCommand(box(), "rm -rf", async () => 0)).toBe(126);
+  expect(isRootVerb("upgrade")).toBe(true); expect(isRootVerb("bash")).toBe(false);
+  expect(await rootCommand(box(), "rm -rf", async () => 0)).toBe(126);
   const text = sudoersText();
-  for (const v of opsVerbs) expect(text).toContain(`device-ops ops ${v}`);
+  for (const v of rootVerbs) expect(text).toContain(`device-ops root ${v}`);
 });

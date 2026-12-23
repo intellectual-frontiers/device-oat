@@ -1,4 +1,4 @@
-/** `device-oat otel`: browse this machine's OpenTelemetry data (traces, metrics, logs) in a terminal UI (otel-tui, Apache-2.0).
+/** `device-ops otel`: browse this machine's OpenTelemetry data (traces, metrics, logs) in a terminal UI (otel-tui, Apache-2.0).
  *  otel-tui reads one OTLP-JSON file and keeps following it, so the collector's three on-disk files are merged into one view file:
  *  the last lines of each, then everything new. It listens on spare ports so it never clashes with the collector on 4317/4318. */
 import { mkdirSync, existsSync, closeSync, openSync } from "node:fs";
@@ -20,7 +20,7 @@ export const plan = (paths: Paths, view: string): { readonly follow: readonly st
 export const otelBrowser = async (paths: Paths): Promise<number> => {
   if (!existsSync(otelTui())) { console.error(`${otelTui()} is not installed on this machine (run: sudo device-ops ensure)`); return 1; }
   if (!existsSync(collectedDir(paths))) { console.error(`no telemetry directory yet (${collectedDir(paths)}); the collector has not started`); return 1; }
-  const dir = "/tmp/device-oat-otel-view"; mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const dir = "/tmp/device-ops-otel-view"; mkdirSync(dir, { recursive: true, mode: 0o700 });
   const view = join(dir, `view-${process.pid}.jsonl`); closeSync(openSync(view, "w", 0o600));
   const p = plan(paths, view);
   const follower = Bun.spawn(["sh", "-c", `${p.follow.map((a) => `'${a}'`).join(" ")} >> '${view}' 2>/dev/null`], { stdout: "ignore", stderr: "ignore" });

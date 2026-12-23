@@ -27,7 +27,7 @@ describe("live against the records", () => {
     expect(d).toHaveLength(1);
     expect(d[0]?.outcome).toEqual({ kind: "wrong-mode", found: 0o644 });
   });
-  test("where device-oat is not installed, installed-only facts are skipped and the rest still reported", async () => {
+  test("where device-ops is not installed, installed-only facts are skipped and the rest still reported", async () => {
     const lines = await readLive(fake({ stat: async () => null }), expectations);
     expect(lines.filter((l) => l.outcome.kind === "skipped")).toHaveLength(expectations.filter((e) => e.applies === "installed").length);
     expect(differences(lines).map((l) => l.expectation.id)).toEqual(["exp-opt"]);

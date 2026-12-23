@@ -681,4 +681,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-no-secrets"],
     check: { kind: "unbuilt", what: "a psql login as device_admin on a clean VM that reads osquery.curl" },
   },
+  {
+    id: "dec-69",
+    date: "2026-12-23",
+    question: "How many programs does the repository release, and how are they named?",
+    answer: "One operations program, `device-ops`, whose acceptance tests are its `oat` commands (`device-ops oat <command>`); there is no `device-oat` binary. The root entry point of the sudo rule is `device-ops root <verb>`. Names always carry the product (`device-ops`, `device_ops`), never the bare word ops.",
+    ownersWords: "proceed with all but be careful about naming: \"device-ops\" and \"device_ops\" etc. should be used not \"ops\" because \"ops\" is too generic.\n\nalso, one binary `device-ops` is fine and does not need an alias, the `oat` related commands can either be top level `device-ops` commands or `device-ops oat <cmd>` subcommands based on whatever is the better user experience. we don't need `device-oat` if operational acceptance testing is part of `device-ops`.",
+    scope: ["device"],
+    articles: ["art-no-secrets"],
+    check: { kind: "unbuilt", what: "an upgrade e2e from the previous release to this one on a clean VM" },
+  },
 ];

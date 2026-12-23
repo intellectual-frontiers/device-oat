@@ -40,7 +40,7 @@ export const tools = (): readonly Tool[] => [
 export type Found = Readonly<Record<string, string | null>>;
 
 /** The programs of one release, as assets of the same GitHub release as this binary. */
-export const releaseAsset = (program: "device-pgdbp" | "device-oat", version: string = VERSION): string => `${program}-${version}-linux-x64`;
+export const releaseAsset = (program: "device-pgdbp", version: string = VERSION): string => `${program}-${version}-linux-x64`;
 export const releaseUrl = (version: string = VERSION): string => `https://api.github.com/repos/${RELEASE_REPO}/releases/tags/v${version}`;
 /** The latest release of a repository, as the GitHub API describes it. */
 export const latestUrl = (repo: string): string => `https://api.github.com/repos/${repo}/releases/latest`;

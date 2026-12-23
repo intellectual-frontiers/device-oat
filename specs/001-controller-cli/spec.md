@@ -7,15 +7,15 @@
 
 ### User Story 1 - Interrogate a machine safely, any time (Priority: P1)
 
-An operator runs `device-oat interrogate` on a machine, in service or not, and gets an inventory and health verdict in a minute or two, with nothing erased or written to a disk. **Why this priority**: it is the safe core that every other command builds on, and it works on machines in service. **Independent Test**: run it on a VM with several disks; the report lists the machine and every disk with its role, and no disk is written. **Acceptance Scenarios**:
+An operator runs `device-ops oat interrogate` on a machine, in service or not, and gets an inventory and health verdict in a minute or two, with nothing erased or written to a disk. **Why this priority**: it is the safe core that every other command builds on, and it works on machines in service. **Independent Test**: run it on a VM with several disks; the report lists the machine and every disk with its role, and no disk is written. **Acceptance Scenarios**:
 
-1. **Given** a running machine, **When** `device-oat interrogate` runs, **Then** it prints a report with verdict, machine details, temperatures, and one row per disk with its role (system, boot media, test target).
+1. **Given** a running machine, **When** `device-ops oat interrogate` runs, **Then** it prints a report with verdict, machine details, temperatures, and one row per disk with its role (system, boot media, test target).
 2. **Given** a mail configuration, **When** it finishes, **Then** the report is emailed unless `--no-email` is given.
 3. **Given** no SMART support on a disk, **Then** that disk is shown with a plain warning, not an error.
 
 ### User Story 2 - Test a machine with heat protection (Priority: P1)
 
-`device-oat test --depth quick|standard|thorough` runs memory, CPU and non-destructive disk tests, with the thermal watchdog and live progress, and produces a verdict. **Independent Test**: run `quick` on a VM; progress shows every second; a simulated hot sensor pauses then stops the run; the report says "stopped for heat", not "memory failed". **Acceptance Scenarios**:
+`device-ops oat test --depth quick|standard|thorough` runs memory, CPU and non-destructive disk tests, with the thermal watchdog and live progress, and produces a verdict. **Independent Test**: run `quick` on a VM; progress shows every second; a simulated hot sensor pauses then stops the run; the report says "stopped for heat", not "memory failed". **Acceptance Scenarios**:
 
 1. **Given** the CPU stays at or above the freeze limit for 10 s, **Then** the tests freeze and resume once cooled.
 2. **Given** the CPU stays at or above the stop limit for 30 s, **Then** the run ends, the verdict is RETEST COOLING, and memory and burn-in are reported as not tested.
@@ -23,11 +23,11 @@ An operator runs `device-oat interrogate` on a machine, in service or not, and g
 
 ### User Story 3 - Wipe and surface-test a non-system disk (Priority: P2)
 
-`device-oat wipe-test <disk> --confirm <serial>` erases and write-verifies a disk that is not the system disk or installer stick. **Independent Test**: wrong serial: refused; system disk: refused whatever is typed; right serial on a spare virtual disk: erased and verified. **Acceptance Scenarios**: as above; the report records the erase method and surface coverage.
+`device-ops oat wipe-test <disk> --confirm <serial>` erases and write-verifies a disk that is not the system disk or installer stick. **Independent Test**: wrong serial: refused; system disk: refused whatever is typed; right serial on a spare virtual disk: erased and verified. **Acceptance Scenarios**: as above; the report records the erase method and surface coverage.
 
 ### User Story 4 - Look at a past or running run (Priority: P2)
 
-`device-oat status`, `logs [-f]` and `report [run-id]` show the current or a past run, over SSH.
+`device-ops oat status`, `logs [-f]` and `report [run-id]` show the current or a past run, over SSH.
 
 ### Edge Cases
 

@@ -731,3 +731,15 @@ Decision: Not as refusals of the device. A second PostgreSQL user of the elevate
 Owner's words: instead of refusals, allow elevated privileges using different roles in pgDBP.
 
 Check: NOT YET BUILT: a psql login as device_admin on a clean VM that reads osquery.curl
+
+## dec-69: How many programs does the repository release, and how are they named?
+
+2026-12-23 · scope: device · articles: art-no-secrets
+
+Decision: One operations program, `device-ops`, whose acceptance tests are its `oat` commands (`device-ops oat <command>`); there is no `device-oat` binary. The root entry point of the sudo rule is `device-ops root <verb>`. Names always carry the product (`device-ops`, `device_ops`), never the bare word ops.
+
+Owner's words: proceed with all but be careful about naming: "device-ops" and "device_ops" etc. should be used not "ops" because "ops" is too generic.
+
+also, one binary `device-ops` is fine and does not need an alias, the `oat` related commands can either be top level `device-ops` commands or `device-ops oat <cmd>` subcommands based on whatever is the better user experience. we don't need `device-oat` if operational acceptance testing is part of `device-ops`.
+
+Check: NOT YET BUILT: an upgrade e2e from the previous release to this one on a clean VM

@@ -1,4 +1,4 @@
-/** `device-oat wipe-test <disk> --confirm <serial>`: erase and write-verify a SPARE disk. The only command that writes to a disk. */
+/** `device-ops oat wipe-test <disk> --confirm <serial>`: erase and write-verify a SPARE disk. The only command that writes to a disk. */
 import { join } from "node:path";
 import { bytes, newRunId } from "../core/brand.ts";
 import { type Paths } from "../core/paths.ts";
@@ -19,7 +19,7 @@ export type Refusal =
 
 export const describeRefusal = (r: Refusal): string => {
   switch (r.tag) {
-    case "no-such-disk": return `no disk named ${r.asked}; run \`device-oat interrogate\` to list the disks`;
+    case "no-such-disk": return `no disk named ${r.asked}; run \`device-ops oat interrogate\` to list the disks`;
     case "protected-role": return `refusing: ${r.why}`;
     case "no-serial": return `refusing: ${r.disk} reports no serial number to confirm against`;
     case "serial-not-confirmed": return `refusing: type the disk's serial number to confirm (--confirm <serial>; read it from the interrogate output)`;

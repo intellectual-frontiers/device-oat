@@ -1,4 +1,4 @@
-/** Verdict rules as SQL over the ledger. Each rule returns rows ONLY when something is wrong, so anyone can rerun it with `device-oat sql` or osqueryi. */
+/** Verdict rules as SQL over the ledger. Each rule returns rows ONLY when something is wrong, so anyone can rerun it with `device-ops oat sql` or osqueryi. */
 export interface Rule { readonly name: string; readonly severity: "fail" | "warn"; readonly why: string; readonly sql: (runId: string) => string }
 
 const q = (s: string): string => `'${s.replace(/'/g, "''")}'`;

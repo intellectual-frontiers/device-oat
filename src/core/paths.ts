@@ -1,10 +1,10 @@
-/** Where device-ops and device-oat live on a device. DEVICE_OAT_ROOT re-roots everything (used by tests and chroots). */
+/** Where device-ops and device-ops oat live on a device. DEVICE_OAT_ROOT re-roots everything (used by tests and chroots). */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { account } from "./account.ts";
 
 export interface Paths {
-  readonly etc: string;     // configuration: device-oat.json, mail.conf, otelcol.yaml (the account's .config/device-ops)
+  readonly etc: string;     // configuration: device-ops.json, mail.conf, otelcol.yaml (the account's .config/device-ops)
   readonly opt: string;     // binaries and downloaded tools (the account's .local: bin/, opt/)
   readonly var: string;     // state: runs/, otel/, reports/, log/
   readonly runs: string;
@@ -25,7 +25,7 @@ export const pathsFor = (root: string): Paths => {
   return {
     etc, opt: join(home, ".local"), var: v,
     runs: join(v, "runs"), otel: join(v, "otel"), collected: join(root, "var/lib/otelcol-contrib/otel"), reports: join(v, "reports"),
-    mailConf: join(etc, "mail.conf"), config: join(etc, "device-oat.json"),
+    mailConf: join(etc, "mail.conf"), config: join(etc, "device-ops.json"),
   };
 };
 

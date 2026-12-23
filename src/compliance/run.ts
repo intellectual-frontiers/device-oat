@@ -10,7 +10,7 @@ import { baseline, evaluate, type Check, type Observation, type Probe, type Resu
 export const evidenceDir = "/var/lib/fcr-forensics";
 const checksFile = `${evidenceDir}/compliance.jsonl`;
 const snapshotFile = `${evidenceDir}/osquery-snapshots.jsonl`;
-const packFile = "/opt/device-oat/osquery-compliance.pack.json";
+const packFile = "/opt/device-ops/osquery-compliance.pack.json";
 
 const assertNever = (x: never): never => { throw new Error(`unhandled ${JSON.stringify(x)}`); };
 const text = async (cmd: string, args: readonly string[]): Promise<{ readonly code: number; readonly out: string }> => {
@@ -117,7 +117,7 @@ export const comply = async (nowS: number = Date.now() / 1000): Promise<Summary>
 
 /** Read-only view for the watching account: the latest run, the chain state and where the evidence lives. */
 export const evidenceReport = (): string => {
-  if (!existsSync(checksFile)) return "no compliance evidence yet: run `sudo device-oat comply` (it also runs daily)";
+  if (!existsSync(checksFile)) return "no compliance evidence yet: run `sudo device-ops oat comply` (it also runs daily)";
   const lines = readFileSync(checksFile, "utf8").split("\n").filter((l) => l !== "");
   const broken = firstBrokenLine(lines);
   const manifests = lines.filter((l) => l.includes('"compliance.manifest"'));

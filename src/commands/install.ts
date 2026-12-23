@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
 import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
-import { ACCOUNT, GROUP, HOME, OAT_BIN, sudoersText } from "../update/sudoers.ts";
+import { ACCOUNT, GROUP, HOME, sudoersText } from "../update/sudoers.ts";
 import { ACCOUNT_FILE, account, accountText, checkAccount, type Account } from "../core/account.ts";
 import { decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
 import { VERSION } from "../version.ts";
@@ -93,7 +93,7 @@ const installTool = async (t: Tool): Promise<number> => {
   } finally { rmSync(dirname(file), { recursive: true, force: true }); }
 };
 
-/** A program of this release (`device-pgdbp`, `device-oat`) is an asset of the GitHub release of this binary's version; GitHub's published digest is the check. */
+/** A program of this release (`device-pgdbp`, `device-ops`) is an asset of the GitHub release of this binary's version; GitHub's published digest is the check. */
 let releaseDir: string | null = null;   // `--from DIR`: an offline release folder (the files of a release and its SHA256SUMS), for machines that cannot reach GitHub
 
 /** The asset from an offline release folder, accepted only with the sha256 that the folder's SHA256SUMS names for it. */
@@ -152,7 +152,6 @@ const run = async (s: Step, binary: string): Promise<number> => {
 export const discover = (): Found => Object.fromEntries(tools().map((t) => [t.name, t.candidates.find((c) => existsSync(c)) ?? (have(t.name === "osquery" ? "osqueryd" : t.name) ? spawnSync("sh", ["-c", `command -v ${t.name === "osquery" ? "osqueryd" : t.name}`], { encoding: "utf8" }).stdout.trim() : null) ?? null]));
 
 const installedVersion = (file: string): string | null => { try { return readFileSync(file, "utf8").trim(); } catch { return null; } };
-const oatVersion = (): string | null => { if (!existsSync(OAT_BIN)) return null; const r = spawnSync(OAT_BIN, ["version"], { encoding: "utf8" }); const m = /(\d+\.\d+\.\d+)/.exec(r.stdout); return m?.[1] ?? null; };
 
 const runAll = async (steps: readonly Step[], binary: string): Promise<number> => {
   for (const s of steps) { const code = await run(s, binary); if (code !== 0) { console.error(`stopped at step "${s.tag}"`); return code; } }
@@ -162,13 +161,13 @@ const runAll = async (steps: readonly Step[], binary: string): Promise<number> =
 /** Whether the collector at `path` came with a package that runs it as a system service (so its defaults are used and configured), as opposed to a bare binary that device-ops runs itself. */
 export const packageManaged = (path: string | null): boolean => path !== null && quiet("systemctl", ["cat", "otelcol-contrib.service"]) === 0;
 
-/** Discover what is on the machine, install what is missing, bring device-query and device-oat to this release, then discover again (an install puts a program where its package says) and write the configuration and units for the paths in use. */
+/** Discover what is on the machine, install what is missing, bring device-query and device-ops to this release, then discover again (an install puts a program where its package says) and write the configuration and units for the paths in use. */
 export const ensureCommand = async (binary: string, from: string | null = null): Promise<number> => {
   releaseDir = from;
   if (process.getuid?.() !== 0) { console.error("run as root: sudo device-ops ensure"); return 1; }
   const before = discover();
   for (const t of tools()) console.log(`${t.name}: ${before[t.name] !== null && before[t.name] !== undefined ? `using ${before[t.name]}` : `not found, installing${packageFamily() === null ? " from its archive" : ` with ${packageFamily()}`}`}`);
-  let code = await runAll(ensureInstallSteps(before, VERSION, installedVersion(PGDBP_VERSION_FILE), oatVersion()), binary);
+  let code = await runAll(ensureInstallSteps(before, VERSION, installedVersion(PGDBP_VERSION_FILE)), binary);
   if (code !== 0) return code;
   const used = discover();
   const collector = packageManaged(used["otelcol-contrib"] ?? null) ? "system" : "user";

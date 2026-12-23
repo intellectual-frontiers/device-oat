@@ -14,7 +14,7 @@ export const SENDER_NAME = "Device OAT Service", DEFAULT_PREFIX = "[Device OAT]"
 export const bareAddress = (from: string): string => from.replace(/^.*<|>.*$/g, "").trim();
 export const senderIdentity = (from: string, prefix: string): { readonly from: string; readonly prefix: string } => {
   const addr = bareAddress(from); const name = /^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1]?.trim() ?? "";
-  const display = name === "" || name.toLowerCase() === "device-oat" ? SENDER_NAME : name;
+  const display = name === "" || name.toLowerCase() === "device-ops" ? SENDER_NAME : name;
   const p = prefix.trim() === "" ? DEFAULT_PREFIX : prefix.trim();
   return { from: `${display} <${addr}>`, prefix: p };
 };

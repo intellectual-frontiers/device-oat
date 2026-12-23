@@ -1,4 +1,4 @@
-/** `device-oat test`: memory, CPU and disk read tests with heat protection, live progress, telemetry and crash-safe state. Never writes to a disk. */
+/** `device-ops oat test`: memory, CPU and disk read tests with heat protection, live progress, telemetry and crash-safe state. Never writes to a disk. */
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { bytes, celsius, newRunId, seconds, type RunId } from "../core/brand.ts";
@@ -35,7 +35,7 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const now = (): string => new Date().toISOString();
 
 /** Heat management: a load governor eases the load off in steps (100/75/50/25 % of the time under load) before anything is paused, and raises it again when
- *  the machine cools. Pause and stop (policy.ts) stay as last resorts. Everything it does is written to thermal.json for `device-oat top` and the emails. */
+ *  the machine cools. Pause and stop (policy.ts) stay as last resorts. Everything it does is written to thermal.json for `device-ops oat top` and the emails. */
 export interface HeatOptions { readonly stateDir: string; readonly fullLoad: boolean; readonly maxLevel: Level; readonly onEase: (subject: string, body: string) => void }
 class Watchdog {
   private ts: ThermalState = initial;
@@ -167,14 +167,14 @@ const remoteFindings = async (paths: Paths): Promise<readonly Finding[]> => {
 
 export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly runId: RunId; readonly text: string; readonly verdict: string; readonly heat: string | null }> => {
   const prof: Profile = o.profile ?? profileFor(o.depth);
-  // one test run at a time: an SSH `device-oat test` must not overlap the first-boot run
+  // one test run at a time: an SSH `device-ops oat test` must not overlap the first-boot run
   const lock = join(paths.var, "test.lock"); mkdirSync(paths.var, { recursive: true });
   const bootId = (() => { try { return readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim(); } catch { return "noboot"; } })();
   try {
     const [lockBoot, lockPid] = readFileSync(lock, "utf8").trim().split(" ");
     const pid = Number(lockPid);
-    // a lock from an earlier boot is stale whatever its pid (pids repeat across boots); within this boot the pid must be a live device-oat
-    if (lockBoot === bootId && pid > 0 && pid !== process.pid && (() => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("device-oat"); } catch { return false; } })()) throw new Error(`another test run is already in progress (pid ${pid}); watch it with: device-oat status`);
+    // a lock from an earlier boot is stale whatever its pid (pids repeat across boots); within this boot the pid must be a live device-ops
+    if (lockBoot === bootId && pid > 0 && pid !== process.pid && (() => { try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").includes("device-ops"); } catch { return false; } })()) throw new Error(`another test run is already in progress (pid ${pid}); watch it with: device-ops oat status`);
   } catch (e: unknown) { if (e instanceof Error && e.message.startsWith("another")) throw e; }
   writeFileSync(lock, `${bootId} ${process.pid}`);
   const runId = newRunId();
@@ -211,7 +211,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
   const flightTimer = setInterval(() => { try { ledger?.flight({ at: now(), runId, step: curStep, load1: Number(readFileSync("/proc/loadavg", "utf8").split(" ")[0]), cpuC: (wdBox.w?.last ?? 0) > 0 ? wdBox.w?.last ?? null : null, memFreeMiB: memAvailMiB(), devices: liveDeviceCount() }); } catch { /* ignore */ } }, 10_000);
   return t.span("test", { "device.oat.depth": o.depth }, async () => {
     await t.log("INFO", "test run started", { depth: o.depth, cpu: inventory.cpu.model });
-    await mail("START: test run", `device-oat test (${o.depth}) started ${now()}\n${inventory.system.manufacturer} ${inventory.system.product}, ${inventory.cpu.model}, ${inventory.memory.totalMiB} MiB RAM`);
+    await mail("START: test run", `device-ops oat test (${o.depth}) started ${now()}\n${inventory.system.manufacturer} ${inventory.system.product}, ${inventory.cpu.model}, ${inventory.memory.totalMiB} MiB RAM`);
 
     setStep("smart-before");
     banner(2, 6, "Checking the health of each disk", "Takes about a minute.");
@@ -371,7 +371,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     await Bun.write(join(dir, "report.txt"), `${text}\n`);
     for (const f of [...report.machineFindings, ...report.disks.flatMap((d) => d.findings)]) ledger?.addFinding({ runId, severity: f.severity, code: f.code, subject: f.subject.tag === "disk" ? f.subject.name : "machine", message: f.message, traceId: t.traceId });
     ledger?.finishRun(runId, report.verdict.tag);
-    if (report.verdict.tag.startsWith("reuse")) ledger?.addComponents(toRows(runId, "accepted", partsAfter));   // the accepted parts list that `device-oat drift` compares against
+    if (report.verdict.tag.startsWith("reuse")) ledger?.addComponents(toRows(runId, "accepted", partsAfter));   // the accepted parts list that `device-ops oat drift` compares against
     if (prof.fast !== null && (report.verdict.tag === "reuse-with-caution" || curveFindings.length > 0)) { try { writeAtomic(join(paths.var, "soak.pending"), `${now()} ${report.verdict.tag}`); } catch { /* optional */ } }   // @satisfies 022-FR-006
     finishedFlag = true;
     saveState(statePath, { tag: "finished", runId, at: now(), verdict: report.verdict.tag });

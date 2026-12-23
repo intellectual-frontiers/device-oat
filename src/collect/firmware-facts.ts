@@ -36,7 +36,7 @@ export const renderFacts = (f: FirmwareFacts): string => [
   `CPU microcode: ${f.microcode || "unknown"}`,
   `Embedded controller: ${f.ec || "not reported"}`,
   ...(f.drives.length === 0 ? ["Drive firmware: not reported"] : f.drives.map((d) => `Drive ${d.device}: ${d.model || "unknown model"}, firmware ${d.firmware || "unknown"}`)),
-  "Flashable updates: checked with fwupd/LVFS (`device-oat firmware check`); BIOS updates fwupd cannot do must be fetched from the maker's site for the exact model above.",
+  "Flashable updates: checked with fwupd/LVFS (`device-ops oat firmware check`); BIOS updates fwupd cannot do must be fetched from the maker's site for the exact model above.",
 ].join("\n");
 
 /** OpenTelemetry resource attributes. Pure; empty values are left out. */

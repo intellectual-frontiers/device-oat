@@ -16,7 +16,7 @@ test("parses ssh and console lines", () => {
 test("a login mail has who, address, method, key and time, and names the role", () => {
   const m = onLogin(newPending(), ok("s-device-ops"), Date.parse("2026-12-22T04:00:00Z"), "box-01");
   expect(m?.label).toBe("LOGIN s-device-ops");
-  for (const t of ["s-device-ops", "device-oat account", "192.168.1.9", "publickey", "SHA256:abc/DEF+1=", "2026-12-22T04:00:00.000Z", "box-01"]) expect(m?.body).toContain(t);
+  for (const t of ["s-device-ops", "device-ops oat account", "192.168.1.9", "publickey", "SHA256:abc/DEF+1=", "2026-12-22T04:00:00.000Z", "box-01"]) expect(m?.body).toContain(t);
   expect(onLogin(newPending(), { tag: "ok-console", user: "root" }, 0, "b")?.body).toContain("console");
 });
 
@@ -62,10 +62,10 @@ import { journalArgs } from "../src/commands/loginwatch.ts";
 
 test("journalctl arguments never combine options that exclude each other", () => {
   for (const exists of [true, false]) {
-    const a = journalArgs("/var/device-oat", exists);
+    const a = journalArgs("/var/device-ops", exists);
     const exclusive = a.filter((x) => /^--(since|cursor|cursor-file|after-cursor)(=|$)/.test(x));
     expect(exclusive.length).toBe(1);
-    expect(exclusive[0]).toBe("--cursor-file=/var/device-oat/loginwatch.cursor");
+    expect(exclusive[0]).toBe("--cursor-file=/var/device-ops/loginwatch.cursor");
   }
 });
 

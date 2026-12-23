@@ -1,5 +1,5 @@
 {
-  "name": "device-oat",
+  "name": "device-ops",
   "version": "0.1.0",
   "description": "Device/hardware operational acceptance test controller: interrogate, test and certify a machine, permanently, from its own disk.",
   "license": "MIT",
@@ -9,14 +9,14 @@
     "bun": ">=1.5.0"
   },
   "bin": {
-    "device-oat": "src/cli.ts"
+    "device-ops": "src/main.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test ./test",
     "check": "bun run typecheck && bun run lint && bun run engines && bun run ratchet && bun run surface && bun run gates && bun run bind && bun run decoders && bun run ontology && bun run model && bun run lenses && bun run test",
-    "build": "bun build --compile --target=bun-linux-x64-baseline src/ops.ts --outfile dist/device-ops && bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/device-oat",
-    "start": "bun src/cli.ts",
+    "build": "bun build --compile --target=bun-linux-x64-baseline src/main.ts --outfile dist/device-ops",
+    "start": "bun src/main.ts",
     "gen": "bun tools/lenses.ts gen",
     "model": "bun tools/model.ts",
     "lenses": "bun tools/lenses.ts",

@@ -1,6 +1,6 @@
 import { factAttributes, readFirmwareFacts } from "../collect/firmware-facts.ts";
 /** OpenTelemetry over OTLP/HTTP JSON to the local collector (127.0.0.1:4318). If the collector is unreachable, records are spooled to a
- *  local JSONL file so nothing is lost; the collector's filelog receiver (or `device-oat otel replay`) picks them up. No SDK dependency. */
+ *  local JSONL file so nothing is lost; the collector's filelog receiver (or `device-ops otel replay`) picks them up. No SDK dependency. */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 import { hostname } from "node:os";
@@ -26,7 +26,7 @@ export interface TelemetryOptions { readonly endpoint: string; readonly spoolPat
 
 export const makeTelemetry = (o: TelemetryOptions): Telemetry => {
   const traceId = hex(16);
-  const resource = { attributes: kv({ "service.name": "device-oat", "service.version": "0.1.0", "host.name": hostname(), "device.oat.machine_id": o.machineId, "device.oat.run_id": o.runId, ...factAttributes(readFirmwareFacts()) }) };
+  const resource = { attributes: kv({ "service.name": "device-ops", "service.version": "0.1.0", "host.name": hostname(), "device.oat.machine_id": o.machineId, "device.oat.run_id": o.runId, ...factAttributes(readFirmwareFacts()) }) };
   const post = async (path: string, body: unknown): Promise<void> => {
     try {
       const res = await fetch(`${o.endpoint}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(3000) });
@@ -37,13 +37,13 @@ export const makeTelemetry = (o: TelemetryOptions): Telemetry => {
   };
   return {
     traceId,
-    log: (level, body, attrs = {}) => post("/v1/logs", { resourceLogs: [{ resource, scopeLogs: [{ scope: { name: "device-oat" }, logRecords: [{ timeUnixNano: nowNs(), severityNumber: SEV[level], severityText: level, body: { stringValue: body }, attributes: kv(attrs), traceId }] }] }] }),
-    gauge: (name, value, attrs = {}, unit = "") => post("/v1/metrics", { resourceMetrics: [{ resource, scopeMetrics: [{ scope: { name: "device-oat" }, metrics: [{ name, unit, gauge: { dataPoints: [{ timeUnixNano: nowNs(), asDouble: value, attributes: kv(attrs) }] } }] }] }] }),
+    log: (level, body, attrs = {}) => post("/v1/logs", { resourceLogs: [{ resource, scopeLogs: [{ scope: { name: "device-ops" }, logRecords: [{ timeUnixNano: nowNs(), severityNumber: SEV[level], severityText: level, body: { stringValue: body }, attributes: kv(attrs), traceId }] }] }] }),
+    gauge: (name, value, attrs = {}, unit = "") => post("/v1/metrics", { resourceMetrics: [{ resource, scopeMetrics: [{ scope: { name: "device-ops" }, metrics: [{ name, unit, gauge: { dataPoints: [{ timeUnixNano: nowNs(), asDouble: value, attributes: kv(attrs) }] } }] }] }] }),
     span: async (name, attrs, f) => {
       const spanId = hex(8); const start = nowNs();
       let status = 1; let msg = "";
       try { return await f(spanId); } catch (e: unknown) { status = 2; msg = e instanceof Error ? e.message : String(e); throw e; }
-      finally { await post("/v1/traces", { resourceSpans: [{ resource, scopeSpans: [{ scope: { name: "device-oat" }, spans: [{ traceId, spanId, name, kind: 1, startTimeUnixNano: start, endTimeUnixNano: nowNs(), attributes: kv(attrs), status: { code: status, message: msg } }] }] }] }); }
+      finally { await post("/v1/traces", { resourceSpans: [{ resource, scopeSpans: [{ scope: { name: "device-ops" }, spans: [{ traceId, spanId, name, kind: 1, startTimeUnixNano: start, endTimeUnixNano: nowNs(), attributes: kv(attrs), status: { code: status, message: msg } }] }] }] }); }
     },
   };
 };

@@ -37,7 +37,7 @@ describe("decoder properties", () => {
   });
   test("prop-mail-conf-round-trip", async () => {
     await property("prop-mail-conf-round-trip", fc.record({ user: word, pass: word, host: word, local: word }), (v) => {
-      const text = `MAIL_TO=${v.local}@${v.host}.org\nMAIL_FROM=Device OAT Service <s-device-oat@corp.org>\nMAIL_SUBJECT_PREFIX=[${v.user}]\n`;
+      const text = `MAIL_TO=${v.local}@${v.host}.org\nMAIL_FROM=Device OAT Service <s-device-ops@corp.org>\nMAIL_SUBJECT_PREFIX=[${v.user}]\n`;
       const r = parseMailConf(text);
       return r.tag === "ok" && r.value.to === `${v.local}@${v.host}.org` && r.value.prefix === `[${v.user}]`;
     });

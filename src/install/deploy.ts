@@ -1,5 +1,5 @@
 /** `device-ops install`, `ensure` and `uninstall` as data: lists of steps that are the same on any Linux with sshd and systemd (spec 031). Nothing here touches the machine; src/commands/install.ts runs the steps. */
-import { ACCOUNT, BIN, HOME, OAT_BIN, sudoersText } from "../update/sudoers.ts";
+import { ACCOUNT, BIN, HOME, sudoersText } from "../update/sudoers.ts";
 import atc from "./osquery-atc.json";
 import { otelcolConfig, PGDBP, PGDBP_VERSION_FILE, QUERY_DIR, releaseAsset, tools, type Found, type Tool } from "./tools.ts";
 import { compareVersions } from "../update/manifest.ts";
@@ -37,9 +37,9 @@ export const units = (found: Found, collector: "system" | "user"): readonly { re
   ...(collector === "user" ? [{ name: "device-ops-otelcol.service", text: unit("OpenTelemetry collector (local, durable)", `${found["otelcol-contrib"] ?? ""} --config=${OTELCOL_CONFIG}`), enable: true }] : []),
   { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --host ${"${DEVICE_PGDBP_HOST}"} --port ${PGDBP_PORT} --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S`, [`EnvironmentFile=${PGDBP_ENV}`]), enable: true },
   { name: "device-ops-login-watch.service", text: unit("mail every login", `${BIN} login-watch`), enable: true },
-  { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${OAT_BIN} weekly`), enable: false },
+  { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${BIN} oat weekly`), enable: false },
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
-  { name: "device-ops-comply.service", text: oneshot("compliance evidence", `${OAT_BIN} comply`), enable: false },
+  { name: "device-ops-comply.service", text: oneshot("compliance evidence", `${BIN} oat comply`), enable: false },
   { name: "device-ops-comply.timer", text: timer("daily compliance evidence", "daily"), enable: true },
 ];
 
@@ -54,8 +54,8 @@ export const installPlan = (sha256: string): readonly Step[] => [
 ];
 
 // @satisfies 031-FR-010
-/** What `ensure` installs, given what it found: a program that is already on the machine is left alone, a missing one is installed in the way the distribution installs software, device-query is installed or upgraded to this release, and so is device-oat. `version` is the release of this binary; `queryVersion` and `oatVersion` are the installed ones, or null. */
-export const ensureInstallSteps = (found: Found, version: string, queryVersion: string | null, oatVersion: string | null): readonly Step[] => {
+/** What `ensure` installs, given what it found: a program that is already on the machine is left alone, a missing one is installed in the way the distribution installs software, device-query is installed or upgraded to this release `version` is the release of this binary; `queryVersion` and `oatVersion` are the installed ones, or null. */
+export const ensureInstallSteps = (found: Found, version: string, queryVersion: string | null): readonly Step[] => {
   const steps: Step[] = [];
   for (const t of tools()) if (found[t.name] === null || found[t.name] === undefined) steps.push({ tag: "tool", tool: t });
   if (queryVersion === null || compareVersions(queryVersion, version) < 0) {
@@ -63,7 +63,6 @@ export const ensureInstallSteps = (found: Found, version: string, queryVersion: 
     steps.push({ tag: "asset", asset: releaseAsset("device-pgdbp", version), to: PGDBP, owner: "root" });
     steps.push({ tag: "file", path: PGDBP_VERSION_FILE, text: `${version}\n`, mode: 0o644, keep: false, owner: "root" });
   }
-  if (oatVersion === null || compareVersions(oatVersion, version) < 0) steps.push({ tag: "asset", asset: releaseAsset("device-oat", version), to: OAT_BIN, owner: "account" });
   return steps;
 };
 
@@ -73,7 +72,7 @@ export const COLLECTOR_DROPIN = "/etc/systemd/system/otelcol-contrib.service.d/d
 export const COLLECTOR_STATE = "/var/lib/otelcol-contrib";
 export const OSQUERY_FRAGMENT = "/etc/osquery/osquery.conf.d/device-ops.conf";
 
-/** The ledger tables of device-oat as osquery auto-table-construction, in a fragment that osquery merges with its own configuration. */
+/** The ledger tables of device-ops as osquery auto-table-construction, in a fragment that osquery merges with its own configuration. */
 export const osqueryFragment = (ledger: string): string => `${JSON.stringify(atc, null, 2).replaceAll("@LEDGER@", ledger)}\n`;
 
 /** A program that is not ours is used with its own defaults, and what is needed is applied as configuration: the collector the package installed keeps its own service, user and config path (our configuration replaces the file the package ships; a drop-in adds a umask the account can read through its group and the journal group), and osquery gets a fragment in its own `osquery.conf.d`. A collector that device-ops unpacked itself (no package) is ours, and runs as a user unit. */

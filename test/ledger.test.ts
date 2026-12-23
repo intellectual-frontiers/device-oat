@@ -29,7 +29,7 @@ test("only a single SELECT is accepted by `sql`", () => {
   expect(isReadOnlySql("delete from oat_runs")).toBe(false);
   expect(isReadOnlySql("with a as (select 1) select * from a")).toBe(true);
 });
-test("a ledger from a newer device-oat is refused, not damaged", () => {
+test("a ledger from a newer device-ops is refused, not damaged", () => {
   const p = mk(); const l = openLedger(p); l.db.exec("PRAGMA user_version=99"); l.close();
   expect(() => openLedger(p)).toThrow();
 });

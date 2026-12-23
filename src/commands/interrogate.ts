@@ -1,4 +1,4 @@
-/** `device-oat interrogate`: the safe, read-only inventory + health check. Never erases or writes to a disk. */
+/** `device-ops oat interrogate`: the safe, read-only inventory + health check. Never erases or writes to a disk. */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { celsius, newRunId, type RunId } from "../core/brand.ts";
@@ -55,8 +55,8 @@ export const interrogate = async (paths: Paths, opts: { readonly telemetryEndpoi
     if (thermal !== null) await t.gauge("cpu.temperature", thermal.peak, { sensor: thermal.peakSensor }, "Cel");
     const evidence: Evidence = {
       runId, scope: "interrogate", inventory, disks,
-      memory: { tag: "not-run", why: "interrogate is read-only; use `device-oat test`" },
-      cpu: { tag: "not-run", why: "interrogate is read-only; use `device-oat test`" },
+      memory: { tag: "not-run", why: "interrogate is read-only; use `device-ops oat test`" },
+      cpu: { tag: "not-run", why: "interrogate is read-only; use `device-ops oat test`" },
       thermal, kernel: await kernelHealth(),
     };
     const report = evaluate(evidence);

@@ -26,7 +26,7 @@ export const vanished = (before: readonly Part[], after: readonly Part[], onlyFi
   return before.filter((p) => (!onlyFixed || isFixed(p)) && !now.has(`${p.kind}|${p.id}`));
 };
 
-/** Every SQL string device-oat sends to osquery, in one place so a test can run each against the real osqueryi. */
+/** Every SQL string device-ops sends to osquery, in one place so a test can run each against the real osqueryi. */
 export const SQL = {
   memory: "select device_locator as locator, size, serial_number, manufacturer, part_number from memory_devices",
   pci: "select pci_slot, pci_class, vendor, model from pci_devices",

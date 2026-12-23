@@ -3,7 +3,7 @@ import type { Spec } from "../schema.ts";
 export const spec009: Spec<never> = {
   number: "009",
   slug: "acceptance-vm",
-  title: "Fast VM acceptance (`device-oat acceptance-vm`)",
+  title: "Fast VM acceptance (`device-ops oat acceptance-vm`)",
   ownersWords: [{ date: "2026-12-20", words: "VM tests must be much faster; test only what a VM can really tell (functionality), keep physical tests for physical servers; shorten the dev / VM-test / real-test cycle." }],
   blocks: [
     {
