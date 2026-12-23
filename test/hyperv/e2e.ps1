@@ -3,7 +3,7 @@
   End to end on Hyper-V: a clean Linux VM gets device-ops from an offline release folder, `install` and `ensure` run, and everything is checked remotely with psql against device-query.
 .DESCRIPTION
   Prepare once: a VM with any Linux distribution that has systemd and sshd, a sudo user with your public key in ~/.ssh/authorized_keys and passwordless sudo, then power it off and take a checkpoint named 'clean'.
-  The release folder holds device-ops-<v>-linux-x64, device-ops-<v>-linux-x64, device-pgdbp-<v>-linux-x64 and SHA256SUMS.
+  The release folder holds device-ops-<v>-linux-x64, device-pgdbp-<v>-linux-x64 and SHA256SUMS.
   Every run: revert to the checkpoint, start the VM, copy the folder, install, ensure again (must change nothing), open device-query to the network, then ask it with psql from this host.
   Needs: elevated PowerShell, the Hyper-V module, ssh/scp (Windows OpenSSH) and psql on this host.
 .EXAMPLE
@@ -89,6 +89,8 @@ try {
   Check 'psql: the elevated user is served osquery.curl' (($LASTEXITCODE -eq 0) -or ($r -notmatch '0A000|elevated role')) $r
   $r = & psql -h $ip -p 5433 -U device_admin -d device -X -A -t -c 'create table t (a int)' 2>&1 | Out-String
   Check 'psql: the elevated user still cannot write' ($LASTEXITCODE -ne 0) $r
+  $r = Q 'select key from osquery.process_envs limit 1'
+  Check 'psql: the reader cannot read process_envs (no secret leaks to it)' ($r -match '0A000|elevated role') $r
   $env:PGPASSWORD = ([string]$pw).Trim()
   $r = Q 'create table t (a int)'
   Check 'psql: a write is refused' ($psqlCode -ne 0) $r

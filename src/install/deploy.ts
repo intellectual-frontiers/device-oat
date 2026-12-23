@@ -35,7 +35,7 @@ const timer = (description: string, calendar: string): string => ["[Unit]", `Des
 /** The user units, written with the paths that discovery found. They run as the account, never as root. Services stay up; each timer starts its oneshot service. */
 export const units = (found: Found, collector: "system" | "user"): readonly { readonly name: string; readonly text: string; readonly enable: boolean }[] => [
   ...(collector === "user" ? [{ name: "device-ops-otelcol.service", text: unit("OpenTelemetry collector (local, durable)", `${found["otelcol-contrib"] ?? ""} --config=${OTELCOL_CONFIG}`), enable: true }] : []),
-  { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --host ${"${DEVICE_PGDBP_HOST}"} --port ${PGDBP_PORT} --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S`, [`EnvironmentFile=${PGDBP_ENV}`]), enable: true },
+  { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --secrets-file ${PGDBP_ENV} --port ${PGDBP_PORT} --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S`, []), enable: true },
   { name: "device-ops-login-watch.service", text: unit("mail every login", `${BIN} login-watch`), enable: true },
   { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${BIN} oat weekly`), enable: false },
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
