@@ -3,15 +3,17 @@
 # Installs device-ops from the public GitHub release (sha256 checked), then `install` and `ensure`,
 # points the machine's own sendmail at the fleet mail relay, and runs a first interrogation.
 # Safe to run again. Options: --account NAME --group G --home DIR (passed to install), --relay HOST:PORT,
-# --mail-to ADDRESS, --mail-from ADDRESS, --hostname NAME (default: proposed-hostname in this folder), --release-url URL.
+# --authorize-key "ssh-ed25519 AAAA... comment" (a PUBLIC key allowed to log in as s-prime; repeatable), --mail-to ADDRESS, --mail-from ADDRESS, --hostname NAME (default: proposed-hostname in this folder), --release-url URL.
 set -eu
 REPO="intellectual-frontiers/device-ops"
 URL="https://github.com/$REPO/releases/latest/download"
 RELAY="smtp.fcr.erga.fyi:25"
-MAIL_TO=""; MAIL_FROM=""; INSTALL_ARGS=""; HOSTNAME_WANTED=""
+KEYS=""; MAIL_TO=""; MAIL_FROM=""; INSTALL_ARGS=""; HOSTNAME_WANTED=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --account|--group|--home) INSTALL_ARGS="$INSTALL_ARGS $1 $2"; shift 2 ;;
+    --authorize-key) KEYS="$KEYS$2
+"; shift 2 ;;
     --relay) RELAY="$2"; shift 2 ;;
     --mail-to) MAIL_TO="$2"; shift 2 ;;
     --mail-from) MAIL_FROM="$2"; shift 2 ;;
@@ -22,6 +24,10 @@ while [ $# -gt 0 ]; do
 done
 [ "$(id -u)" -ne 0 ] || { echo "run as s-prime, not root" >&2; exit 1; }
 sudo -v
+if [ -n "$KEYS" ]; then
+  mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"; touch "$HOME/.ssh/authorized_keys"; chmod 600 "$HOME/.ssh/authorized_keys"
+  printf '%b' "$KEYS" | while IFS= read -r k; do [ -z "$k" ] || grep -qxF "$k" "$HOME/.ssh/authorized_keys" || echo "$k" >> "$HOME/.ssh/authorized_keys"; done
+fi
 [ -n "$HOSTNAME_WANTED" ] || { [ -f "$HOME/proposed-hostname" ] && HOSTNAME_WANTED="$(cat "$HOME/proposed-hostname")"; } || true
 if [ -n "$HOSTNAME_WANTED" ] && [ "$(hostname)" != "$HOSTNAME_WANTED" ]; then
   sudo sed -i "/^127\\.0\\.1\\.1/d" /etc/hosts
