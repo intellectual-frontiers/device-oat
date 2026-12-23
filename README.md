@@ -4,6 +4,12 @@
 **Operations and acceptance testing for any systemd Linux machine that already runs sshd** (Debian, Ubuntu, Fedora, RHEL and clones, SUSE, Arch).
 This repository releases two programs in one GitHub release: **`device-ops`** does the operational work (account, programs, upgrades, logins) and, as `device-ops oat <command>`, interrogates and tests the machine and certifies it for service (or says why not); **`device-pgdbp`** (the binary of [`device-query`](#query-a-device-with-sql)) serves one device over the PostgreSQL wire protocol.
 
+![From a stick to a running device: stick, installer, s-prime login, bootstrap, device-ops, running device](docs/diagrams/stick-flow.svg)
+
+![Who owns what: s-prime, root, s-device-ops, the sudoers pin and the software on the machine](docs/diagrams/accounts.svg)
+
+The fleet installer stick (Debian 13, user `s-prime`, `device-ops-bootstrap.sh`) is built from [`lib/deploy/debian-slim-fcr`](lib/deploy/debian-slim-fcr/README.md).
+
 ## Install
 
 ```sh
@@ -14,6 +20,8 @@ ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'
 ```
 
 `install` is safe to run again. The account is `s-device-ops` (its own group, home `/home/s-device-ops`) unless you choose another: `sudo ./device-ops install --account svc-ops --group staff --home /srv/svc-ops` records the choice in `/etc/device-ops/account`, and every later run, unit and sudo rule follows it. It creates the one account `s-device-ops`, with everything it manages in that account's XDG directories (`~/.config/device-ops`, `~/.local/state/device-ops`, `~/.local/bin`, `~/.config/systemd/user`), writes one sudoers file whose rules name the binary's sha256, and runs `device-ops ensure`.
+
+![Release and upgrade: main, release workflow, GitHub release, bootstrap or upgrade, ensure](docs/diagrams/release-upgrade.svg)
 
 ### device-ops ensure
 
@@ -88,6 +96,8 @@ It then looks again at where each program is, writes the user units for those pa
 ```
 
 ## Query a device with SQL
+
+![device-query: reader and elevated roles over device-pgdbp, osquery, identity and compliance](docs/diagrams/device-query-roles.svg)
 
 `device-ops oat` writes a SQLite ledger and OpenTelemetry. [`device-query`](https://github.com/intellectual-frontiers/agora) serves one device over the PostgreSQL wire protocol: `device-pgdbp serve` proxies osquery, shows the ledger, and adds organization, person, device and compliance-boundary relations (NIST SP 800-53, NIST SP 800-171, ISO/IEC 27001, CMMC). `ensure` starts it as the user unit `device-ops-pgdbp`; connect with `psql -h 127.0.0.1 -p 5433 -U device` (over an SSH tunnel from elsewhere), with the password in `pgdbp.env`. Any PostgreSQL client can read it; Anything that changes the machine stays on SSH.
 
