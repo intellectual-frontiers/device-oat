@@ -721,4 +721,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-no-secrets"],
     check: { kind: "unbuilt", what: "a VM test where the interrogate mail in the fleet inbox carries fleet-message.json that validates against the shipped schema" },
   },
+  {
+    id: "dec-73",
+    date: "2026-12-23",
+    question: "What must the JSON of a fleet mail tell a future agent?",
+    answer: "Its exact purpose and nature, by itself. fleet-message.json (schemaVersion 2) has a required `nature` (stable dotted message type, category report/status/alert/audit-event/announcement, purpose sentence, action none/review/act, audience, safeToIgnore, safeToReprocess) and a `correlation` (the subject device with its machine id, a conversation id, the id of an earlier message it follows up, the run id). The text and HTML name the same message type and id. Email is a message queue with three formats: text backup, HTML for people, JSON as the payload.",
+    ownersWords: "the problem with the JSON attachments I'm seeing in the emails right now is that there's no \"nature\" key which describes the purpose of the email, have you creatively prepared the JSON so that just looking at the JSON tells an agent in the future the exact purpose and nature of the message? remember, we're treating email as a message queue (MQ) and it has three formats: text backup for non-HTML email clients, HTML primary for humans which is beautiful and easy to read and JSON attachment which serves as the MQ payload",
+    scope: ["device"],
+    articles: ["art-no-secrets"],
+    check: { kind: "unbuilt", what: "a VM test where the mail in the fleet inbox carries fleet-message.json whose nature.type matches the message and validates against the shipped schema" },
+  },
 ];

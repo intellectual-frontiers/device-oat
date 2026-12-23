@@ -12,6 +12,8 @@
     "kind",
     "label",
     "severity",
+    "nature",
+    "correlation",
     "queuedAt",
     "sentAt",
     "source",
@@ -25,7 +27,7 @@
       "const": "fleet-message"
     },
     "schemaVersion": {
-      "const": 1
+      "const": 2
     },
     "messageId": {
       "type": "string",
@@ -45,6 +47,115 @@
         "bad",
         "info"
       ]
+    },
+    "nature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "category",
+        "purpose",
+        "action",
+        "audience",
+        "safeToIgnore",
+        "safeToReprocess"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9.-]*$",
+          "description": "Stable machine id of the message type; route by this."
+        },
+        "category": {
+          "enum": [
+            "report",
+            "status",
+            "alert",
+            "audit-event",
+            "announcement"
+          ]
+        },
+        "purpose": {
+          "type": "string",
+          "description": "One sentence: what this message is for."
+        },
+        "action": {
+          "enum": [
+            "none",
+            "review",
+            "act"
+          ],
+          "description": "none = informational; review = look at it; act = something is wrong or waiting."
+        },
+        "audience": {
+          "enum": [
+            "any",
+            "operator",
+            "security"
+          ]
+        },
+        "safeToIgnore": {
+          "type": "boolean"
+        },
+        "safeToReprocess": {
+          "type": "boolean"
+        }
+      }
+    },
+    "correlation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "subject",
+        "conversationId",
+        "relatesTo",
+        "runId"
+      ],
+      "properties": {
+        "subject": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "machineId"
+          ],
+          "properties": {
+            "kind": {
+              "const": "device"
+            },
+            "name": {
+              "type": "string"
+            },
+            "machineId": {
+              "type": "string"
+            }
+          }
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "relatesTo": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        },
+        "runId": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ]
+        }
+      }
     },
     "queuedAt": {
       "type": "string",
@@ -74,6 +185,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "machineId",
         "name",
         "addresses",
         "model",
@@ -83,6 +195,9 @@
         "sshHostKeyFingerprint"
       ],
       "properties": {
+        "machineId": {
+          "type": "string"
+        },
         "name": {
           "type": "string"
         },

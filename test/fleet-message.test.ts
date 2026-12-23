@@ -25,7 +25,7 @@ test("human body and JSON come from the same source: the JSON body text appears 
 
 test("a wrong message is refused with the field named", () => {
   const m = toFleetMessage(src, "t");
-  expect(parseFleetMessage({ ...m, schemaVersion: 2 }).tag).toBe("err");
+  expect(parseFleetMessage({ ...m, schemaVersion: 9 }).tag).toBe("err");
   expect(parseFleetMessage({ ...m, severity: "loud" }).tag).toBe("err");
   expect(parseFleetMessage({ ...m, machine: { ...m.machine, addresses: "x" } }).tag).toBe("err");
 });
@@ -93,4 +93,27 @@ test("the upgrade rule names one user and one command, nothing wider", () => {
   expect(t).toContain("s-prime ALL=(root) NOPASSWD: /usr/local/bin/device-ops root upgrade\n");
   expect(t.split("\n").filter((l) => !l.startsWith("#") && l !== "").length).toBe(1);
   expect(isLoginName("s-prime")).toBe(true); expect(isLoginName("a b")).toBe(false); expect(isLoginName("x\nALL")).toBe(false); expect(isLoginName("")).toBe(false);
+});
+
+import { natureOf } from "../src/mail/fleet-message.ts";
+test("nature tells a future agent what the message is from the JSON alone", () => {
+  const m = toFleetMessage({ ...src, ctx: { ...ctx, machineId: "mid-1" } }, "t");
+  expect(m.schemaVersion).toBe(2);
+  expect(m.nature).toMatchObject({ type: "device.interrogation.report", category: "report", action: "none", audience: "any", safeToIgnore: false, safeToReprocess: true });
+  expect(m.nature.purpose.length).toBeGreaterThan(10);
+  expect(m.correlation).toEqual({ subject: { kind: "device", name: "box-01", machineId: "mid-1" }, conversationId: "20261223T190226Z-4968", relatesTo: null, runId: "20261223T190226Z-4968" });
+  expect(m.machine.machineId).toBe("mid-1");
+});
+test("natures of the other message kinds", () => {
+  expect(natureOf("LOGIN s-prime", "info")).toMatchObject({ type: "device.login.audit", category: "audit-event", audience: "security" });
+  expect(natureOf("UPGRADE DONE", "info")).toMatchObject({ type: "device-ops.upgrade.done", action: "none", safeToIgnore: true });
+  expect(natureOf("UPGRADE ROLLED BACK 0.2 to 0.1: x", "bad")).toMatchObject({ category: "alert", action: "review" });
+  expect(natureOf("CRASHED during step", "bad")).toMatchObject({ category: "alert", action: "act" });
+  expect(natureOf("SOMETHING NEW", "bad")).toMatchObject({ type: "device.message.status", action: "act" });
+  expect(natureOf("SOMETHING NEW", "info")).toMatchObject({ category: "announcement", action: "none", safeToIgnore: true });
+});
+test("the text and HTML carry the message type and id of the JSON", () => {
+  const m = fleetMail(src, "t"), j = parseFleetMessage(JSON.parse(Buffer.from(m.attachments[0]?.contentBase64 ?? "", "base64").toString("utf8")));
+  expect(j.tag).toBe("ok");
+  if (j.tag === "ok") { expect(m.text).toContain(`Message type ${j.value.nature.type}, id ${j.value.messageId}`); expect(m.html).toContain(j.value.nature.type); }
 });

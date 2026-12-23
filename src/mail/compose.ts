@@ -5,7 +5,7 @@ import { ACCOUNT } from "../update/sudoers.ts";
 import { networkInterfaces, hostname } from "node:os";
 import { readFileSync } from "node:fs";
 
-export interface Ctx { readonly host: string; readonly model: string; readonly serial: string; readonly mac: string; readonly fingerprint: string; readonly bios: string; readonly at: string }
+export interface Ctx { readonly machineId?: string; readonly host: string; readonly model: string; readonly serial: string; readonly mac: string; readonly fingerprint: string; readonly bios: string; readonly at: string }
 export type Tone = "ok" | "warn" | "bad" | "info";
 
 const dmi = (f: string): string => { try { return readFileSync(`/sys/class/dmi/id/${f}`, "utf8").trim(); } catch { return ""; } };
@@ -15,7 +15,7 @@ export const captureCtx = (): Ctx => {
   if (cached !== null) return { ...cached, at: new Date().toISOString() };
   const nic = Object.values(networkInterfaces()).flatMap((l) => l ?? []).find((a) => !a.internal && a.mac !== "00:00:00:00:00:00");
   const fp = (() => { try { const r = Bun.spawnSync(["ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub"], { stdout: "pipe", stderr: "ignore", timeout: 3000 }); return r.stdout.toString().trim().split(" ")[1] ?? ""; } catch { return ""; } })();
-  cached = { host: process.env["OAT_HOST"] ?? hostname(), model: `${dmi("sys_vendor")} ${dmi("product_name")}`.trim(), serial: /^(none|default|tobefilled|systemserial|notspecified|unknown|0+$|123456789)/.test(dmi("product_serial").toLowerCase().replace(/[^a-z0-9]/g, "")) ? "" : dmi("product_serial"), mac: nic?.mac ?? "", fingerprint: fp, bios: biosLine(readFirmwareFacts()), at: "" };
+  cached = { machineId: (() => { try { return readFileSync("/etc/machine-id", "utf8").trim(); } catch { return ""; } })(), host: process.env["OAT_HOST"] ?? hostname(), model: `${dmi("sys_vendor")} ${dmi("product_name")}`.trim(), serial: /^(none|default|tobefilled|systemserial|notspecified|unknown|0+$|123456789)/.test(dmi("product_serial").toLowerCase().replace(/[^a-z0-9]/g, "")) ? "" : dmi("product_serial"), mac: nic?.mac ?? "", fingerprint: fp, bios: biosLine(readFirmwareFacts()), at: "" };
   return { ...cached, at: new Date().toISOString() };
 };
 /** Address of the interface that carries the default route, or "" when there is none (read from /proc/net/route). */
@@ -90,7 +90,7 @@ export const leadFor = (subject: string): Lead | null => {
 export interface Rendered { readonly text: string; readonly html: string }
 
 /** `subject` is the label first ("TRIAGE STARTED | model | serial | ip"); the machine card and the ssh block are added to every message. */
-export const renderMail = (subject: string, body: string, ctx: Ctx, ips: readonly string[]): Rendered => {
+export const renderMail = (subject: string, body: string, ctx: Ctx, ips: readonly string[], tag: { readonly type: string; readonly id: string } | null = null): Rendered => {
   const tone = toneOf(subject); const c = COLOR[tone];
   const title = subject.split(" | ")[0] ?? subject;
   const ip = ips[0] ?? "";
@@ -104,6 +104,7 @@ export const renderMail = (subject: string, body: string, ctx: Ctx, ips: readonl
     `${c.word}: ${title}`, "", ...(lead === null ? [] : ["IN PLAIN WORDS", `  ${lead.what}`, ...(lead.steps.length === 0 ? [] : ["", "WHAT TO DO", ...lead.steps.map((st, i) => `  ${i + 1}. ${st}`)]), "", "DETAILS (for technical people)"]), body.trim(), "", "-- THIS MACHINE --",
     `name:    ${host}${ip !== "" ? "" : "  (no address yet)"}`, `address: ${ips.length > 0 ? ips.join(", ") : "none yet; try " + host + ".local"}`, `model:   ${ctx.model || "unknown"}`, `serial:  ${ctx.serial || "unknown"}`, `mac:     ${ctx.mac || "unknown"}`, `bios:    ${ctx.bios || "unknown"}`,
     ...(ctx.fingerprint !== "" ? [`ssh host key: ${ctx.fingerprint}  (check it on first connect)`] : []), "", "-- HOW TO REACH IT (only if you want to look inside) --", "  Open a terminal (Windows Terminal, Terminal or PowerShell) on a computer on the same network and paste:", ...access.map((l) => `  ${l}`), "  Once logged in, type: device-ops oat top   (and to browse the telemetry traces, metrics and logs: device-ops otel)", "", `Sent ${ctx.at} by device-ops. Automated message; the machine does not read replies.`,
+    ...(tag === null ? [] : [`Message type ${tag.type}, id ${tag.id}. The same message in machine-readable form is the attachment fleet-message.json.`]),
   ].join("\n");
   const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(title)}</title></head>
 <body style="margin:0;padding:0;background:#f1f3f4;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f1f3f4" style="background:#f1f3f4;"><tr><td align="center" style="padding:20px 8px;">
@@ -113,7 +114,7 @@ ${leadHtml}${bodyToHtml(body)}
 <tr><td style="padding:16px 24px 4px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${c.soft}" style="background:${c.soft};border-radius:8px;"><tr><td style="padding:12px 16px;"><div style="${SANS}font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;padding-bottom:6px;">THIS MACHINE</div><table role="presentation" cellpadding="0" cellspacing="0" border="0">${row("Name", host)}${row("Address", ips.length > 0 ? ips.join(", ") : `none yet (try ${host}.local)`, true)}${row("Model", ctx.model)}${row("Serial", ctx.serial)}${row("BIOS / UEFI", ctx.bios, true)}${row("MAC", ctx.mac, true)}${row("SSH host key", ctx.fingerprint, true)}</table></td></tr></table></td></tr>
 <tr><td style="${SANS}padding:14px 24px 2px 24px;font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;">HOW TO REACH IT <span style="font-weight:400;letter-spacing:0;">(only if you want to look inside)</span></td></tr><tr><td style="${SANS}padding:4px 24px 4px 24px;font-size:14px;line-height:21px;color:#3c4043;">Open a terminal (Windows Terminal, Terminal or PowerShell) on a computer on the same network and paste the first line. Once logged in, type <b>device-ops oat top</b> to see the live screen, or <b>device-ops otel</b> to browse the telemetry (traces, metrics, logs).</td></tr>
 <tr><td style="padding:4px 24px 14px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#f1f3f4" style="${MONO}background:#f1f3f4;color:#202124;border:1px solid #dadce0;border-radius:6px;padding:12px 14px;white-space:pre-wrap;word-break:break-word;">${esc(access.join("\n"))}</td></tr></table></td></tr>
-<tr><td style="${SANS}padding:12px 24px 18px 24px;font-size:12px;color:#80868b;border-top:1px solid #e8eaed;">Sent ${esc(ctx.at)} by device-ops. Automated message; the machine does not read replies.</td></tr>
+<tr><td style="${SANS}padding:12px 24px 18px 24px;font-size:12px;color:#80868b;border-top:1px solid #e8eaed;">Sent ${esc(ctx.at)} by device-ops. Automated message; the machine does not read replies.${tag === null ? "" : `<br>Message type <span style="${MONO}">${esc(tag.type)}</span>, id <span style="${MONO}">${esc(tag.id)}</span>. The same message in machine-readable form is the attachment <b>fleet-message.json</b>.`}</td></tr>
 </table></td></tr></table></body></html>`;
   return { text, html };
 };
