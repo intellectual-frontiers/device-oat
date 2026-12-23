@@ -64,9 +64,11 @@ try {
   Vm 'command -v osqueryd >/dev/null || test -x /opt/osquery/bin/osqueryd' | Out-Null
   Check 'osquery is installed' ($vmCode -eq 0)
   Vm 'command -v otelcol-contrib >/dev/null' | Out-Null
+  Vm 'systemctl is-active otelcol-contrib || sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/$(id -u s-device-ops) systemctl --user is-active device-ops-otelcol' | Out-Null
+  Check 'the collector runs (its own service, or the account unit)' ($vmCode -eq 0)
   Check 'the collector is installed' ($vmCode -eq 0)
   # open device-query to the network for this test only, then ask it from this host
-  Vm "sudo sed -i 's/^DEVICE_PGDBP_HOST=.*/DEVICE_PGDBP_HOST=0.0.0.0/' /home/s-device-ops/.config/device-ops/pgdbp.env && sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/$(id -u s-device-ops) systemctl --user restart device-ops-pgdbp" | Out-Null
+  Vm "sudo sed -i 's/^DEVICE_PGDBP_HOST=.*/DEVICE_PGDBP_HOST=0.0.0.0/' /home/s-device-ops/.config/device-ops/pgdbp.env && sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/`$(id -u s-device-ops) systemctl --user restart device-ops-pgdbp" | Out-Null
   Start-Sleep 3
   $pw = ((Vm 'sudo cat /home/s-device-ops/.config/device-ops/pgdbp.env') -split "`n" | Where-Object { $_ -like 'DEVICE_PGDBP_PASSWORD=*' } | Select-Object -First 1) -replace '^DEVICE_PGDBP_PASSWORD=', ''
   $env:PGPASSWORD = ([string]$pw).Trim()
