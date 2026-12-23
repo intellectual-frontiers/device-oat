@@ -57,7 +57,7 @@ export const interrogate = async (paths: Paths, opts: { readonly telemetryEndpoi
       runId, scope: "interrogate", inventory, disks,
       memory: { tag: "not-run", why: "interrogate is read-only; use `device-oat test`" },
       cpu: { tag: "not-run", why: "interrogate is read-only; use `device-oat test`" },
-      thermal, kernel: await kernelHealth(), installOk: null,
+      thermal, kernel: await kernelHealth(),
     };
     const report = evaluate(evidence);
     const text = renderReport(report);

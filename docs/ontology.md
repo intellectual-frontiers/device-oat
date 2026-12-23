@@ -161,7 +161,7 @@ The reason for a finding, for example smart-failed, wear-high, stopped-for-heat 
 - id: `concept-finding-code`
 - source: src/domain/types.ts
 - code: `FindingCode` in `src/domain/types.ts`
-- cases: `smart-failed`, `selftest-failed`, `pending-sectors`, `uncorrectable-sectors`, `reallocated`, `nvme-critical`, `nvme-media-errors`, `wear-high`, `wear-moderate`, `surface-errors`, `disk-hot`, `disk-old`, `disk-crc`, `smart-missing`, `nvme-spare-low`, `memory-failed`, `cpu-failed`, `stopped-for-heat`, `hot-under-load`, `throttling`, `machine-check`, `kernel-errors`, `no-network-link`, `no-wired-port`, `low-ram`, `no-sensors`, `install-failed`, `memory-not-tested`, `memory-partial`, `cpu-not-tested`, `disk-not-tested`, `no-disks`, `component-vanished`, `load-reduced`, `simulated-temperature`, `not-remotely-manageable`, `remote-degraded`, `heat-outlier`
+- cases: `smart-failed`, `selftest-failed`, `pending-sectors`, `uncorrectable-sectors`, `reallocated`, `nvme-critical`, `nvme-media-errors`, `wear-high`, `wear-moderate`, `surface-errors`, `disk-hot`, `disk-old`, `disk-crc`, `smart-missing`, `nvme-spare-low`, `memory-failed`, `cpu-failed`, `stopped-for-heat`, `hot-under-load`, `throttling`, `machine-check`, `kernel-errors`, `no-network-link`, `no-wired-port`, `low-ram`, `no-sensors`, `memory-not-tested`, `memory-partial`, `cpu-not-tested`, `disk-not-tested`, `no-disks`, `component-vanished`, `load-reduced`, `simulated-temperature`, `not-remotely-manageable`, `remote-degraded`, `heat-outlier`
 
 ## Finding
 

@@ -9,7 +9,7 @@ import { ensureCommand, installCommand, uninstallCommand } from "./commands/inst
 import { opsCommand } from "./commands/ops.ts";
 import { OAT_BIN, sudoersText } from "./update/sudoers.ts";
 import { readAdoption } from "./update/selfupdate.ts";
-import { aptUpgradeCommand, binaryFingerprint, selfUpdateCommand, selfcheckCommand } from "./commands/updatecmd.ts";
+import { upgradePackagesCommand, binaryFingerprint, selfUpdateCommand, selfcheckCommand } from "./commands/updatecmd.ts";
 import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
 import { realHost } from "./live/host.ts";
 import { describe, differences, readLive } from "./live/reader.ts";
@@ -50,7 +50,7 @@ export type Command =
   | { readonly tag: "weekly" }
   | { readonly tag: "soak"; readonly now: boolean }
   | { readonly tag: "self-update"; readonly mode: "check" | "now" | "auto" }
-  | { readonly tag: "apt-upgrade" }
+  | { readonly tag: "upgrade-packages" }
   | { readonly tag: "sudoers" }
   | { readonly tag: "login-watch" }
   | { readonly tag: "install" }
@@ -96,7 +96,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "weekly": return { tag: "weekly" };
     case "soak": return { tag: "soak", now: rest.includes("--now") };
     case "self-update": return { tag: "self-update", mode: rest.includes("--now") ? "now" : rest.includes("--auto") ? "auto" : "check" };
-    case "apt-upgrade": return { tag: "apt-upgrade" };
+    case "upgrade-packages": return { tag: "upgrade-packages" };
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
     case "install": return { tag: "install" };
@@ -155,7 +155,7 @@ const HELP_OPS = `device-ops: operations on a machine (the acceptance tests are 
   sudo device-ops ensure                use the osquery and OpenTelemetry collector that are there or install them device-wide; install or upgrade device-query in /opt/device-query and device-oat in the account's home; write the units
   device-ops otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
   device-ops self-update [--check|--now|--auto]   pull the latest release (sha256 checked against the published digest), self-check, roll back on trouble; --auto only acts on an adopted box
-  device-ops apt-upgrade                Debian package upgrade (no removals), says if a reboot is needed
+  device-ops upgrade-packages                Package upgrade with the distribution's package manager (no removals), says if a reboot is needed
   device-ops paths                      where configuration, code and state live
   device-ops logins                     the latest login events
   device-ops version                    the version of this program
@@ -175,7 +175,7 @@ const latestRun = (runs: string): string | null => { try { return readdirSync(ru
 
 export type Program = "device-ops" | "device-oat";
 /** The commands of device-ops; every other command belongs to device-oat. `help`, `version` and `unknown` belong to both. */
-const OPS_TAGS: ReadonlySet<string> = new Set(["install", "uninstall", "ensure", "ops", "self-update", "apt-upgrade", "sudoers", "login-watch", "logins", "selfcheck", "otel", "otel-config", "paths"]);
+const OPS_TAGS: ReadonlySet<string> = new Set(["install", "uninstall", "ensure", "ops", "self-update", "upgrade-packages", "sudoers", "login-watch", "logins", "selfcheck", "otel", "otel-config", "paths"]);
 const BOTH_TAGS: ReadonlySet<string> = new Set(["help", "version", "unknown"]);
 
 export const main = async (argv: readonly string[], program: Program = "device-oat"): Promise<number> => {
@@ -231,7 +231,7 @@ export const main = async (argv: readonly string[], program: Program = "device-o
     case "firmware-facts": console.log(renderFacts(readFirmwareFacts())); return 0;
     case "otel": return otelBrowser(paths);
     case "self-update": return selfUpdateCommand(paths, cmd.mode);
-    case "apt-upgrade": return aptUpgradeCommand(paths);
+    case "upgrade-packages": return upgradePackagesCommand(paths);
     case "login-watch": return loginWatch(paths);
     case "ensure": return ensureCommand(process.execPath);
     case "install": return installCommand(process.execPath);   // @satisfies 031-FR-002

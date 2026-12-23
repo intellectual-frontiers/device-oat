@@ -1,4 +1,4 @@
-/** CLI side of spec 024: self-update (signed release or signed git tag), apt-upgrade, selfcheck. Everything it changes is mailed. */
+/** CLI side of spec 024: self-update (signed release or signed git tag), upgrade-packages, selfcheck. Everything it changes is mailed. */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -86,13 +86,13 @@ export const adoptCommand = async (paths: Paths, what: "manual" | "auto" | "none
 };
 
 // @satisfies 024-FR-008
-/** Debian package upgrade (upgrade only, no removals), refused while a test runs; says whether a reboot is needed. */
-export const aptUpgradeCommand = async (paths: Paths): Promise<number> => {
+/** Package upgrade with the distribution's package manager (upgrade only, no removals), refused while a test runs; says whether a reboot is needed. */
+export const upgradePackagesCommand = async (paths: Paths): Promise<number> => {
   const busy = lockBusy(paths); if (busy !== null) { console.log(`not now: ${busy}`); return EXIT_NOT_NOW; }
   const line = await applyUpdates(paths.var);
   const reboot = existsSync("/run/reboot-required") ? " A reboot is needed (the machine will NOT reboot by itself)." : "";
-  console.log(`Debian updates: ${line}.${reboot}`);
-  await sendNotice(paths, "DEBIAN UPDATES", `Debian updates: ${line}.${reboot}`);
+  console.log(`Package updates: ${line}.${reboot}`);
+  await sendNotice(paths, "PACKAGE UPDATES", `Package updates: ${line}.${reboot}`);
   return line.startsWith("FAILED") ? 1 : 0;
 };
 

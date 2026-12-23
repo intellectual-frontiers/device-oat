@@ -51,27 +51,26 @@ export const installPlan = (sha256: string): readonly Step[] => [
 ];
 
 // @satisfies 031-FR-010
-/** What `ensure` has to do, given what it found: a program that is already on the machine is used where it is, a missing one is installed device-wide, device-query is installed or upgraded to this release, and the units are written for the paths in use. `version` is the release of this binary; `queryVersion` the installed device-query, or null. */
-export const ensurePlan = (found: Found, version: string, queryVersion: string | null, oatVersion: string | null, password: string): { readonly steps: readonly Step[]; readonly used: Found } => {
+/** What `ensure` installs, given what it found: a program that is already on the machine is left alone, a missing one is installed in the way the distribution installs software, device-query is installed or upgraded to this release, and so is device-oat. `version` is the release of this binary; `queryVersion` and `oatVersion` are the installed ones, or null. */
+export const ensureInstallSteps = (found: Found, version: string, queryVersion: string | null, oatVersion: string | null): readonly Step[] => {
   const steps: Step[] = [];
-  const used: Record<string, string | null> = { ...found };
-  for (const t of tools()) {
-    if (found[t.name] === null || found[t.name] === undefined) { steps.push({ tag: "tool", tool: t }); used[t.name] = t.entry; }
-  }
+  for (const t of tools()) if (found[t.name] === null || found[t.name] === undefined) steps.push({ tag: "tool", tool: t });
   if (queryVersion === null || compareVersions(queryVersion, version) < 0) {
     steps.push({ tag: "dir", path: `${QUERY_DIR}/bin`, mode: 0o755, owner: "root" });
     steps.push({ tag: "asset", asset: releaseAsset("device-pgdbp", version), to: PGDBP, owner: "root" });
     steps.push({ tag: "file", path: PGDBP_VERSION_FILE, text: `${version}\n`, mode: 0o644, keep: false, owner: "root" });
   }
   if (oatVersion === null || compareVersions(oatVersion, version) < 0) steps.push({ tag: "asset", asset: releaseAsset("device-oat", version), to: OAT_BIN, owner: "account" });
-  steps.push(
-    { tag: "file", path: `${CONFIG_DIR}/installed`, text: "installed\n", mode: 0o644, keep: false, owner: "account" },
-    { tag: "file", path: OTELCOL_CONFIG, text: otelcolConfig(STATE_DIR), mode: 0o600, keep: false, owner: "account" },
-    { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n`, mode: 0o600, keep: true, owner: "account" },
-    ...units(used).map((u): Step => ({ tag: "unit", path: `${UNIT_DIR}/${u.name}`, text: u.text, enable: u.enable })),
-  );
-  return { steps, used };
+  return steps;
 };
+
+/** The configuration and units for the programs in use at the paths in `used` (found before, or where the install put them). */
+export const ensureConfigSteps = (used: Found, password: string): readonly Step[] => [
+  { tag: "file", path: `${CONFIG_DIR}/installed`, text: "installed\n", mode: 0o644, keep: false, owner: "account" },
+  { tag: "file", path: OTELCOL_CONFIG, text: otelcolConfig(STATE_DIR), mode: 0o600, keep: false, owner: "account" },
+  { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n`, mode: 0o600, keep: true, owner: "account" },
+  ...units(used).map((u): Step => ({ tag: "unit", path: `${UNIT_DIR}/${u.name}`, text: u.text, enable: u.enable })),
+];
 
 /** What uninstall removes from the account: the units, sudoers file, the account and its home. Programs installed device-wide by `ensure` stay, since other things may use them. */
 export const uninstallPlan = (): readonly string[] => [`${UNIT_DIR}/*`, SUDOERS_PATH, HOME, `account ${ACCOUNT}`];

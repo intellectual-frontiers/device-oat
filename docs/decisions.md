@@ -377,7 +377,7 @@ Check: `bun test test/guard.test.ts`
 
 2026-12-22 · scope: device, images · articles: art-never-silent
 
-Decision: No. Spec 024: signed releases (or signed git tags) are applied by `device-oat self-update` with a self-check and rollback, Debian packages by `device-oat apt-upgrade`, both reachable over ssh without a stick. v0.31 is skipped; this ships in v0.32.
+Decision: No. Spec 024: signed releases (or signed git tags) are applied by `device-oat self-update` with a self-check and rollback, Debian packages by `device-oat upgrade-packages`, both reachable over ssh without a stick. v0.31 is skipped; this ships in v0.32.
 
 Owner's words: also, update v0.31+ to be able to accept sudo commands and allow `s-device-oat` to do software upgrades directly from clone or other approaches. it's silly to require the stick for every upgrade.
 
@@ -654,3 +654,13 @@ Owner's words: first, review this new strategy:
 * `device-ops` is the single binary that does any operational tasks and `device-oat` does all acceptance testing tasks and `device-query`
 
 Check: NOT YET BUILT: the split into device-ops and device-oat, device-ops ensure, and the repository rename
+
+## dec-62: Where does ensure install programs, and is anything Debian-only?
+
+2026-12-23 · scope: device · articles: art-permanent
+
+Decision: A missing program is installed the way the distribution installs software, in the default place for it: its own .deb or .rpm package (osquery in /opt/osquery, the collector in /usr/bin), or without such a package manager its plain archive in the default place (/opt/osquery, /usr/local/bin). Only device-query goes to /opt/device-query. Nothing in device-ops or device-oat is Debian-only: packages are installed and upgraded with apt, dnf, zypper or pacman, whichever the machine has.
+
+Owner's words: when `device-ops ensure` installs popular packages, do so in their default suggested locations not necessarily under /opt; also, is there anything in `device-ops`/`device-oat` that Debian-exclusive or would it work in any distro?
+
+Check: NOT YET BUILT: a test of ensure and upgrade-packages on a Fedora and a Debian machine

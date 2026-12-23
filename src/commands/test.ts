@@ -362,7 +362,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       try { writeAtomic(join(paths.var, "heat-curve.json"), JSON.stringify({ cpu: inventory.cpu.model, ...curve, judgement: j, at: now() })); } catch { /* evidence only */ }
       if (j.tag === "outlier") curveFindings.push({ severity: "warn", code: "heat-outlier", message: `Heats differently from known-good machines of this model: ${j.why}. Check fan, dust, thermal paste.`, subject: { tag: "machine" } });
     }
-    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), installOk: null, remote: [...(await remoteFindings(paths)), ...curveFindings], vanished: [...new Map(missing.map((m) => [`${m.kind}|${m.id}`, m])).values()] };
+    const evidence: Evidence = { runId, scope: "full", inventory, disks, memory, cpu, thermal: wd.summary(), kernel: await kernelHealth(), remote: [...(await remoteFindings(paths)), ...curveFindings], vanished: [...new Map(missing.map((m) => [`${m.kind}|${m.id}`, m])).values()] };
     const report = evaluate(evidence);
     const text = renderReport(report);
     setStep("report");

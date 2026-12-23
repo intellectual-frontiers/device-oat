@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { type Paths } from "../core/paths.ts";
 import { isOpsVerb, opsVerbs, type OpsVerb } from "../update/sudoers.ts";
-import { adoptCommand, aptUpgradeCommand, EXIT_NOT_ADOPTED, selfUpdateCommand } from "./updatecmd.ts";
+import { adoptCommand, upgradePackagesCommand, EXIT_NOT_ADOPTED, selfUpdateCommand } from "./updatecmd.ts";
 import { ensureCommand } from "./install.ts";
 import { sendNotice } from "./notice.ts";
 import { readAdoption } from "../update/selfupdate.ts";
@@ -29,7 +29,7 @@ const runVerb = async (paths: Paths, verb: OpsVerb, runSoak: () => Promise<numbe
     case "adopt-manual": return adoptCommand(paths, "manual");
     case "adopt-auto": return adoptCommand(paths, "auto");
     case "unadopt": return adoptCommand(paths, "none");
-    case "apt-upgrade": return aptUpgradeCommand(paths);
+    case "upgrade-packages": return upgradePackagesCommand(paths);
     case "soak-now": return runSoak();
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["restart", "device-oat-otelcol.service"]).status ?? 1;
     default: return assertNever(verb, "OpsVerb");

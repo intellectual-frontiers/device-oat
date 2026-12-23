@@ -90,7 +90,6 @@ const machineFindings = (e: Evidence): { readonly findings: readonly Finding[]; 
   else if (!wired.some((n) => n.link)) out.push(f("warn", "no-network-link", "no network link detected on any wired port", m));
   if (e.inventory.memory.totalMiB > 0 && e.inventory.memory.totalMiB < 3800) out.push(f("warn", "low-ram", `only ${e.inventory.memory.totalMiB} MiB of RAM`, m));
   out.push(...(e.remote ?? []));
-  if (e.installOk === false) out.push(f("warn", "install-failed", "the Debian install failed; the disk was erased and has no operating system", m));
   if (e.scope === "full" && e.disks.length === 0) out.push(f("warn", "no-disks", "no disk was listed, so no disk was tested (the disk listing may have failed)", m));
   for (const v of e.vanished ?? []) out.push(f("fail", "component-vanished", `${v.kind} ${v.detail || v.id} was present before the tests and disappeared during them`, m));
   return { findings: out, heatStop };

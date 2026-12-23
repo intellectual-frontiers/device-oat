@@ -28,5 +28,5 @@ export const evidence = (o: Partial<Evidence> = {}): Evidence => ({
   disks: [disk()],
   memory: { tag: "passed", data: { testedMiB: 8000, passes: 2, seconds: seconds(100) } },
   cpu: { tag: "passed", data: { seconds: seconds(1800), peakCpu: celsius(70), minMHz: 2000, throttleEvents: 0 } },
-  thermal: thermal(), kernel: { errorLines: 0, machineChecks: 0 }, installOk: null, ...o,
+  thermal: thermal(), kernel: { errorLines: 0, machineChecks: 0 }, ...o,
 });

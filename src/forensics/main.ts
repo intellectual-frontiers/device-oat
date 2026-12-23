@@ -1,5 +1,5 @@
 /**
- * Forensic logging on a Debian machine, run by Bun as root: `check` (default) or `apply` set it up; `heartbeat`, `boot` and `stop` are what the units run;
+ * Forensic logging on a Linux machine, run by Bun as root: `check` (default) or `apply` set it up; `heartbeat`, `boot` and `stop` are what the units run;
  * `shell` is the one command the reader's account may run over SSH; `status` prints the last verdicts.
  *
  * @module

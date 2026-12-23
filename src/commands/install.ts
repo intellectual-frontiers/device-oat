@@ -3,9 +3,9 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { ensurePlan, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
-import { PGDBP_VERSION_FILE, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
+import { basename, dirname, join } from "node:path";
+import { ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
+import { PGDBP_VERSION_FILE, releaseUrl, tools, type Artifact, type Found, type Tool } from "../install/tools.ts";
 import { OAT_BIN } from "../update/sudoers.ts";
 import { ACCOUNT, HOME } from "../update/sudoers.ts";
 import { decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
@@ -30,18 +30,37 @@ const download = async (url: string): Promise<Uint8Array | null> => {
   try { const r = await fetch(url, { redirect: "follow" }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
 };
 
-/** Download a third-party archive, accept it only with its pinned sha256, unpack it into its directory (replaced whole). */
+/** Downloads a file and returns its path in a fresh temporary directory, or null when it is missing or its sha256 differs from the pin. */
+const fetchVerified = async (name: string, a: Artifact): Promise<string | null> => {
+  const bytes = await download(a.url);
+  if (bytes === null) { console.error(`could not download ${name} from ${a.url}`); return null; }
+  if (sha256Hex(bytes) !== a.sha256) { console.error(`${name}: the download does not match its pinned sha256; nothing was installed`); return null; }
+  const file = join(mkdtempSync(join(tmpdir(), "device-ops-")), basename(new URL(a.url).pathname));
+  writeFileSync(file, bytes); return file;
+};
+
+/** "deb" where apt and dpkg are, "rpm" where dnf or zypper and rpm are, else null (a plain archive is used). */
+export const packageFamily = (): "deb" | "rpm" | null => (have("apt-get") && have("dpkg") ? "deb" : (have("dnf") || have("zypper")) && have("rpm") ? "rpm" : null);
+
+/** Installs a missing program the way this distribution installs software: its own package, which puts it where the package puts it, or without a package manager of that kind the plain archive in the default place for it. Every file is accepted only with its pinned sha256. */
 const installTool = async (t: Tool): Promise<number> => {
-  const bytes = await download(t.url);
-  if (bytes === null) { console.error(`could not download ${t.name} from ${t.url}`); return 1; }
-  if (sha256Hex(bytes) !== t.sha256) { console.error(`${t.name}: the download does not match its pinned sha256; nothing was installed`); return 1; }
-  const tmp = mkdtempSync(join(tmpdir(), "device-oat-")); const file = join(tmp, "archive.tar.gz");
+  const family = packageFamily();
+  const pkg = family === "deb" ? t.deb : family === "rpm" ? t.rpm : null;
+  if (pkg !== null) {
+    const file = await fetchVerified(t.name, pkg); if (file === null) return 1;
+    try {
+      const code = family === "deb" ? sh("apt-get", ["install", "-y", file]) : have("dnf") ? sh("dnf", ["install", "-y", file]) : sh("zypper", ["--non-interactive", "--no-gpg-checks", "install", file]);
+      if (code !== 0) return code;
+      if (t.stopPackagedService !== null) quiet("systemctl", ["disable", "--now", `${t.stopPackagedService}.service`]);   // the units of device-ops run the program; the package's own service would clash
+      return 0;
+    } finally { rmSync(dirname(file), { recursive: true, force: true }); }
+  }
+  const file = await fetchVerified(t.name, t.tar); if (file === null) return 1;
   try {
-    writeFileSync(file, bytes); rmSync(t.dir, { recursive: true, force: true }); mkdirSync(t.dir, { recursive: true });
-    if (sh("tar", ["xzf", file, "-C", t.dir, `--strip-components=${t.strip}`]) !== 0 || !existsSync(t.entry)) { console.error(`${t.name}: the archive does not hold ${t.entry}`); return 1; }
-    chmodSync(t.entry, 0o755);
-  } finally { rmSync(tmp, { recursive: true, force: true }); }
-  return 0;
+    mkdirSync(t.tar.dir, { recursive: true });
+    if (sh("tar", ["xzf", file, "-C", t.tar.dir, `--strip-components=${t.tar.strip}`, ...(t.tar.dir === "/usr/local/bin" ? [t.name] : [])]) !== 0 || !existsSync(t.entry)) { console.error(`${t.name}: the archive does not hold ${t.entry}`); return 1; }
+    chmodSync(t.entry, 0o755); return 0;
+  } finally { rmSync(dirname(file), { recursive: true, force: true }); }
 };
 
 /** A program of this release (`device-pgdbp`, `device-oat`) is an asset of the GitHub release of this binary's version; GitHub's published digest is the check. */
@@ -83,13 +102,15 @@ const runAll = async (steps: readonly Step[], binary: string): Promise<number> =
   return 0;
 };
 
-/** Discover what is on the machine, install what is missing, bring device-query and device-oat to this release, and write the units for the paths in use. */
+/** Discover what is on the machine, install what is missing, bring device-query and device-oat to this release, then discover again (an install puts a program where its package says) and write the configuration and units for the paths in use. */
 export const ensureCommand = async (binary: string): Promise<number> => {
   if (process.getuid?.() !== 0) { console.error("run as root: sudo device-ops ensure"); return 1; }
-  const found = discover();
-  const { steps, used } = ensurePlan(found, VERSION, installedVersion(PGDBP_VERSION_FILE), oatVersion(), randomBytes(24).toString("hex"));
-  for (const [name, path] of Object.entries(used)) console.log(`${name}: ${found[name] !== null && found[name] !== undefined ? `using ${path}` : `not found, installing to ${path}`}`);
-  const code = await runAll(steps, binary);
+  const before = discover();
+  for (const t of tools()) console.log(`${t.name}: ${before[t.name] !== null && before[t.name] !== undefined ? `using ${before[t.name]}` : `not found, installing${packageFamily() === null ? " from its archive" : ` with ${packageFamily()}`}`}`);
+  let code = await runAll(ensureInstallSteps(before, VERSION, installedVersion(PGDBP_VERSION_FILE), oatVersion()), binary);
+  if (code !== 0) return code;
+  const used = discover();
+  code = await runAll(ensureConfigSteps(used, randomBytes(24).toString("hex")), binary);
   if (code === 0) sh("systemctl", [`--machine=${ACCOUNT}@.host`, "--user", "daemon-reload"]);
   return code;
 };

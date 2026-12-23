@@ -28,7 +28,6 @@ describe("verdict", () => {
     const w = (n: number) => evaluate(evidence({ disks: [disk({ ...goodSmart, wearPercent: n as never })] })).disks[0]?.verdict;
     expect([w(60), w(75), w(90)]).toEqual(["pass", "warn", "fail"]);
   });
-  test("a failed install is only a warning", () => expect(tag(evidence({ installOk: false }))).toBe("reuse-with-caution"));
   test("no wired link is a caution", () => {
     const e = evidence(); const inv = { ...e.inventory, network: e.inventory.network.map((n) => ({ ...n, link: false })) };
     expect(tag({ ...e, inventory: inv })).toBe("reuse-with-caution");

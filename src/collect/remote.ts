@@ -49,7 +49,7 @@ export const gatherRemote = async (mailSent: boolean): Promise<RemoteFacts> => {
   const metrics = await fetch("http://127.0.0.1:9464/metrics", { signal: AbortSignal.timeout(4000) }).then((r) => r.ok).catch(() => false);
   return {
     sshListening: await listening(22), hasAddress, hasRoute: route.tag === "ok" && route.value.stdout.trim() !== "",
-    dnsWorks: await ok("getent", ["hosts", "deb.debian.org"]), firewallAllowsSsh: nft.tag === "ok" ? /dport 22\b/.test(nft.value.stdout) : false,
+    dnsWorks: await ok("getent", ["hosts", "github.com"]), firewallAllowsSsh: nft.tag === "ok" ? /dport 22\b/.test(nft.value.stdout) : false,
     mailDelivered: mailSent, clockSynced: clock.tag === "ok" && clock.value.stdout.trim() === "yes",
     remoteLoginSeen: await loginSeen(), hardwareWatchdog: existsSync("/dev/watchdog"),
     collectorUp: await listening(4318), metricsUp: metrics, watchAccount: existsSync("/home/s-device-ops/.ssh/authorized_keys"),

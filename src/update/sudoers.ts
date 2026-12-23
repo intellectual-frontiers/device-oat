@@ -5,7 +5,7 @@ export const BIN: string = `${HOME}/.local/bin/device-ops`;
 export const OAT_BIN: string = `${HOME}/.local/bin/device-oat`;
 
 /** The only verbs of `device-ops ops <verb>`: each is mailed and logged, then run. Anything else is refused. */
-export const opsVerbs = ["ensure", "self-update-check", "self-update-now", "adopt-manual", "adopt-auto", "unadopt", "apt-upgrade", "soak-now", "restart-otelcol"] as const;
+export const opsVerbs = ["ensure", "self-update-check", "self-update-now", "adopt-manual", "adopt-auto", "unadopt", "upgrade-packages", "soak-now", "restart-otelcol"] as const;
 export type OpsVerb = (typeof opsVerbs)[number];
 export const isOpsVerb = (s: string): s is OpsVerb => opsVerbs.some((v) => v === s);
 

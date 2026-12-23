@@ -2,15 +2,18 @@
 import { pins } from "../../model/pins.ts";
 import { VERSION } from "../version.ts";
 
-/** A third-party program in a release archive, installed device-wide only when none is found on the machine. */
+/** One downloadable file and the sha256 it is accepted by. */
+export interface Artifact { readonly url: string; readonly sha256: string }
+
+/** A third-party program that is not part of the distribution. When none is found on the machine it is installed in the way that distribution installs software: its own package (.deb or .rpm, put where that package puts it), or, with no package manager of that kind, the plain archive in the default place for such a program. */
 export interface Tool {
   readonly name: string;
-  readonly candidates: readonly string[];                // where an existing one is looked for, in order
-  readonly url: string;
-  readonly sha256: string;
-  readonly dir: string;                                  // where the archive is unpacked
-  readonly strip: number;                                // leading path parts removed from the archive's names
-  readonly entry: string;                                // the program once unpacked
+  readonly candidates: readonly string[];                // where an existing one is looked for, in order; the first is where its package puts it
+  readonly deb: Artifact | null;
+  readonly rpm: Artifact | null;
+  readonly tar: Artifact & { readonly dir: string; readonly strip: number };   // the archive is unpacked into `dir`
+  readonly entry: string;                                // the program once the archive is unpacked
+  readonly stopPackagedService: string | null;           // a service the package starts that would clash with the units of device-ops
 }
 
 export const RELEASE_REPO = "intellectual-frontiers/device-ops";
@@ -26,10 +29,29 @@ const pinned = (name: string): { readonly version: string; readonly sha256: stri
 
 export const tools = (): readonly Tool[] => {
   const osq = pinned("osquery"), col = pinned("otelcol-contrib"), tui = pinned("otel-tui");
+  const gh = "https://github.com";
+  const osqBase = `${gh}/osquery/osquery/releases/download/${osq.version}`;
+  const colBase = `${gh}/open-telemetry/opentelemetry-collector-releases/releases/download/v${col.version}`;
   return [
-    { name: "osquery", candidates: ["/opt/osquery/bin/osqueryd", "/usr/bin/osqueryd", "/usr/local/bin/osqueryd"], url: `https://github.com/osquery/osquery/releases/download/${osq.version}/osquery-${osq.version}_1.linux_x86_64.tar.gz`, sha256: osq.sha256, dir: "/opt/osquery", strip: 2, entry: "/opt/osquery/bin/osqueryd" },
-    { name: "otelcol-contrib", candidates: ["/opt/otelcol/otelcol-contrib", "/usr/bin/otelcol-contrib", "/usr/local/bin/otelcol-contrib"], url: `https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${col.version}/otelcol-contrib_${col.version}_linux_amd64.tar.gz`, sha256: col.sha256, dir: "/opt/otelcol", strip: 0, entry: "/opt/otelcol/otelcol-contrib" },
-    { name: "otel-tui", candidates: ["/opt/otel-tui/otel-tui", "/usr/local/bin/otel-tui"], url: `https://github.com/ymtdzzz/otel-tui/releases/download/v${tui.version}/otel-tui_Linux_x86_64.tar.gz`, sha256: tui.sha256, dir: "/opt/otel-tui", strip: 0, entry: "/opt/otel-tui/otel-tui" },
+    {
+      name: "osquery", candidates: ["/opt/osquery/bin/osqueryd", "/usr/bin/osqueryd", "/usr/local/bin/osqueryd"],
+      deb: { url: `${osqBase}/osquery_${osq.version}-1.linux_amd64.deb`, sha256: osq.sha256 },
+      rpm: { url: `${osqBase}/osquery-${osq.version}-1.linux.x86_64.rpm`, sha256: "e89e804878d922c6322bdd8fe4f61f1b40ebbcff904261434fbcfb2bc8fd0d1e" },
+      tar: { url: `${osqBase}/osquery-${osq.version}_1.linux_x86_64.tar.gz`, sha256: "3b9583cc037a2c5a7405d567083398103256a42e0fcfd026a11cc7aef410c772", dir: "/opt/osquery", strip: 2 },
+      entry: "/opt/osquery/bin/osqueryd", stopPackagedService: "osqueryd",
+    },
+    {
+      name: "otelcol-contrib", candidates: ["/usr/bin/otelcol-contrib", "/usr/local/bin/otelcol-contrib", "/opt/otelcol/otelcol-contrib"],
+      deb: { url: `${colBase}/otelcol-contrib_${col.version}_linux_amd64.deb`, sha256: col.sha256 },
+      rpm: { url: `${colBase}/otelcol-contrib_${col.version}_linux_amd64.rpm`, sha256: "8007fbf9496915c8833646bf0bda75749e1fadfc4231a1d6d32d882701cf5a68" },
+      tar: { url: `${colBase}/otelcol-contrib_${col.version}_linux_amd64.tar.gz`, sha256: "292ac0d698e80282ec3d848238ffd6976c3cb97c3c169dec955754efc2293e71", dir: "/usr/local/bin", strip: 0 },
+      entry: "/usr/local/bin/otelcol-contrib", stopPackagedService: "otelcol-contrib",
+    },
+    {
+      name: "otel-tui", candidates: ["/usr/local/bin/otel-tui", "/usr/bin/otel-tui"], deb: null, rpm: null,
+      tar: { url: `${gh}/ymtdzzz/otel-tui/releases/download/v${tui.version}/otel-tui_Linux_x86_64.tar.gz`, sha256: tui.sha256, dir: "/usr/local/bin", strip: 0 },
+      entry: "/usr/local/bin/otel-tui", stopPackagedService: null,
+    },
   ];
 };
 

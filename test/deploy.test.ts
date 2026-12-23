@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ensurePlan, installPlan, uninstallPlan, units, SUDOERS_PATH, TOOL_PACKAGES } from "../src/install/deploy.ts";
+import { ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, units, SUDOERS_PATH, TOOL_PACKAGES } from "../src/install/deploy.ts";
 import { tools } from "../src/install/tools.ts";
 
 // @satisfies 031-FR-002
@@ -14,23 +14,36 @@ test("install plan: one account, everything of it under its home, sudoers pinned
 });
 
 // @satisfies 031-FR-010
-test("ensure: what is found is used where it is, what is missing is installed device-wide", () => {
+test("ensure: what is found is used where it is, what is missing is installed, as the distribution does it", () => {
   const all = Object.fromEntries(tools().map((t) => [t.name, `/usr/bin/${t.name}`]));
   const none = Object.fromEntries(tools().map((t) => [t.name, null]));
-  const present = ensurePlan(all, "0.37.0", "0.37.0", "0.37.0", "pw");
-  expect(present.steps.some((s) => s.tag === "tool" || s.tag === "asset")).toBe(false);
-  const text = present.steps.filter((s) => s.tag === "unit").map((s) => s.tag === "unit" ? s.text : "").join("\n");
+  expect(ensureInstallSteps(all, "0.37.0", "0.37.0", "0.37.0")).toEqual([]);
+  const text = ensureConfigSteps({ osquery: "/usr/bin/osqueryd", "otelcol-contrib": "/usr/bin/otelcol-contrib" }, "pw").filter((s) => s.tag === "unit").map((s) => s.tag === "unit" ? s.text : "").join("\n");
   expect(text).toContain("/usr/bin/otelcol-contrib --config=");
-  expect(text).toContain("--osqueryi /usr/bin/osquery ");
-  const bare = ensurePlan(none, "0.37.0", null, null, "pw");
-  expect(bare.steps.filter((s) => s.tag === "tool").map((s) => s.tag === "tool" ? s.tool.name : "")).toEqual(["osquery", "otelcol-contrib", "otel-tui"]);
-  for (const s of bare.steps) if (s.tag === "tool") { expect(s.tool.sha256).toMatch(/^[0-9a-f]{64}$/); expect(s.tool.dir.startsWith("/opt/")).toBe(true); }
-  expect(bare.steps.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.asset : "")).toEqual(["device-pgdbp-0.37.0-linux-x64", "device-oat-0.37.0-linux-x64"]);
-  const old = ensurePlan(all, "0.38.0", "0.37.0", "0.38.0", "pw");
-  expect(old.steps.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.to : "")).toEqual(["/opt/device-query/bin/device-pgdbp"]);
+  expect(text).toContain("--osqueryi /usr/bin/osqueryd ");
+  const bare = ensureInstallSteps(none, "0.37.0", null, null);
+  expect(bare.filter((s) => s.tag === "tool").map((s) => s.tag === "tool" ? s.tool.name : "")).toEqual(["osquery", "otelcol-contrib", "otel-tui"]);
+  for (const s of bare) if (s.tag === "tool") for (const a of [s.tool.deb, s.tool.rpm, s.tool.tar]) if (a !== null) expect(a.sha256).toMatch(/^[0-9a-f]{64}$/);
+  const osq = tools()[0]; expect(osq?.deb !== null && osq?.rpm !== null && osq?.tar.dir === "/opt/osquery").toBe(true);   // osquery's own package puts it in /opt/osquery; the others go to /usr
+  expect(tools().filter((t) => t.name !== "osquery").every((t) => t.tar.dir === "/usr/local/bin")).toBe(true);
+  expect(bare.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.asset : "")).toEqual(["device-pgdbp-0.37.0-linux-x64", "device-oat-0.37.0-linux-x64"]);
+  const old = ensureInstallSteps(all, "0.38.0", "0.37.0", "0.38.0");
+  expect(old.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.to : "")).toEqual(["/opt/device-query/bin/device-pgdbp"]);
 });
 
 test("units: the collector, device-query and the login watch stay up; the acceptance checks run by timers", () => {
   const names = units({ osquery: "/o", "otelcol-contrib": "/c" }).map((u) => u.name);
   expect(names).toContain("device-ops-pgdbp.service"); expect(names).toContain("device-ops-weekly.timer");
+});
+
+import { countPending, detectManager, managers } from "../src/install/pkgmgr.ts";
+test("package managers: the same sentence on any distribution", () => {
+  const apt = managers[0], dnf = managers[1], zyp = managers[2], pac = managers[3];
+  if (apt === undefined || dnf === undefined || zyp === undefined || pac === undefined) throw new Error("managers");
+  expect(countPending(apt, "Inst libc6 [1] (2 x)\nInst bash [1] (2 y)\nConf libc6\n")).toBe(2);
+  expect(countPending(dnf, "\nkernel.x86_64   6.1.2-1.fc40   updates\nbash.x86_64   5.2-3.fc40   updates\n")).toBe(2);
+  expect(countPending(zyp, "S | Repository | Name | Current | Available\nv | repo-oss | bash | 5.1 | 5.2 | x86_64\n")).toBe(1);
+  expect(countPending(pac, "bash 5.2-1 -> 5.2-2\nlinux 6.1-1 -> 6.1-2\n")).toBe(2);
+  expect(detectManager((p) => p === "dnf")?.name).toBe("dnf");
+  expect(detectManager(() => false)).toBeNull();
 });
