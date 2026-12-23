@@ -11,3 +11,9 @@ Build the image (needs `xorriso`, `cpio`, `isolinux`, `openssl`, Bun):
     bun make-iso.ts --iso debian-13-netinst.iso --sha512 <hex from debian.org> --out device-ops-debian-13.iso [--mail-conf mail.conf]
 
 Write the image to a stick with `dd`, Rufus or balenaEtcher. Nothing in the image is a secret: the default password is the expired `changeme`, and a `mail.conf` you pass in holds addresses only.
+
+## At the installer
+
+- Press Enter on the first menu entry. With one internal disk the installer goes straight to its "write the changes to disks?" question (default No). The stick itself is never offered as a target.
+- With two or more internal disks it first shows the partitioning methods: choose "Guided - use entire disk", then pick the disk by its size and model, then confirm. Other disks are left untouched (tested).
+- After the reboot log in on the console as `s-prime` with `changeme`, change the password when asked, and run `./device-ops-bootstrap.sh`.
