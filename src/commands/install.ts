@@ -63,7 +63,25 @@ const installTool = async (t: Tool): Promise<number> => {
 };
 
 /** A program of this release (`device-pgdbp`, `device-oat`) is an asset of the GitHub release of this binary's version; GitHub's published digest is the check. */
+let releaseDir: string | null = null;   // `--from DIR`: an offline release folder (the files of a release and its SHA256SUMS), for machines that cannot reach GitHub
+
+/** The asset from an offline release folder, accepted only with the sha256 that the folder's SHA256SUMS names for it. */
+const assetFromFolder = (dir: string, asset: string): Uint8Array | null => {
+  try {
+    const sums = readFileSync(join(dir, "SHA256SUMS"), "utf8");
+    const want = expectedSha256({ name: asset, url: asset, digest: null }, sums);
+    const bytes = new Uint8Array(readFileSync(join(dir, asset)));
+    return want !== null && sha256Hex(bytes) === want ? bytes : null;
+  } catch { return null; }
+};
+
 const installAsset = async (asset: string, to: string, owner: "account" | "root"): Promise<number> => {
+  if (releaseDir !== null) {
+    const bytes = assetFromFolder(releaseDir, asset);
+    if (bytes === null) { console.error(`${asset}: not in ${releaseDir}, or not matching its SHA256SUMS; nothing was installed`); return 1; }
+    mkdirSync(dirname(to), { recursive: true }); writeFileSync(`${to}.new`, bytes, { mode: 0o755 }); renameSync(`${to}.new`, to);
+    return owner === "account" ? own(to) : 0;
+  }
   const d = await download(releaseUrl());
   const rel = d === null ? null : decodeRelease(new TextDecoder().decode(d));
   const found = rel?.tag === "ok" ? rel.value.assets.find((x) => x.name === asset) : undefined;
@@ -107,7 +125,8 @@ const runAll = async (steps: readonly Step[], binary: string): Promise<number> =
 export const packageManaged = (path: string | null): boolean => path !== null && quiet("systemctl", ["cat", "otelcol-contrib.service"]) === 0;
 
 /** Discover what is on the machine, install what is missing, bring device-query and device-oat to this release, then discover again (an install puts a program where its package says) and write the configuration and units for the paths in use. */
-export const ensureCommand = async (binary: string): Promise<number> => {
+export const ensureCommand = async (binary: string, from: string | null = null): Promise<number> => {
+  releaseDir = from;
   if (process.getuid?.() !== 0) { console.error("run as root: sudo device-ops ensure"); return 1; }
   const before = discover();
   for (const t of tools()) console.log(`${t.name}: ${before[t.name] !== null && before[t.name] !== undefined ? `using ${before[t.name]}` : `not found, installing${packageFamily() === null ? " from its archive" : ` with ${packageFamily()}`}`}`);
@@ -120,13 +139,13 @@ export const ensureCommand = async (binary: string): Promise<number> => {
   return code;
 };
 
-export const installCommand = async (binary: string): Promise<number> => {
+export const installCommand = async (binary: string, from: string | null = null): Promise<number> => {
   if (process.getuid?.() !== 0) { console.error("run as root: sudo ./device-ops install"); return 1; }
   const sha = createHash("sha256").update(readFileSync(binary)).digest("hex");
   const code = await runAll(installPlan(sha), binary);
   if (code !== 0) return code;
   console.log(`installed to ${HOME}/.local/bin/device-ops as account ${ACCOUNT}; sudo rule pinned to sha256 ${sha.slice(0, 12)}…`);
-  return ensureCommand(binary);
+  return ensureCommand(binary, from);
 };
 
 export const uninstallCommand = (): number => {

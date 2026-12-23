@@ -35,7 +35,7 @@ const timer = (description: string, calendar: string): string => ["[Unit]", `Des
 /** The user units, written with the paths that discovery found. They run as the account, never as root. Services stay up; each timer starts its oneshot service. */
 export const units = (found: Found, collector: "system" | "user"): readonly { readonly name: string; readonly text: string; readonly enable: boolean }[] => [
   ...(collector === "user" ? [{ name: "device-ops-otelcol.service", text: unit("OpenTelemetry collector (local, durable)", `${found["otelcol-contrib"] ?? ""} --config=${OTELCOL_CONFIG}`), enable: true }] : []),
-  { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --port ${PGDBP_PORT} --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S`, [`EnvironmentFile=${PGDBP_ENV}`]), enable: true },
+  { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --host ${"${DEVICE_PGDBP_HOST}"} --port ${PGDBP_PORT} --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S`, [`EnvironmentFile=${PGDBP_ENV}`]), enable: true },
   { name: "device-ops-login-watch.service", text: unit("mail every login", `${BIN} login-watch`), enable: true },
   { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${OAT_BIN} weekly`), enable: false },
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
@@ -86,7 +86,7 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
     { tag: "service", unit: COLLECTOR_SERVICE },
   ] satisfies readonly Step[] : [{ tag: "file", path: OTELCOL_CONFIG, text: otelcolConfig(STATE_DIR), mode: 0o600, keep: false, owner: "account" } satisfies Step]),
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },
-  { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n`, mode: 0o600, keep: true, owner: "account" },
+  { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\nDEVICE_PGDBP_HOST=127.0.0.1\n`, mode: 0o600, keep: true, owner: "account" },
   ...units(used, collector).map((u): Step => ({ tag: "unit", path: `${UNIT_DIR}/${u.name}`, text: u.text, enable: u.enable })),
 ];
 
