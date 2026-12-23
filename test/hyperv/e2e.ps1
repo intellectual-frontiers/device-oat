@@ -71,7 +71,6 @@ try {
   Vm "sudo sed -i 's/^DEVICE_PGDBP_HOST=.*/DEVICE_PGDBP_HOST=0.0.0.0/' /home/s-device-ops/.config/device-ops/pgdbp.env && sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/`$(id -u s-device-ops) systemctl --user restart device-ops-pgdbp" | Out-Null
   Start-Sleep 3
   $pw = ((Vm 'sudo cat /home/s-device-ops/.config/device-ops/pgdbp.env') -split "`n" | Where-Object { $_ -like 'DEVICE_PGDBP_PASSWORD=*' } | Select-Object -First 1) -replace '^DEVICE_PGDBP_PASSWORD=', ''
-  $env:PGPASSWORD = ([string]$pw).Trim()
   function Q([string]$sql) { $o = & psql -h $script:ip -p 5433 -U device -d device -X -A -t -c $sql 2>&1; $script:psqlCode = $LASTEXITCODE; return ($o -join "`n") }
   $r = Q 'select count(*) from osquery.processes'
   Check 'psql: osquery.processes answers' (($psqlCode -eq 0) -and ([int]$r -gt 0)) $r
@@ -89,6 +88,7 @@ try {
   Check 'psql: the elevated user is served osquery.curl' (($LASTEXITCODE -eq 0) -or ($r -notmatch '0A000|elevated role')) $r
   $r = & psql -h $ip -p 5433 -U device_admin -d device -X -A -t -c 'create table t (a int)' 2>&1 | Out-String
   Check 'psql: the elevated user still cannot write' ($LASTEXITCODE -ne 0) $r
+  $env:PGPASSWORD = ([string]$pw).Trim()
   $r = Q 'select key from osquery.process_envs limit 1'
   Check 'psql: the reader cannot read process_envs (no secret leaks to it)' ($r -match '0A000|elevated role') $r
   $env:PGPASSWORD = ([string]$pw).Trim()
