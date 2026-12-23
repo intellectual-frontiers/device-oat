@@ -621,4 +621,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-permanent"],
     check: { kind: "unbuilt", what: "a test of ensure and upgrade-packages on a Fedora and a Debian machine" },
   },
+  {
+    id: "dec-63",
+    date: "2026-12-23",
+    question: "May ensure replace the service of a packaged collector with its own?",
+    answer: "No. Software that device-ops does not install or own is used with its own defaults (its service, user and config path) and the needed configuration is applied to it. Only a program that device-ops itself unpacks is its own.",
+    ownersWords: "yes of course switch it, don't do silly things like that: if you don't install or own the software, you use its defaults and apply the configs you need.\n\ndocument all this in the README too",
+    scope: ["device"],
+    articles: ["art-permanent"],
+    check: { kind: "unbuilt", what: "a test of ensure on a machine with a packaged collector and one without" },
+  },
 ];

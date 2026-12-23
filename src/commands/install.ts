@@ -51,7 +51,6 @@ const installTool = async (t: Tool): Promise<number> => {
     try {
       const code = family === "deb" ? sh("apt-get", ["install", "-y", file]) : have("dnf") ? sh("dnf", ["install", "-y", file]) : sh("zypper", ["--non-interactive", "--no-gpg-checks", "install", file]);
       if (code !== 0) return code;
-      if (t.stopPackagedService !== null) quiet("systemctl", ["disable", "--now", `${t.stopPackagedService}.service`]);   // the units of device-ops run the program; the package's own service would clash
       return 0;
     } finally { rmSync(dirname(file), { recursive: true, force: true }); }
   }
@@ -85,7 +84,9 @@ const run = async (s: Step, binary: string): Promise<number> => {
     case "sudoers": { writeFileSync(`${s.path}.new`, s.text, { mode: 0o440 }); if (sh("visudo", ["-cf", `${s.path}.new`]) !== 0) { rmSync(`${s.path}.new`); return 1; } renameSync(`${s.path}.new`, s.path); return 0; }
     case "tool": return installTool(s.tool);
     case "asset": return installAsset(s.asset, s.to, s.owner);
-    case "file": { if (s.keep && existsSync(s.path)) return 0; mkdirSync(dirname(s.path), { recursive: true }); writeFileSync(s.path, s.text, { mode: s.mode }); return s.owner === "account" ? own(s.path) : 0; }
+    case "file": { if (s.keep && existsSync(s.path)) return 0; mkdirSync(dirname(s.path), { recursive: true }); if (s.owner === "root" && existsSync(s.path) && readFileSync(s.path, "utf8") !== s.text && !existsSync(`${s.path}.before-device-ops`)) copyFileSync(s.path, `${s.path}.before-device-ops`); writeFileSync(s.path, s.text, { mode: s.mode }); return s.owner === "account" ? own(s.path) : 0; }
+    case "group": { quiet("usermod", ["-aG", s.group, s.user]); return 0; }
+    case "service": { sh("systemctl", ["daemon-reload"]); return sh("systemctl", ["enable", s.unit]) === 0 ? sh("systemctl", ["restart", s.unit]) : 1; }
     case "linger": return sh("loginctl", ["enable-linger", s.name]);
     case "unit": { mkdirSync(dirname(s.path), { recursive: true }); writeFileSync(s.path, s.text); own(s.path); return s.enable ? sh("systemctl", [`--machine=${ACCOUNT}@.host`, "--user", "enable", "--now", s.path.split("/").at(-1) ?? ""]) : 0; }
   }
@@ -102,6 +103,9 @@ const runAll = async (steps: readonly Step[], binary: string): Promise<number> =
   return 0;
 };
 
+/** Whether the collector at `path` came with a package that runs it as a system service (so its defaults are used and configured), as opposed to a bare binary that device-ops runs itself. */
+export const packageManaged = (path: string | null): boolean => path !== null && quiet("systemctl", ["cat", "otelcol-contrib.service"]) === 0;
+
 /** Discover what is on the machine, install what is missing, bring device-query and device-oat to this release, then discover again (an install puts a program where its package says) and write the configuration and units for the paths in use. */
 export const ensureCommand = async (binary: string): Promise<number> => {
   if (process.getuid?.() !== 0) { console.error("run as root: sudo device-ops ensure"); return 1; }
@@ -110,7 +114,8 @@ export const ensureCommand = async (binary: string): Promise<number> => {
   let code = await runAll(ensureInstallSteps(before, VERSION, installedVersion(PGDBP_VERSION_FILE), oatVersion()), binary);
   if (code !== 0) return code;
   const used = discover();
-  code = await runAll(ensureConfigSteps(used, randomBytes(24).toString("hex")), binary);
+  const collector = packageManaged(used["otelcol-contrib"] ?? null) ? "system" : "user";
+  code = await runAll(ensureConfigSteps(used, randomBytes(24).toString("hex"), collector), binary);
   if (code === 0) sh("systemctl", [`--machine=${ACCOUNT}@.host`, "--user", "daemon-reload"]);
   return code;
 };

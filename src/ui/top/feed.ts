@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { hostname, networkInterfaces, totalmem, uptime } from "node:os";
 import { join } from "node:path";
-import type { Paths } from "../../core/paths.ts";
+import { collectedDir, type Paths } from "../../core/paths.ts";
 import { loadConfig } from "../../core/config.ts";
 import { loadState } from "../../run/state.ts";
 import { querySql } from "../../ledger/ledger.ts";
@@ -38,8 +38,8 @@ export const gatherOtel = async (paths: Paths): Promise<OtelStats> => {
   const text = await fetch("http://127.0.0.1:9464/metrics", { signal: AbortSignal.timeout(2500) }).then((r) => r.ok ? r.text() : null).catch(() => null);
   const lines = text === null ? [] : text.split("\n").filter((l) => l !== "" && !l.startsWith("#"));
   const val = (re: RegExp): number | null => { const l = lines.find((x) => re.test(x)); const v = l === undefined ? NaN : Number(l.slice(l.lastIndexOf(" ") + 1)); return Number.isFinite(v) ? v : null; };
-  const count = (kind: string): number => Number(sh(["sh", "-c", `cat ${paths.otel}/${kind}*.jsonl ${paths.otel}/${kind}/*.jsonl 2>/dev/null | wc -l`])) || 0;
-  const newest = Number(sh(["sh", "-c", `find ${paths.otel} -name '*.jsonl' -printf '%T@\\n' 2>/dev/null | sort -n | tail -1`]));
+  const count = (kind: string): number => Number(sh(["sh", "-c", `cat ${collectedDir(paths)}/${kind}*.jsonl ${collectedDir(paths)}/${kind}/*.jsonl 2>/dev/null | wc -l`])) || 0;
+  const newest = Number(sh(["sh", "-c", `find ${collectedDir(paths)} -name '*.jsonl' -printf '%T@\\n' 2>/dev/null | sort -n | tail -1`]));
   return {
     up: text !== null, series: lines.length, names: new Set(lines.map((l) => l.replace(/[{ ].*/, ""))).size, scrapeMs: text === null ? null : Date.now() - t0,
     stored: { logs: count("logs"), metrics: count("metrics"), traces: count("traces") }, lastWriteAgeS: Number.isFinite(newest) && newest > 0 ? Math.max(0, Date.now() / 1000 - newest) : null,

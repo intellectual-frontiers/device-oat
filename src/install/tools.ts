@@ -13,7 +13,6 @@ export interface Tool {
   readonly rpm: Artifact | null;
   readonly tar: Artifact & { readonly dir: string; readonly strip: number };   // the archive is unpacked into `dir`
   readonly entry: string;                                // the program once the archive is unpacked
-  readonly stopPackagedService: string | null;           // a service the package starts that would clash with the units of device-ops
 }
 
 export const RELEASE_REPO = "intellectual-frontiers/device-ops";
@@ -38,19 +37,19 @@ export const tools = (): readonly Tool[] => {
       deb: { url: `${osqBase}/osquery_${osq.version}-1.linux_amd64.deb`, sha256: osq.sha256 },
       rpm: { url: `${osqBase}/osquery-${osq.version}-1.linux.x86_64.rpm`, sha256: "e89e804878d922c6322bdd8fe4f61f1b40ebbcff904261434fbcfb2bc8fd0d1e" },
       tar: { url: `${osqBase}/osquery-${osq.version}_1.linux_x86_64.tar.gz`, sha256: "3b9583cc037a2c5a7405d567083398103256a42e0fcfd026a11cc7aef410c772", dir: "/opt/osquery", strip: 2 },
-      entry: "/opt/osquery/bin/osqueryd", stopPackagedService: "osqueryd",
+      entry: "/opt/osquery/bin/osqueryd",
     },
     {
       name: "otelcol-contrib", candidates: ["/usr/bin/otelcol-contrib", "/usr/local/bin/otelcol-contrib", "/opt/otelcol/otelcol-contrib"],
       deb: { url: `${colBase}/otelcol-contrib_${col.version}_linux_amd64.deb`, sha256: col.sha256 },
       rpm: { url: `${colBase}/otelcol-contrib_${col.version}_linux_amd64.rpm`, sha256: "8007fbf9496915c8833646bf0bda75749e1fadfc4231a1d6d32d882701cf5a68" },
       tar: { url: `${colBase}/otelcol-contrib_${col.version}_linux_amd64.tar.gz`, sha256: "292ac0d698e80282ec3d848238ffd6976c3cb97c3c169dec955754efc2293e71", dir: "/usr/local/bin", strip: 0 },
-      entry: "/usr/local/bin/otelcol-contrib", stopPackagedService: "otelcol-contrib",
+      entry: "/usr/local/bin/otelcol-contrib",
     },
     {
       name: "otel-tui", candidates: ["/usr/local/bin/otel-tui", "/usr/bin/otel-tui"], deb: null, rpm: null,
       tar: { url: `${gh}/ymtdzzz/otel-tui/releases/download/v${tui.version}/otel-tui_Linux_x86_64.tar.gz`, sha256: tui.sha256, dir: "/usr/local/bin", strip: 0 },
-      entry: "/usr/local/bin/otel-tui", stopPackagedService: null,
+      entry: "/usr/local/bin/otel-tui",
     },
   ];
 };

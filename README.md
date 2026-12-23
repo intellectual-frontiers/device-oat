@@ -17,18 +17,29 @@ ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'
 
 ### device-ops ensure
 
-`sudo device-ops ensure` looks at the machine first and acts on what it finds:
+The rule: **software that `device-ops` does not own is used with its own defaults, and what is needed is applied as configuration.** `sudo device-ops ensure` looks at the machine first:
 
 | Program | If it is already there | If it is not | Accepted when |
 |---|---|---|---|
-| osquery | used where it is | installed with its own package (`.deb` or `.rpm`) in its default place, `/opt/osquery` | its sha256 matches the pin in `model/pins.ts` |
-| OpenTelemetry collector | used where it is | installed with its own package in its default place, `/usr/bin` | its sha256 matches the pin |
-| otel-tui | used where it is | installed in `/usr/local/bin` | its sha256 matches the pin |
+| osquery | used where it is | its own package (`.deb` or `.rpm`) in its default place, `/opt/osquery` | its sha256 matches the pin in `model/pins.ts` |
+| OpenTelemetry collector | used where it is, as the service its package runs | its own package in its default place, `/usr/bin`, with its own service `otelcol-contrib` | its sha256 matches the pin |
+| otel-tui | used where it is | `/usr/local/bin` | its sha256 matches the pin |
 | `device-pgdbp` (device-query) | left alone when `/opt/device-query/VERSION` is this release or newer | installed or upgraded in `/opt/device-query/bin` | it matches the digest GitHub publishes for the release asset |
 | `device-oat` | left alone when it is this release or newer | installed or upgraded in the account's `~/.local/bin` | it matches the digest GitHub publishes |
 | memtester, stress-ng, fio, smartmontools, nvme-cli, lm-sensors | kept | installed with the package manager of the distribution (apt, dnf, zypper or pacman) | the package manager's own signatures |
 
-Where a machine has neither apt nor dnf/zypper, the plain archives are used in the same default places. Then it looks again at where each program is, writes the user units for those paths and starts them (lingering is enabled, so they run without a login): the collector, `device-pgdbp` on `127.0.0.1:5433` (its password is generated once into `~/.config/device-ops/pgdbp.env`, mode 0600), the login watch, a weekly acceptance check and a daily compliance run. `sudo device-ops uninstall` removes the units, the sudoers file, the account and its home; what `ensure` installed under `/opt` stays.
+Where a machine has neither apt nor dnf/zypper, the plain archives are used in the same default places.
+
+**What it configures, and how.** Nothing is moved and no service is replaced:
+
+| Program | Configuration applied |
+|---|---|
+| OpenTelemetry collector (package) | Its own service keeps running as its own user. Our config is written to its default path `/etc/otelcol-contrib/config.yaml`; a config that was there and differs is kept once as `config.yaml.before-device-ops`. A drop-in `/etc/systemd/system/otelcol-contrib.service.d/device-ops.conf` adds `UMask=0027`, the `systemd-journal` group and a state directory mode, so the collector can read the journal and the account (a member of its group) can read its files in `/var/lib/otelcol-contrib`. The service is then enabled and restarted. |
+| OpenTelemetry collector (an unpacked archive, no service) | Only then is it ours: it runs as a user unit of the account, with its config in `~/.config/device-ops/otelcol.yaml`. |
+| osquery | A fragment `/etc/osquery/osquery.conf.d/device-ops.conf` with the ledger as auto-constructed tables; osquery's own configuration and service are left alone. |
+| device-query | A user unit `device-ops-pgdbp` serving on `127.0.0.1:5433`; its password is generated once into `~/.config/device-ops/pgdbp.env`, mode 0600. |
+
+It then looks again at where each program is, writes the user units for those paths and starts them (lingering is enabled, so they run without a login): the login watch, `device-pgdbp`, a weekly acceptance check and a daily compliance run. `sudo device-ops uninstall` removes the units, the sudoers file, the account and its home; what `ensure` installed or configured under `/opt`, `/usr` and `/etc` stays.
 
 ## device-ops commands
 
@@ -72,7 +83,8 @@ Where a machine has neither apt nor dnf/zypper, the plain archives are used in t
 /home/s-device-ops/.local/state/device-ops/      runs, reports, the ledger, telemetry
 /home/s-device-ops/.config/systemd/user/         the units
 /opt/device-query/                               device-pgdbp
-/opt/osquery, /usr/bin/otelcol-contrib, /usr/local/bin/otel-tui   where ensure puts them when the machine has none
+/opt/osquery, /usr/bin/otelcol-contrib, /usr/local/bin/otel-tui   where their packages put them when the machine has none
+/etc/otelcol-contrib/config.yaml, /etc/osquery/osquery.conf.d/   the configuration ensure applies to them
 /etc/sudoers.d/device-ops                        the closed list of sudo verbs, pinned by sha256
 ```
 

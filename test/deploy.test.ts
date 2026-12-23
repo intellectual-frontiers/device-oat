@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, units, SUDOERS_PATH, TOOL_PACKAGES } from "../src/install/deploy.ts";
+import { COLLECTOR_CONFIG, COLLECTOR_SERVICE, osqueryFragment, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, units, SUDOERS_PATH, TOOL_PACKAGES } from "../src/install/deploy.ts";
 import { tools } from "../src/install/tools.ts";
 
 // @satisfies 031-FR-002
@@ -18,8 +18,8 @@ test("ensure: what is found is used where it is, what is missing is installed, a
   const all = Object.fromEntries(tools().map((t) => [t.name, `/usr/bin/${t.name}`]));
   const none = Object.fromEntries(tools().map((t) => [t.name, null]));
   expect(ensureInstallSteps(all, "0.37.0", "0.37.0", "0.37.0")).toEqual([]);
-  const text = ensureConfigSteps({ osquery: "/usr/bin/osqueryd", "otelcol-contrib": "/usr/bin/otelcol-contrib" }, "pw").filter((s) => s.tag === "unit").map((s) => s.tag === "unit" ? s.text : "").join("\n");
-  expect(text).toContain("/usr/bin/otelcol-contrib --config=");
+  const text = ensureConfigSteps({ osquery: "/usr/bin/osqueryd", "otelcol-contrib": "/usr/bin/otelcol-contrib" }, "pw", "system").filter((s) => s.tag === "unit").map((s) => s.tag === "unit" ? s.text : "").join("\n");
+  expect(text).not.toContain("otelcol-contrib --config=");   // the package's own service runs it
   expect(text).toContain("--osqueryi /usr/bin/osqueryd ");
   const bare = ensureInstallSteps(none, "0.37.0", null, null);
   expect(bare.filter((s) => s.tag === "tool").map((s) => s.tag === "tool" ? s.tool.name : "")).toEqual(["osquery", "otelcol-contrib", "otel-tui"]);
@@ -32,7 +32,7 @@ test("ensure: what is found is used where it is, what is missing is installed, a
 });
 
 test("units: the collector, device-query and the login watch stay up; the acceptance checks run by timers", () => {
-  const names = units({ osquery: "/o", "otelcol-contrib": "/c" }).map((u) => u.name);
+  const names = units({ osquery: "/o", "otelcol-contrib": "/c" }, "user").map((u) => u.name);
   expect(names).toContain("device-ops-pgdbp.service"); expect(names).toContain("device-ops-weekly.timer");
 });
 
@@ -46,4 +46,16 @@ test("package managers: the same sentence on any distribution", () => {
   expect(countPending(pac, "bash 5.2-1 -> 5.2-2\nlinux 6.1-1 -> 6.1-2\n")).toBe(2);
   expect(detectManager((p) => p === "dnf")?.name).toBe("dnf");
   expect(detectManager(() => false)).toBeNull();
+});
+
+test("a collector that came as a package keeps its own service and config path; one we unpacked is ours", () => {
+  const used = { osquery: "/opt/osquery/bin/osqueryd", "otelcol-contrib": "/usr/bin/otelcol-contrib" };
+  const sys = ensureConfigSteps(used, "pw", "system");
+  expect(sys.some((s) => s.tag === "file" && s.path === COLLECTOR_CONFIG)).toBe(true);
+  expect(sys.some((s) => s.tag === "service" && s.unit === COLLECTOR_SERVICE)).toBe(true);
+  expect(sys.some((s) => s.tag === "unit" && s.path.endsWith("device-ops-otelcol.service"))).toBe(false);
+  const own = ensureConfigSteps({ ...used, "otelcol-contrib": "/usr/local/bin/otelcol-contrib" }, "pw", "user");
+  expect(own.some((s) => s.tag === "unit" && s.path.endsWith("device-ops-otelcol.service"))).toBe(true);
+  expect(own.some((s) => s.tag === "service")).toBe(false);
+  expect(osqueryFragment("/x/ledger.db")).toContain('"path": "/x/ledger.db"');
 });

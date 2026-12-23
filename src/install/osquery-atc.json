@@ -1,23 +1,8 @@
 {
-  "options": {
-    "worker_threads": "1"
-  },
-  "schedule": {
-    "oat_findings_changes": {
-      "query": "select run_id, severity, code, subject, message, trace_id from oat_findings;",
-      "interval": 60,
-      "removed": false
-    },
-    "hardware_events": {
-      "query": "select action, path, type, driver, model, serial from hardware_events;",
-      "interval": 30,
-      "removed": false
-    }
-  },
   "auto_table_construction": {
     "oat_runs": {
       "query": "select run_id, started_at, finished_at, depth, machine_id, verdict from oat_runs",
-      "path": "/var/device-oat/ledger.db",
+      "path": "@LEDGER@",
       "columns": [
         "run_id",
         "started_at",
@@ -30,7 +15,7 @@
     },
     "oat_findings": {
       "query": "select run_id, severity, code, subject, message, trace_id from oat_findings",
-      "path": "/var/device-oat/ledger.db",
+      "path": "@LEDGER@",
       "columns": [
         "run_id",
         "severity",
@@ -43,7 +28,7 @@
     },
     "oat_components": {
       "query": "select run_id, phase, kind, component_id, detail from oat_components",
-      "path": "/var/device-oat/ledger.db",
+      "path": "@LEDGER@",
       "columns": [
         "run_id",
         "phase",
@@ -55,7 +40,7 @@
     },
     "oat_emails": {
       "query": "select at, subject, status from oat_emails",
-      "path": "/var/device-oat/ledger.db",
+      "path": "@LEDGER@",
       "columns": [
         "at",
         "subject",
@@ -65,7 +50,7 @@
     },
     "oat_flight": {
       "query": "select at, run_id, step, load1, cpu_c, mem_free_mib, devices from oat_flight",
-      "path": "/var/device-oat/ledger.db",
+      "path": "@LEDGER@",
       "columns": [
         "at",
         "run_id",

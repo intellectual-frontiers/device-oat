@@ -3,7 +3,7 @@
  *  the last lines of each, then everything new. It listens on spare ports so it never clashes with the collector on 4317/4318. */
 import { mkdirSync, existsSync, closeSync, openSync } from "node:fs";
 import { join } from "node:path";
-import type { Paths } from "../core/paths.ts";
+import { collectedDir, type Paths } from "../core/paths.ts";
 
 import { tools } from "../install/tools.ts";
 /** The otel-tui this machine has (found by `device-ops ensure`), or the place it would be installed. */
@@ -13,13 +13,13 @@ export const HISTORY_LINES = 20000;
 
 /** Pure: the commands, so the wiring is unit-tested without a terminal. */
 export const plan = (paths: Paths, view: string): { readonly follow: readonly string[]; readonly tui: readonly string[] } => ({
-  follow: ["tail", "-q", "-n", String(HISTORY_LINES), "-F", ...FILES.map((f) => join(paths.otel, f))],
+  follow: ["tail", "-q", "-n", String(HISTORY_LINES), "-F", ...FILES.map((f) => join(collectedDir(paths), f))],
   tui: [otelTui(), "--from-json-file", view, "--host", "127.0.0.1", "--http", "14318", "--grpc", "14317", "--disable-internal-metrics"],
 });
 
 export const otelBrowser = async (paths: Paths): Promise<number> => {
   if (!existsSync(otelTui())) { console.error(`${otelTui()} is not installed on this machine (run: sudo device-ops ensure)`); return 1; }
-  if (!existsSync(paths.otel)) { console.error(`no telemetry directory yet (${paths.otel}); the collector has not started`); return 1; }
+  if (!existsSync(collectedDir(paths))) { console.error(`no telemetry directory yet (${collectedDir(paths)}); the collector has not started`); return 1; }
   const dir = "/tmp/device-oat-otel-view"; mkdirSync(dir, { recursive: true, mode: 0o700 });
   const view = join(dir, `view-${process.pid}.jsonl`); closeSync(openSync(view, "w", 0o600));
   const p = plan(paths, view);

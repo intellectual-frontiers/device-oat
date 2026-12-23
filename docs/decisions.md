@@ -664,3 +664,15 @@ Decision: A missing program is installed the way the distribution installs softw
 Owner's words: when `device-ops ensure` installs popular packages, do so in their default suggested locations not necessarily under /opt; also, is there anything in `device-ops`/`device-oat` that Debian-exclusive or would it work in any distro?
 
 Check: NOT YET BUILT: a test of ensure and upgrade-packages on a Fedora and a Debian machine
+
+## dec-63: May ensure replace the service of a packaged collector with its own?
+
+2026-12-23 · scope: device · articles: art-permanent
+
+Decision: No. Software that device-ops does not install or own is used with its own defaults (its service, user and config path) and the needed configuration is applied to it. Only a program that device-ops itself unpacks is its own.
+
+Owner's words: yes of course switch it, don't do silly things like that: if you don't install or own the software, you use its defaults and apply the configs you need.
+
+document all this in the README too
+
+Check: NOT YET BUILT: a test of ensure on a machine with a packaged collector and one without

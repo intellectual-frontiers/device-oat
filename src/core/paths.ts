@@ -1,4 +1,5 @@
 /** Where device-ops and device-oat live on a device. DEVICE_OAT_ROOT re-roots everything (used by tests and chroots). */
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 export interface Paths {
@@ -7,6 +8,7 @@ export interface Paths {
   readonly var: string;     // state: runs/, otel/, reports/, log/
   readonly runs: string;
   readonly otel: string;
+  readonly collected: string;   // where the system collector service writes its files, when the collector is a package
   readonly reports: string;
   readonly mailConf: string;
   readonly config: string;
@@ -21,10 +23,13 @@ export const pathsFor = (root: string): Paths => {
   const v = join(home, ".local/state/device-ops");
   return {
     etc, opt: join(home, ".local"), var: v,
-    runs: join(v, "runs"), otel: join(v, "otel"), reports: join(v, "reports"),
+    runs: join(v, "runs"), otel: join(v, "otel"), collected: join(root, "var/lib/otelcol-contrib/otel"), reports: join(v, "reports"),
     mailConf: join(etc, "mail.conf"), config: join(etc, "device-oat.json"),
   };
 };
+
+/** Where the collector's files are: the package's own state directory when its service runs, else the account's. */
+export const collectedDir = (p: Paths): string => (existsSync(p.collected) ? p.collected : p.otel);
 
 // @satisfies 001-FR-008
 export const defaultPaths = (): Paths => pathsFor(process.env["DEVICE_OAT_ROOT"] ?? "/");
