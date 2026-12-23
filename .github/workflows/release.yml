@@ -24,6 +24,7 @@ jobs:
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           git -c "http.extraheader=$auth" fetch -q --depth=1 origin "$GITHUB_SHA"
           git checkout -q --detach FETCH_HEAD
+      - run: echo agora/ >> .git/info/exclude
       - uses: actions/checkout@v4
         with:
           repository: intellectual-frontiers/agora
