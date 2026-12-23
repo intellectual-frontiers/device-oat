@@ -13,7 +13,7 @@ scp device-ops-$v-linux-x64 host:/tmp/device-ops
 ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'
 ```
 
-`install` is safe to run again. It creates the one account `s-device-ops`, with everything it manages in that account's XDG directories (`~/.config/device-ops`, `~/.local/state/device-ops`, `~/.local/bin`, `~/.config/systemd/user`), writes one sudoers file whose rules name the binary's sha256, and runs `device-ops ensure`.
+`install` is safe to run again. The account is `s-device-ops` (its own group, home `/home/s-device-ops`) unless you choose another: `sudo ./device-ops install --account ops --group staff --home /srv/ops` records the choice in `/etc/device-ops/account`, and every later run, unit and sudo rule follows it. It creates the one account `s-device-ops`, with everything it manages in that account's XDG directories (`~/.config/device-ops`, `~/.local/state/device-ops`, `~/.local/bin`, `~/.config/systemd/user`), writes one sudoers file whose rules name the binary's sha256, and runs `device-ops ensure`.
 
 ### device-ops ensure
 
@@ -37,7 +37,7 @@ Where a machine has neither apt nor dnf/zypper, the plain archives are used in t
 | OpenTelemetry collector (package) | Its own service keeps running as its own user. Our config is written to its default path `/etc/otelcol-contrib/config.yaml`; a config that was there and differs is kept once as `config.yaml.before-device-ops`. A drop-in `/etc/systemd/system/otelcol-contrib.service.d/device-ops.conf` adds `UMask=0027`, the `systemd-journal` group and a state directory mode, so the collector can read the journal and the account (a member of its group) can read its files in `/var/lib/otelcol-contrib`. The service is then enabled and restarted. |
 | OpenTelemetry collector (an unpacked archive, no service) | Only then is it ours: it runs as a user unit of the account, with its config in `~/.config/device-ops/otelcol.yaml`. |
 | osquery | A fragment `/etc/osquery/osquery.conf.d/device-ops.conf` with the ledger as auto-constructed tables; osquery's own configuration and service are left alone. |
-| device-query | A user unit `device-ops-pgdbp` serving on `127.0.0.1:5433`; its password is generated once into `~/.config/device-ops/pgdbp.env`, mode 0600. |
+| device-query | A user unit `device-ops-pgdbp` serving on `127.0.0.1:5433`; its password is generated once into `~/.config/device-ops/pgdbp.env`, mode 0600. A second user `device_admin` (the elevated role, its own generated password in the same file) may also read the osquery tables that act beyond the device (`curl`, `yara`, `carves`); the user `device` is refused those. Both are read only. |
 
 It then looks again at where each program is, writes the user units for those paths and starts them (lingering is enabled, so they run without a login): the login watch, `device-pgdbp`, a weekly acceptance check and a daily compliance run. `sudo device-ops uninstall` removes the units, the sudoers file, the account and its home; what `ensure` installed or configured under `/opt`, `/usr` and `/etc` stays.
 
