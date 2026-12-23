@@ -21,3 +21,6 @@ export const sudoersText = (sha256: string | null = null): string => [
 
 /** The ssh forced command of the ops account accepts `device-ops root <verb>` for exactly these verbs. */
 export const watchRootCases = (): readonly string[] => rootVerbs.map((v) => `device-ops root ${v}`);
+
+/** The copy of the program that units running as root execute: root owned (an account-owned file must never run as root) and labelled as a system binary, so SELinux lets init run it. */
+export const ROOT_BIN = "/usr/local/bin/device-ops";

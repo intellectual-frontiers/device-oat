@@ -77,6 +77,7 @@ try {
   Vm "sudo sed -i 's/^DEVICE_PGDBP_HOST=.*/DEVICE_PGDBP_HOST=0.0.0.0/' /home/s-device-ops/.config/device-ops/pgdbp.env && sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/`$(id -u s-device-ops) systemctl --user restart device-ops-pgdbp" | Out-Null
   Start-Sleep 3
   $pw = ((Vm 'sudo cat /home/s-device-ops/.config/device-ops/pgdbp.env') -split "`n" | Where-Object { $_ -like 'DEVICE_PGDBP_PASSWORD=*' } | Select-Object -First 1) -replace '^DEVICE_PGDBP_PASSWORD=', ''
+  $env:PGPASSWORD = ([string]$pw).Trim()
   function Q([string]$sql) { $o = & psql -h $script:ip -p 5433 -U device -d device -X -A -t -c $sql 2>&1; $script:psqlCode = $LASTEXITCODE; return ($o -join "`n") }
   $r = Q 'select count(*) from osquery.processes'
   Check 'psql: osquery.processes answers' (($psqlCode -eq 0) -and ([int]$r -gt 0)) $r

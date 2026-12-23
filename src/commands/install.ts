@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
 import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
-import { ACCOUNT, GROUP, HOME, sudoersText } from "../update/sudoers.ts";
+import { ACCOUNT, GROUP, HOME, ROOT_BIN, sudoersText } from "../update/sudoers.ts";
 import { forensicsMain } from "../forensics/main.ts";
 import { ACCOUNT_FILE, account, accountText, checkAccount, type Account } from "../core/account.ts";
 import { decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
@@ -138,6 +138,7 @@ const run = async (s: Step, binary: string): Promise<number> => {
     case "account": return quiet("id", [s.name]) === 0 ? 0 : (quiet("groupadd", ["-f", GROUP]), sh("useradd", ["-m", "-d", HOME, "-g", GROUP, "-s", "/bin/bash", s.name])) === 0 ? (quiet("usermod", ["-aG", "systemd-journal", s.name]), quiet("usermod", ["-aG", "adm", s.name]), sh("usermod", ["-p", "*", s.name])) : 1;
     case "dir": if (s.owner === "account") mkdirOwned(s.path); else mkdirSync(s.path, { recursive: true }); chmodSync(s.path, s.mode); return s.owner === "account" ? own(s.path) : 0;
     case "binary": { mkdirOwned(dirname(s.to)); copyFileSync(binary, `${s.to}.new`); chmodSync(`${s.to}.new`, 0o755); renameSync(`${s.to}.new`, s.to); return sh("chown", [`${ACCOUNT}:${GROUP}`, s.to]); }
+    case "rootbinary": { mkdirSync(dirname(s.to), { recursive: true }); copyFileSync(binary, `${s.to}.new`); chmodSync(`${s.to}.new`, 0o755); renameSync(`${s.to}.new`, s.to); return sh("chown", ["root:root", s.to]); }
     case "sudoers": { writeFileSync(`${s.path}.new`, s.text, { mode: 0o440 }); if (sh("visudo", ["-cf", `${s.path}.new`]) !== 0) { rmSync(`${s.path}.new`); return 1; } renameSync(`${s.path}.new`, s.path); return 0; }
     case "tool": return installTool(s.tool);
     case "asset": return installAsset(s.asset, s.to, s.owner);
@@ -204,6 +205,6 @@ export const uninstallCommand = (): number => {
   if (process.getuid?.() !== 0) { console.error("run as root: sudo device-ops uninstall"); return 1; }
   console.log(`removing: ${uninstallPlan().join(", ")}`);
   quiet("loginctl", ["disable-linger", ACCOUNT]); quiet("pkill", ["-u", ACCOUNT]);
-  rmSync("/etc/sudoers.d/device-ops", { force: true }); rmSync(ACCOUNT_FILE, { force: true });
+  rmSync("/etc/sudoers.d/device-ops", { force: true }); rmSync(ROOT_BIN, { force: true }); rmSync(ACCOUNT_FILE, { force: true });
   return sh("userdel", ["-r", ACCOUNT]);
 };

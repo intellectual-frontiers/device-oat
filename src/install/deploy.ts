@@ -1,5 +1,5 @@
 /** `device-ops install`, `ensure` and `uninstall` as data: lists of steps that are the same on any Linux with sshd and systemd (spec 031). Nothing here touches the machine; src/commands/install.ts runs the steps. */
-import { ACCOUNT, BIN, HOME, sudoersText } from "../update/sudoers.ts";
+import { ACCOUNT, BIN, HOME, ROOT_BIN, sudoersText } from "../update/sudoers.ts";
 import atc from "./osquery-atc.json";
 import compliancePack from "./compliance-pack.json";
 import { otelcolConfig, PGDBP, PGDBP_VERSION_FILE, QUERY_DIR, releaseAsset, tools, type Found, type Tool } from "./tools.ts";
@@ -9,6 +9,7 @@ export type Step =
   | { readonly tag: "account"; readonly name: string }
   | { readonly tag: "dir"; readonly path: string; readonly mode: number; readonly owner: "account" | "root" }
   | { readonly tag: "binary"; readonly to: string }
+  | { readonly tag: "rootbinary"; readonly to: string }
   | { readonly tag: "sudoers"; readonly path: string; readonly text: string }
   | { readonly tag: "linger"; readonly name: string }
   | { readonly tag: "unit"; readonly path: string; readonly text: string; readonly enable: boolean }
@@ -50,6 +51,7 @@ export const installPlan = (sha256: string): readonly Step[] => [
   { tag: "account", name: ACCOUNT },
   ...[CONFIG_DIR, STATE_DIR, `${STATE_DIR}/runs`, `${STATE_DIR}/reports`, `${STATE_DIR}/otel`, `${HOME}/.local/bin`, UNIT_DIR].map((path): Step => ({ tag: "dir", path, mode: 0o700, owner: "account" })),
   { tag: "binary", to: BIN },
+  { tag: "rootbinary", to: ROOT_BIN },
   { tag: "sudoers", path: SUDOERS_PATH, text: sudoersText(sha256) },
   { tag: "linger", name: ACCOUNT },
 ];
