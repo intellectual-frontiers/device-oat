@@ -15,11 +15,15 @@ const quiet = (cmd: string, args: readonly string[]): number => spawnSync(cmd, [
 const have = (cmd: string): boolean => quiet("sh", ["-c", `command -v ${cmd}`]) === 0;
 
 /** Install the packages with whichever manager this distribution has. */
+/** The few packages whose name differs between distribution families (the Debian name is the key). */
+const FAMILY_NAMES: Readonly<Record<string, { readonly rpm?: string; readonly zypper?: string; readonly pacman?: string }>> = { "lm-sensors": { rpm: "lm_sensors", zypper: "sensors", pacman: "lm_sensors" } };
+const named = (names: readonly string[], family: "rpm" | "zypper" | "pacman"): readonly string[] => names.map((n) => FAMILY_NAMES[n]?.[family] ?? n);
+
 const installPackages = (names: readonly string[]): number => {
   if (have("apt-get")) { sh("apt-get", ["update"]); return sh("apt-get", ["install", "-y", "dbus-user-session", ...names]); }   // dbus-user-session gives the account its user manager a bus on Debian-family systems
-  if (have("dnf")) return sh("dnf", ["install", "-y", ...names]);
-  if (have("zypper")) return sh("zypper", ["--non-interactive", "install", ...names]);
-  if (have("pacman")) return sh("pacman", ["-S", "--noconfirm", ...names]);
+  if (have("dnf")) return sh("dnf", ["install", "-y", ...named(names, "rpm")]);
+  if (have("zypper")) return sh("zypper", ["--non-interactive", "install", ...named(names, "zypper")]);
+  if (have("pacman")) return sh("pacman", ["-S", "--noconfirm", ...named(names, "pacman")]);
   console.error(`no known package manager: install these yourself: ${names.join(" ")}`); return 0;
 };
 
