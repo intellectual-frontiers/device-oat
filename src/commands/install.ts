@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
 import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
-import { ACCOUNT, GROUP, HOME, ROOT_BIN, sudoersText } from "../update/sudoers.ts";
+import { ACCOUNT, GROUP, BIN, HOME, ROOT_BIN, sudoersText } from "../update/sudoers.ts";
 import { forensicsMain } from "../forensics/main.ts";
 import { ACCOUNT_FILE, account, accountText, checkAccount, type Account } from "../core/account.ts";
 import { compareVersions, decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
@@ -191,6 +191,10 @@ export const packageManaged = (path: string | null): boolean => path !== null &&
 export const ensureCommand = async (binary: string, from: string | null = null): Promise<number> => {
   releaseDir = from;
   if (process.getuid?.() !== 0) { console.error("run as root: sudo device-ops ensure"); return 1; }
+  // A newer binary run with `ensure` brings the machine to its own state: the account's copy, the sudo pin and the root-owned copy follow it.
+  const upgrading = resolve(binary) !== BIN && existsSync(BIN);
+  const first = upgrading ? await runAll(installPlan(createHash("sha256").update(readFileSync(binary)).digest("hex")), binary) : await runAll([{ tag: "rootbinary", to: ROOT_BIN }], binary);
+  if (first !== 0) return first;
   const before = discover();
   for (const t of tools()) console.log(`${t.name}: ${before[t.name] !== null && before[t.name] !== undefined ? `using ${before[t.name]}` : `not found, installing${packageFamily() === null ? " from its archive" : ` with ${packageFamily()}`}`}`);
   let code = await runAll(ensureInstallSteps(before, VERSION, installedVersion(PGDBP_VERSION_FILE)), binary);
