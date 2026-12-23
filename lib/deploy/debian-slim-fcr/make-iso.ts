@@ -22,12 +22,12 @@ if (digest !== sha.toLowerCase()) { console.error("the ISO does not match the gi
 
 const work = await mkdtemp(join(tmpdir(), "device-ops-iso-"));
 const hash = (await $`openssl passwd -6 changeme`.text()).trim();
-const preseed = (await readFile(join(here, "preseed.cfg"), "utf8")).replaceAll("__ROOT_HASH__", hash).replaceAll("__PRIME_HASH__", hash);
+const preseed = (await readFile(join(here, "preseed.cfg"), "utf8")).replaceAll("\r", "").replaceAll("__ROOT_HASH__", hash).replaceAll("__PRIME_HASH__", hash);
 const tree = join(work, "tree");
 await $`xorriso -osirrox on -indev ${iso} -extract / ${tree}`.quiet();
 await $`chmod -R u+w ${tree}`;
 await mkdir(join(tree, "device-ops"), { recursive: true });
-await copyFile(join(here, "device-ops-bootstrap.sh"), join(tree, "device-ops", "device-ops-bootstrap.sh"));
+await writeFile(join(tree, "device-ops", "device-ops-bootstrap.sh"), (await readFile(join(here, "device-ops-bootstrap.sh"), "utf8")).replaceAll("\r", ""));   // LF only, whatever the checkout did
 if (mailConf !== null) await copyFile(mailConf, join(tree, "device-ops", "mail.conf"));
 
 // The preseed goes into the installer's initrd (a gzip'd cpio archive appended to the original).
@@ -35,9 +35,10 @@ const rd = join(work, "rd"); await mkdir(rd);
 await writeFile(join(rd, "preseed.cfg"), preseed);
 const extra = join(work, "preseed.cpio.gz");
 await $`sh -c ${`cd ${rd} && echo preseed.cfg | cpio -o -H newc | gzip -9 > ${extra}`}`.quiet();
-const initrd = join(tree, "install.amd", "initrd.gz");
-const joined = Buffer.concat([await readFile(initrd), await readFile(extra)]);
-await writeFile(initrd, joined);
+for (const sub of [["install.amd", "initrd.gz"], ["install.amd", "gtk", "initrd.gz"]]) {   // the text and the graphical installer each load their own initrd
+  const initrd = join(tree, ...sub);
+  await writeFile(initrd, Buffer.concat([await readFile(initrd), await readFile(extra)]));
+}
 
 // Boot unattended: add the preseed parameters to the kernel lines.
 for (const file of ["boot/grub/grub.cfg", "isolinux/txt.cfg", "isolinux/adtxt.cfg"]) {

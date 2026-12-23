@@ -45,7 +45,7 @@ if [ ! -x /usr/sbin/sendmail ]; then
   sudo debconf-set-selections <<DEB
 postfix postfix/main_mailer_type select Satellite system
 postfix postfix/relayhost string [$host]:${RELAY#*:}
-postfix postfix/mailname string $(hostname -f 2>/dev/null || hostname)
+postfix postfix/mailname string $(hostname)
 DEB
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y postfix
 fi
