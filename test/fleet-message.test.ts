@@ -1,0 +1,47 @@
+import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { attachmentOf, fleetMessageSchema, kindOf, parseFleetMessage, toFleetMessage, FLEET_MESSAGE_FILENAME } from "../src/mail/fleet-message.ts";
+import { buildMessage } from "../src/mail/mail.ts";
+import { renderMail, type Ctx } from "../src/mail/compose.ts";
+
+const ctx: Ctx = { host: "box-01", model: "Acme X1", serial: "S1", mac: "aa:bb:cc:dd:ee:ff", fingerprint: "SHA256:abc", bios: "v1", at: "2026-12-23T00:00:00Z" };
+const src = { messageId: "id-1", subject: "INTERROGATION 20261223T190226Z-4968 | box-01 | 10.0.0.5", body: "line one\nline two", queuedAt: "2026-12-23T00:00:00Z", ctx, addresses: ["10.0.0.5"], data: { runId: "20261223T190226Z-4968", count: 3 } };
+
+test("kind is a stable slug without ids", () => {
+  expect(kindOf("INTERROGATION 20261223T190226Z-4968")).toBe("interrogation");
+  expect(kindOf("TRIAGE STARTED")).toBe("triage-started");
+});
+
+test("the message validates and round-trips through the attachment", () => {
+  const m = toFleetMessage(src, "2026-12-23T00:01:00Z");
+  expect(parseFleetMessage(JSON.parse(Buffer.from(attachmentOf(m).contentBase64, "base64").toString("utf8")))).toEqual({ tag: "ok", value: m });
+  expect(m.kind).toBe("interrogation"); expect(m.machine.addresses).toEqual(["10.0.0.5"]); expect(m.data["count"]).toBe(3);
+});
+
+test("human body and JSON come from the same source: the JSON body text appears in the text mail", () => {
+  const m = toFleetMessage(src, "t");
+  expect(renderMail(src.subject, src.body, ctx, src.addresses).text).toContain(m.body);
+});
+
+test("a wrong message is refused with the field named", () => {
+  const m = toFleetMessage(src, "t");
+  expect(parseFleetMessage({ ...m, schemaVersion: 2 }).tag).toBe("err");
+  expect(parseFleetMessage({ ...m, severity: "loud" }).tag).toBe("err");
+  expect(parseFleetMessage({ ...m, machine: { ...m.machine, addresses: "x" } }).tag).toBe("err");
+});
+
+test("the mail carries html and the attachment together", () => {
+  const m = toFleetMessage(src, "t");
+  const raw = buildMessage({ from: "a@b.c", to: "d@e.f" }, "S", "text", [attachmentOf(m)], "id@x", "d", "<p>hi</p>");
+  expect(raw).toContain("multipart/mixed"); expect(raw).toContain("multipart/alternative"); expect(raw).toContain("text/html");
+  expect(raw).toContain(`filename="${FLEET_MESSAGE_FILENAME}"`);
+});
+
+test("no secret-like keys appear in the machine block or schema", () => {
+  expect(Object.keys(JSON.parse(JSON.stringify(fleetMessageSchema["properties"])))).not.toContain("password");
+  expect(JSON.stringify(fleetMessageSchema["properties"])).not.toMatch(/password|token|secret/i);
+});
+
+test("the shipped JSON Schema file is the generated one", () => {
+  expect(readFileSync(new URL("../schema/fleet-message.schema.json", import.meta.url), "utf8")).toBe(`${JSON.stringify(fleetMessageSchema, null, 2)}\n`);
+});

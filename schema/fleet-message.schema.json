@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/intellectual-frontiers/device-ops/blob/main/schema/fleet-message.schema.json",
+  "title": "FleetMessage",
+  "description": "The structured twin of a fleet mail, attached as fleet-message.json. Read this instead of parsing the human text. Holds no secrets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "schemaVersion",
+    "messageId",
+    "kind",
+    "label",
+    "severity",
+    "queuedAt",
+    "sentAt",
+    "source",
+    "machine",
+    "summary",
+    "body",
+    "data"
+  ],
+  "properties": {
+    "schema": {
+      "const": "fleet-message"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "messageId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "pattern": "^[a-z][a-z-]*$"
+    },
+    "label": {
+      "type": "string"
+    },
+    "severity": {
+      "enum": [
+        "ok",
+        "warn",
+        "bad",
+        "info"
+      ]
+    },
+    "queuedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sentAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "program",
+        "version"
+      ],
+      "properties": {
+        "program": {
+          "const": "device-ops"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "addresses",
+        "model",
+        "serial",
+        "mac",
+        "bios",
+        "sshHostKeyFingerprint"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "addresses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "model": {
+          "type": "string"
+        },
+        "serial": {
+          "type": "string"
+        },
+        "mac": {
+          "type": "string"
+        },
+        "bios": {
+          "type": "string"
+        },
+        "sshHostKeyFingerprint": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "what",
+            "steps"
+          ],
+          "properties": {
+            "what": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "body": {
+      "type": "string"
+    },
+    "data": {
+      "type": "object",
+      "description": "Typed facts attached by the sender; values are JSON."
+    }
+  }
+}

@@ -763,3 +763,13 @@ Decision: The latest stable release. A weekly timer runs `device-ops root upgrad
 Owner's words: proceed with latest and do a weekly check and automatically update to latest osQuery when it's available. do all the rest of the recommendations, too.
 
 Check: NOT YET BUILT: a VM test where an older osquery is moved to the latest by the weekly timer and the results log holds decorated pack results
+
+## dec-72: How does a fleet mail carry its content for machines?
+
+2026-12-23 · scope: device · articles: art-no-secrets
+
+Decision: Every mail has the human HTML and text body plus an attachment `fleet-message.json` (schemaVersion 1, kind, label, severity, machine identity, summary, body, typed data). Both are built from one source object, so they cannot drift. The JSON Schema is schema/fleet-message.schema.json, generated from `fleetMessageSchema` in src/mail/fleet-message.ts. Watchers read the attachment and never parse the human text. It holds no secrets.
+
+Owner's words: because our fleet email is designed to be a transactional message queue in addition to human readable notifications, add strongly typed *.ts or *.json against a strongly typed schema attachments which give a an easier to parse structural rendition of the body of the email so that future email watchers don't have to parse human readable text; emails have a core human-friendly HTML body with a tx.json/tx.ts attachment (or give a better name if there is one) with full information about the body of the email, the context, etc. so that we can come back to the email box at anytime in the future and get the durable message
+
+Check: NOT YET BUILT: a VM test where the interrogate mail in the fleet inbox carries fleet-message.json that validates against the shipped schema

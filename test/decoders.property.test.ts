@@ -12,6 +12,7 @@ import { parseFwupd } from "../src/commands/firmware.ts";
 import { array, bool, nullable, num, object, orElse, str } from "../src/core/decode.ts";
 import { loadConfig, type Config } from "../src/core/config.ts";
 import { parseMailConf } from "../src/mail/mail.ts";
+import { parseFleetMessage, toFleetMessage } from "../src/mail/fleet-message.ts";
 import { decodeRows } from "../src/osq/query.ts";
 import { loadState } from "../src/run/state.ts";
 import { property } from "./prop.ts";
@@ -44,6 +45,17 @@ describe("decoder properties", () => {
   });
   test("prop-mail-conf-total", async () => {
     await property("prop-mail-conf-total", fc.string({ maxLength: 300 }), (t) => { const r = parseMailConf(t); return r.tag === "ok" || r.tag === "err"; });
+  });
+  test("prop-fleet-message-round-trip", async () => {
+    await property("prop-fleet-message-round-trip", fc.record({ body: fc.string({ maxLength: 200 }), host: word, n: fc.integer() }), (v) => {
+      const m = toFleetMessage({ messageId: "i", subject: "READY | h | 1.2.3.4", body: v.body, queuedAt: "q", ctx: { host: v.host, model: "m", serial: "s", mac: "a", fingerprint: "f", bios: "b", at: "t" }, addresses: ["1.2.3.4"], data: { n: v.n } }, "s");
+      const back = JSON.parse(JSON.stringify(m));
+      const r = parseFleetMessage(back);
+      return r.tag === "ok" && JSON.stringify(r.value) === JSON.stringify(m);
+    });
+  });
+  test("prop-fleet-message-total", async () => {
+    await property("prop-fleet-message-total", fc.jsonValue(), (j) => { const r = parseFleetMessage(j); return r.tag === "ok" || r.tag === "err"; });
   });
   test("prop-smart-total", async () => {
     await property("prop-smart-total", fc.jsonValue(), (j) => { const r = decodeSmart(j); return r.tag === "available" || r.tag === "unavailable"; });

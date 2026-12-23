@@ -5,6 +5,7 @@ export const decoders: readonly DecoderEntry[] = [
   { name: "object", module: "src/core/decode.ts", properties: [{ id: "prop-combinators-round-trip", kind: "round-trip" }, { id: "prop-combinators-refuse-wrong-shape", kind: "total" }] },
   { name: "parseArgs", module: "src/cli.ts", properties: [{ id: "prop-parse-args-total", kind: "total" }] },
   { name: "parseMailConf", module: "src/mail/mail.ts", properties: [{ id: "prop-mail-conf-round-trip", kind: "round-trip" }, { id: "prop-mail-conf-total", kind: "total" }] },
+  { name: "parseFleetMessage", module: "src/mail/fleet-message.ts", properties: [{ id: "prop-fleet-message-round-trip", kind: "round-trip" }, { id: "prop-fleet-message-total", kind: "total" }] },
   { name: "decodeSmart", module: "src/collect/smart.ts", properties: [{ id: "prop-smart-total", kind: "total" }] },
   { name: "decodeRows", module: "src/osq/query.ts", properties: [{ id: "prop-rows-round-trip", kind: "round-trip" }, { id: "prop-rows-total", kind: "total" }] },
   { name: "parseDimms", module: "src/collect/inventory.ts", properties: [{ id: "prop-dimms-total", kind: "total" }] },

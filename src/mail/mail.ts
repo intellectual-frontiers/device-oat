@@ -42,6 +42,12 @@ export const buildMessage = (cfg: { readonly from: string; readonly to: string }
   const head = `From: ${cfg.from}\r\nTo: ${cfg.to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <${id}>\r\nMIME-Version: 1.0\r\n`;
   const crlf = (s: string): string => s.replace(/\r?\n/g, "\r\n");
   if (html !== "" && attachments.length === 0) { const a = `oatalt-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 20)}`; return `${head}Content-Type: multipart/alternative; boundary="${a}"\r\n\r\n--${a}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${crlf(text)}\r\n--${a}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${crlf(html)}\r\n--${a}--\r\n`; }
+  if (html !== "" && attachments.length > 0) {
+    const b = `oat-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24)}`, a = `oatalt-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 20)}`;
+    const wrap = (x: string): string => x.replace(/(.{76})/g, "$1\r\n");
+    const parts = attachments.map((at) => `--${b}\r\nContent-Type: ${at.contentType}; name="${at.filename.replace(/"/g, "")}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${at.filename.replace(/"/g, "")}"\r\n\r\n${wrap(at.contentBase64)}\r\n`).join("");
+    return `${head}Content-Type: multipart/mixed; boundary="${b}"\r\n\r\n--${b}\r\nContent-Type: multipart/alternative; boundary="${a}"\r\n\r\n--${a}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${crlf(text)}\r\n--${a}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${crlf(html)}\r\n--${a}--\r\n${parts}--${b}--\r\n`;
+  }
   if (attachments.length === 0) return `${head}Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${text.replace(/\r?\n/g, "\r\n")}\r\n`;
   const b = `oat-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24)}`;
   const wrap = (s: string): string => s.replace(/(.{76})/g, "$1\r\n");
