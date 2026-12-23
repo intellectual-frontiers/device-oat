@@ -701,4 +701,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-no-secrets"],
     check: { kind: "unbuilt", what: "a Hyper-V boot of the built image, unattended install, then ./device-ops-bootstrap.sh from the public release" },
   },
+  {
+    id: "dec-71",
+    date: "2026-12-23",
+    question: "Which osquery does device-ops keep on a device, and how does it use it?",
+    answer: "The latest stable release. A weekly timer runs `device-ops root upgrade-tools`, which moves osquery to the latest stable release of its repository (digest checked, service restarted). The device runs osqueryd with the compliance packs (a pack for Debian family and one for RPM family chosen by discovery queries, every result decorated with the machine's uuid and name), logging the changes of accounts, keys, sudo rules, modules, ports, logins and packages as added and removed. File integrity and process events are off until /etc/device-ops/events says on, and are not started where auditd runs.",
+    ownersWords: "proceed with latest and do a weekly check and automatically update to latest osQuery when it's available. do all the rest of the recommendations, too.",
+    scope: ["device"],
+    articles: ["art-no-secrets"],
+    check: { kind: "unbuilt", what: "a VM test where an older osquery is moved to the latest by the weekly timer and the results log holds decorated pack results" },
+  },
 ];

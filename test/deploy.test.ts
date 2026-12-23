@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "bun:test";
 import { COLLECTOR_CONFIG, COLLECTOR_SERVICE, osqueryFragment, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, units, SUDOERS_PATH, TOOL_PACKAGES } from "../src/install/deploy.ts";
 import { tools } from "../src/install/tools.ts";
@@ -75,4 +76,17 @@ test("the account is the default, or the one the install recorded, and only plai
   for (const bad of [{ name: "Root!", group: "g", home: "/h" }, { name: "a", group: "g;x", home: "/h" }, { name: "a", group: "g", home: "relative" }, { name: "a", group: "g", home: "/h/../etc" }, { name: "a", group: "g", home: "/" }]) expect(checkAccount(bad).tag).toBe("err");
   const text = ensureConfigSteps({ osquery: "/usr/bin/osqueryd", "otelcol-contrib": "/usr/bin/otelcol-contrib" }, "pw", "system", "pw2").filter((s) => s.tag === "file" && s.path.endsWith("pgdbp.env")).map((s) => (s.tag === "file" ? s.text : "")).join("");
   expect(text).toContain("DEVICE_PGDBP_ELEVATED_PASSWORD=pw2");
+});
+
+test("osquery fragment: the packs, decorators and an opt-in events fragment are valid configuration", async () => {
+  const { osqueryFragment, eventsFragment } = await import("../src/install/deploy.ts");
+  const f = JSON.parse(osqueryFragment("/x/ledger.db"));
+  expect(Object.keys(f.packs)).toEqual(["device-ops-compliance", "device-ops-packages-deb", "device-ops-packages-rpm"]);
+  expect(f.decorators.load[0]).toContain("system_info");
+  expect(f.auto_table_construction.oat_runs.path).toBe("/x/ledger.db");
+  const e = JSON.parse(eventsFragment());
+  expect(e.options.disable_events).toBe(false);
+  expect(Object.keys(e.file_paths)).toContain("identity");
+  const deb = JSON.parse(readFileSync(new URL("../src/install/compliance-pack-deb.json", import.meta.url).pathname, "utf8"));
+  expect(deb.discovery[0]).toContain("deb_packages");
 });

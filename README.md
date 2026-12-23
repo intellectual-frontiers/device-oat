@@ -13,7 +13,7 @@ The fleet installer stick (Debian 13, user `s-prime`, `device-ops-bootstrap.sh`)
 ## Install
 
 ```sh
-v=0.37.1
+v=0.38.0
 curl -fsSLO https://github.com/intellectual-frontiers/device-ops/releases/download/v$v/device-ops-$v-linux-x64
 scp device-ops-$v-linux-x64 host:/tmp/device-ops
 ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'
@@ -22,6 +22,10 @@ ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'
 `install` is safe to run again. The account is `s-device-ops` (its own group, home `/home/s-device-ops`) unless you choose another: `sudo ./device-ops install --account svc-ops --group staff --home /srv/svc-ops` records the choice in `/etc/device-ops/account`, and every later run, unit and sudo rule follows it. It creates the one account `s-device-ops`, with everything it manages in that account's XDG directories (`~/.config/device-ops`, `~/.local/state/device-ops`, `~/.local/bin`, `~/.config/systemd/user`), writes one sudoers file whose rules name the binary's sha256, and runs `device-ops ensure`.
 
 ![Release and upgrade: main, release workflow, GitHub release, bootstrap or upgrade, ensure](docs/diagrams/release-upgrade.svg)
+
+### osquery stays current
+
+A weekly timer (`device-ops-tools.timer`) runs `device-ops root upgrade-tools`: where a newer **stable** release of osquery exists (never a pre-release) it is installed with its published digest checked and `osqueryd` is restarted. `ensure` runs `osqueryd` with the compliance packs from `/opt/device-ops/`: one pack per package family chosen by a discovery query, every result decorated with the machine's `host_uuid` and `host_name`. Accounts, keys, sudo rules, kernel modules, listening ports, logins and packages are logged as **added and removed** (what changed), the rest as snapshots, in osquery's own results log. File integrity and process events are off; write `on` in `/etc/device-ops/events` and run `ensure` to enable them (they are not started where `auditd` runs). osquery's configuration limit is 4 MiB; the generated configuration is far below it.
 
 ### device-ops ensure
 

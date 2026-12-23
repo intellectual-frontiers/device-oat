@@ -1,7 +1,11 @@
+import { existsSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 /** `device-ops install`, `ensure` and `uninstall` as data: lists of steps that are the same on any Linux with sshd and systemd (spec 031). Nothing here touches the machine; src/commands/install.ts runs the steps. */
 import { ACCOUNT, BIN, HOME, ROOT_BIN, sudoersText } from "../update/sudoers.ts";
 import atc from "./osquery-atc.json";
 import compliancePack from "./compliance-pack.json";
+import packDeb from "./compliance-pack-deb.json";
+import packRpm from "./compliance-pack-rpm.json";
 import { otelcolConfig, PGDBP, PGDBP_VERSION_FILE, QUERY_DIR, releaseAsset, tools, type Found, type Tool } from "./tools.ts";
 import { compareVersions } from "../update/manifest.ts";
 
@@ -16,6 +20,8 @@ export type Step =
   | { readonly tag: "packages"; readonly names: readonly string[] }
   | { readonly tag: "group"; readonly user: string; readonly group: string }
   | { readonly tag: "service"; readonly unit: string }
+  | { readonly tag: "service-try"; readonly unit: string }                 // started where it exists; a failure is said, not fatal
+  | { readonly tag: "acl"; readonly path: string; readonly user: string }   // the account may read what a root daemon writes (setfacl, where available)
   | { readonly tag: "tool"; readonly tool: Tool }
   | { readonly tag: "asset"; readonly asset: string; readonly to: string; readonly owner: "account" | "root" }
   | { readonly tag: "file"; readonly path: string; readonly text: string; readonly mode: number; readonly keep: boolean; readonly owner: "account" | "root" };
@@ -41,6 +47,8 @@ export const units = (found: Found, collector: "system" | "user"): readonly { re
   { name: "device-ops-login-watch.service", text: unit("mail every login", `${BIN} login-watch`), enable: true },
   { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${BIN} oat weekly`), enable: false },
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
+  { name: "device-ops-tools.service", text: oneshot("move osquery to its latest stable release", `/usr/bin/sudo -n ${BIN} root upgrade-tools`), enable: false },
+  { name: "device-ops-tools.timer", text: timer("weekly check for a newer osquery", "weekly"), enable: true },
   { name: "device-ops-comply.service", text: oneshot("compliance evidence", `${BIN} oat comply`), enable: false },
   { name: "device-ops-comply.timer", text: timer("daily compliance evidence", "daily"), enable: true },
 ];
@@ -76,7 +84,19 @@ export const COLLECTOR_STATE = "/var/lib/otelcol-contrib";
 export const OSQUERY_FRAGMENT = "/etc/osquery/osquery.conf.d/device-ops.conf";
 
 /** The ledger tables of device-ops as osquery auto-table-construction, in a fragment that osquery merges with its own configuration. */
-export const osqueryFragment = (ledger: string): string => `${JSON.stringify(atc, null, 2).replaceAll("@LEDGER@", ledger)}\n`;
+export const osqueryFragment = (ledger: string): string => `${JSON.stringify({
+  ...JSON.parse(JSON.stringify(atc).replaceAll("@LEDGER@", ledger)),
+  packs: { "device-ops-compliance": "/opt/device-ops/osquery-compliance.pack.json", "device-ops-packages-deb": "/opt/device-ops/osquery-packages-deb.pack.json", "device-ops-packages-rpm": "/opt/device-ops/osquery-packages-rpm.pack.json" },
+  decorators: { load: ["SELECT uuid AS host_uuid, hostname AS host_name FROM system_info"] },   // every scheduled result carries the machine it is from
+}, null, 2)}\n`;
+
+/** File integrity and process events, off unless the owner writes "on" in /etc/device-ops/events: osquery's own audit-based events take over the kernel audit socket, so they are not started where auditd runs. */
+export const EVENTS_SWITCH = "/etc/device-ops/events";
+export const EVENTS_FRAGMENT = "/etc/osquery/osquery.conf.d/device-ops-events.conf";
+export const eventsFragment = (): string => `${JSON.stringify({
+  options: { disable_events: false, disable_audit: false, audit_allow_config: true, audit_allow_process_events: true, audit_allow_sockets: false, enable_file_events: true },
+  file_paths: { identity: ["/etc/ssh/%%", "/etc/sudoers", "/etc/sudoers.d/%%", "/etc/passwd", "/etc/shadow", "/etc/cron%%"], boot: ["/boot/%%"], programs: ["/opt/device-ops/%%", "/usr/local/bin/%%"] },
+}, null, 2)}\n`;
 
 /** A program that is not ours is used with its own defaults, and what is needed is applied as configuration: the collector the package installed keeps its own service, user and config path (our configuration replaces the file the package ships; a drop-in adds a umask the account can read through its group and the journal group), and osquery gets a fragment in its own `osquery.conf.d`. A collector that device-ops unpacked itself (no package) is ours, and runs as a user unit. */
 export const ensureConfigSteps = (used: Found, password: string, collector: "system" | "user", elevatedPassword: string = ""): readonly Step[] => [
@@ -88,7 +108,15 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
     { tag: "service", unit: COLLECTOR_SERVICE },
   ] satisfies readonly Step[] : [{ tag: "file", path: OTELCOL_CONFIG, text: otelcolConfig(STATE_DIR), mode: 0o600, keep: false, owner: "account" } satisfies Step]),
   { tag: "dir", path: "/opt/device-ops", mode: 0o755, owner: "root" },
+  ...(["/usr/lib/systemd/system/osqueryd.service", "/lib/systemd/system/osqueryd.service", "/etc/systemd/system/osqueryd.service"].some((f) => existsSync(f)) ? [
+    { tag: "file", path: "/etc/osquery/osquery.conf", text: "{}\n", mode: 0o644, keep: true, owner: "root" },   // the daemon's own default place; ours is the fragment next to it
+    { tag: "service-try", unit: "osqueryd.service" },
+    { tag: "acl", path: "/var/log/osquery", user: ACCOUNT },
+  ] satisfies readonly Step[] : []),
   { tag: "file", path: "/opt/device-ops/osquery-compliance.pack.json", text: `${JSON.stringify(compliancePack, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
+  { tag: "file", path: "/opt/device-ops/osquery-packages-deb.pack.json", text: `${JSON.stringify(packDeb, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
+  { tag: "file", path: "/opt/device-ops/osquery-packages-rpm.pack.json", text: `${JSON.stringify(packRpm, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
+  ...(existsSync(EVENTS_SWITCH) && readFileSync(EVENTS_SWITCH, "utf8").trim() === "on" && spawnSync("systemctl", ["is-active", "-q", "auditd"]).status !== 0 ? [{ tag: "file", path: EVENTS_FRAGMENT, text: eventsFragment(), mode: 0o644, keep: false, owner: "root" }] satisfies readonly Step[] : []),
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n${elevatedPassword === "" ? "" : `DEVICE_PGDBP_ELEVATED_PASSWORD=${elevatedPassword}\nDEVICE_PGDBP_ELEVATED_USER=device_admin\n`}DEVICE_PGDBP_HOST=127.0.0.1\n`, mode: 0o600, keep: true, owner: "account" },
   { tag: "file", path: `${HOME}/.config/device-ops/mail.conf`, text: "# Who gets the mail of this machine. It is handed to the machine's own sendmail; relaying is that program's configuration.\n# MAIL_TO=operations@your-domain\n# MAIL_FROM=device-ops@this-host\n# MAIL_SUBJECT_PREFIX=[Device OAT]\n", mode: 0o600, keep: true, owner: "account" },

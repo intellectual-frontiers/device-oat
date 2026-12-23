@@ -6,7 +6,7 @@ export const HOME: string = account.home;
 export const BIN: string = `${HOME}/.local/bin/device-ops`;
 
 /** The only verbs of `device-ops root <verb>`: each is mailed and logged, then run. Anything else is refused. */
-export const rootVerbs = ["ensure", "upgrade-check", "upgrade", "upgrade-packages", "soak-now", "restart-otelcol"] as const;
+export const rootVerbs = ["ensure", "upgrade-check", "upgrade", "upgrade-packages", "upgrade-tools", "soak-now", "restart-otelcol"] as const;
 export type RootVerb = (typeof rootVerbs)[number];
 export const isRootVerb = (s: string): s is RootVerb => rootVerbs.some((v) => v === s);
 

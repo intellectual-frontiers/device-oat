@@ -10,7 +10,7 @@ import { baseline, evaluate, type Check, type Observation, type Probe, type Resu
 export const evidenceDir = "/var/lib/device-ops-forensics";
 const checksFile = `${evidenceDir}/compliance.jsonl`;
 const snapshotFile = `${evidenceDir}/osquery-snapshots.jsonl`;
-const packFile = "/opt/device-ops/osquery-compliance.pack.json";
+const packFiles: readonly string[] = ["/opt/device-ops/osquery-compliance.pack.json", "/opt/device-ops/osquery-packages-deb.pack.json", "/opt/device-ops/osquery-packages-rpm.pack.json"];
 
 const assertNever = (x: never): never => { throw new Error(`unhandled ${JSON.stringify(x)}`); };
 const text = async (cmd: string, args: readonly string[]): Promise<{ readonly code: number; readonly out: string }> => {
@@ -83,9 +83,16 @@ export const runBaseline = async (checks: readonly Check[] = baseline): Promise<
 
 /** osquery snapshots for the compliance areas; skipped (and said so) when osqueryi is absent. */
 const snapshots = async (runId: string, atS: number, host: string, boot: string): Promise<{ readonly queries: number; readonly digest: string }> => {
-  if (!existsSync(packFile) || Bun.which("osqueryi") === null) return { queries: 0, digest: "none" };
-  const pack: unknown = JSON.parse(readFileSync(packFile, "utf8"));
-  const qs = typeof pack === "object" && pack !== null && "queries" in pack && typeof pack.queries === "object" && pack.queries !== null ? Object.entries(pack.queries) : [];
+  if (Bun.which("osqueryi") === null) return { queries: 0, digest: "none" };
+  const qs: [string, unknown][] = [];
+  for (const file of packFiles.filter((f) => existsSync(f))) {
+    const pack: unknown = JSON.parse(readFileSync(file, "utf8"));
+    const discovery = typeof pack === "object" && pack !== null && "discovery" in pack && Array.isArray(pack.discovery) ? pack.discovery.filter((d): d is string => typeof d === "string") : [];
+    let applies = true;
+    for (const d of discovery) { const r = await text("osqueryi", ["--json", d]); const rows: unknown = r.code === 0 && r.out !== "" ? JSON.parse(r.out) : []; if (!Array.isArray(rows) || rows.length === 0) applies = false; }   // a pack applies where every discovery query finds a row, as in osquery
+    if (applies && typeof pack === "object" && pack !== null && "queries" in pack && typeof pack.queries === "object" && pack.queries !== null) qs.push(...Object.entries(pack.queries));
+  }
+  if (qs.length === 0) return { queries: 0, digest: "none" };
   let n = 0; let acc = "";
   for (const [name, def] of qs) {
     const sql = typeof def === "object" && def !== null && "query" in def && typeof def.query === "string" ? def.query : "";

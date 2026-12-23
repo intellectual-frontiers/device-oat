@@ -12,6 +12,7 @@ export interface Tool {
   readonly dir: string;                                  // the archive is unpacked into `dir`, dropping `strip` leading folders
   readonly strip: number;
   readonly entry: string;                                // the program once the archive is unpacked
+  readonly autoUpdate: boolean;                          // `device-ops root upgrade-tools` moves it to the latest stable release of its repository
 }
 
 export const RELEASE_REPO = "intellectual-frontiers/device-ops";
@@ -23,16 +24,16 @@ export const tools = (): readonly Tool[] => [
   {
     name: "osquery", candidates: ["/opt/osquery/bin/osqueryd", "/usr/bin/osqueryd", "/usr/local/bin/osqueryd"], repo: "osquery/osquery",
     deb: /^osquery_[\d.]+-1\.linux_amd64\.deb$/, rpm: /^osquery-[\d.]+-1\.linux\.x86_64\.rpm$/, tar: /^osquery-[\d.]+_1\.linux_x86_64\.tar\.gz$/,
-    dir: "/opt/osquery", strip: 2, entry: "/opt/osquery/bin/osqueryd",
+    dir: "/opt/osquery", strip: 2, entry: "/opt/osquery/bin/osqueryd", autoUpdate: true,
   },
   {
     name: "otelcol-contrib", candidates: ["/usr/bin/otelcol-contrib", "/usr/local/bin/otelcol-contrib", "/opt/otelcol/otelcol-contrib"], repo: "open-telemetry/opentelemetry-collector-releases",
     deb: /^otelcol-contrib_[\d.]+_linux_amd64\.deb$/, rpm: /^otelcol-contrib_[\d.]+_linux_amd64\.rpm$/, tar: /^otelcol-contrib_[\d.]+_linux_amd64\.tar\.gz$/,
-    dir: "/usr/local/bin", strip: 0, entry: "/usr/local/bin/otelcol-contrib",
+    dir: "/usr/local/bin", strip: 0, entry: "/usr/local/bin/otelcol-contrib", autoUpdate: false,
   },
   {
     name: "otel-tui", candidates: ["/usr/local/bin/otel-tui", "/usr/bin/otel-tui"], repo: "ymtdzzz/otel-tui", deb: null, rpm: null,
-    tar: /^otel-tui_Linux_x86_64\.tar\.gz$/, dir: "/usr/local/bin", strip: 0, entry: "/usr/local/bin/otel-tui",
+    tar: /^otel-tui_Linux_x86_64\.tar\.gz$/, dir: "/usr/local/bin", strip: 0, entry: "/usr/local/bin/otel-tui", autoUpdate: false,
   },
 ];
 

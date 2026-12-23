@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { type Paths } from "../core/paths.ts";
 import { isRootVerb, rootVerbs, type RootVerb } from "../update/sudoers.ts";
 import { upgradeCommand, upgradePackagesCommand } from "./updatecmd.ts";
-import { ensureCommand, userSystemctl } from "./install.ts";
+import { ensureCommand, upgradeToolsCommand, userSystemctl } from "./install.ts";
 import { sendNotice } from "./notice.ts";
 import { assertNever } from "../core/result.ts";
 
@@ -23,6 +23,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "upgrade-check": return upgradeCommand(paths, "check", null);
     case "upgrade": return upgradeCommand(paths, "now", null);
     case "upgrade-packages": return upgradePackagesCommand(paths);
+    case "upgrade-tools": return upgradeToolsCommand();
     case "soak-now": return runSoak();
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["cat", "otelcol-contrib.service"]).status === 0 ? (spawnSync("/usr/bin/systemctl", ["restart", "otelcol-contrib.service"]).status ?? 1) : userSystemctl(["restart", "device-ops-otelcol.service"]);
     default: return assertNever(verb, "RootVerb");

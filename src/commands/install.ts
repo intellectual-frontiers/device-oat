@@ -9,7 +9,7 @@ import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool
 import { ACCOUNT, GROUP, HOME, ROOT_BIN, sudoersText } from "../update/sudoers.ts";
 import { forensicsMain } from "../forensics/main.ts";
 import { ACCOUNT_FILE, account, accountText, checkAccount, type Account } from "../core/account.ts";
-import { decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
+import { compareVersions, decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
 import { VERSION } from "../version.ts";
 
 const sh = (cmd: string, args: readonly string[]): number => spawnSync(cmd, [...args], { stdio: "inherit" }).status ?? 1;
@@ -94,7 +94,29 @@ const installTool = async (t: Tool): Promise<number> => {
   } finally { rmSync(dirname(file), { recursive: true, force: true }); }
 };
 
-/** A program of this release (`device-pgdbp`, `device-ops`) is an asset of the GitHub release of this binary's version; GitHub's published digest is the check. */
+/** The version a tool reports, from the first x.y.z in the output of `<entry> --version`, or null. */
+const toolVersion = (t: Tool): string | null => { const r = spawnSync(t.entry, ["--version"], { encoding: "utf8", timeout: 20_000 }); return /(\d+\.\d+\.\d+)/.exec(`${r.stdout ?? ""}${r.stderr ?? ""}`)?.[1] ?? null; };
+
+/** Moves the tools that opt in (osquery) to the latest stable release of their repository: GitHub's latest release is never a pre-release, its published digest is checked, the service is restarted. Exit 0 also when nothing is newer. */
+export const upgradeToolsCommand = async (): Promise<number> => {
+  if (process.getuid?.() !== 0) { console.error("run as root: sudo device-ops root upgrade-tools"); return 1; }
+  let code = 0;
+  for (const t of tools().filter((x) => x.autoUpdate)) {
+    const found = discover()[t.name] ?? null;
+    if (found === null) { console.log(`${t.name}: not installed, nothing to update`); continue; }
+    const d = await download(latestUrl(t.repo)); const rel = d === null ? null : decodeRelease(new TextDecoder().decode(d));
+    if (rel === null || rel.tag === "err") { console.error(`${t.name}: could not read the latest release of ${t.repo}`); code = 1; continue; }
+    const now = toolVersion({ ...t, entry: found });
+    if (now !== null && compareVersions(rel.value.version, now) <= 0) { console.log(`${t.name}: ${now} is the latest (${rel.value.version})`); continue; }
+    console.log(`${t.name}: ${now ?? "unknown"} -> ${rel.value.version}`);
+    const r = await installTool(t); if (r !== 0) { code = r; continue; }
+    sh("systemctl", ["try-restart", `${t.name}d.service`]);
+    console.log(`${t.name}: now ${toolVersion({ ...t, entry: discover()[t.name] ?? t.entry }) ?? rel.value.version}`);
+  }
+  return code;
+};
+
+/** A program of this release (`device-pgdbp', `device-ops`) is an asset of the GitHub release of this binary's version; GitHub's published digest is the check. */
 let releaseDir: string | null = null;   // `--from DIR`: an offline release folder (the files of a release and its SHA256SUMS), for machines that cannot reach GitHub
 
 /** The asset from an offline release folder, accepted only with the sha256 that the folder's SHA256SUMS names for it. */
@@ -145,6 +167,8 @@ const run = async (s: Step, binary: string): Promise<number> => {
     case "file": { if (s.keep && existsSync(s.path)) return 0; mkdirOwned(dirname(s.path)); if (s.owner === "root" && existsSync(s.path) && readFileSync(s.path, "utf8") !== s.text && !existsSync(`${s.path}.before-device-ops`)) copyFileSync(s.path, `${s.path}.before-device-ops`); writeFileSync(s.path, s.text, { mode: s.mode }); return s.owner === "account" ? own(s.path) : 0; }
     case "group": { quiet("usermod", ["-aG", s.group, s.user]); return 0; }
     case "service": { sh("systemctl", ["daemon-reload"]); return sh("systemctl", ["enable", s.unit]) === 0 ? sh("systemctl", ["restart", s.unit]) : 1; }
+    case "service-try": { sh("systemctl", ["daemon-reload"]); if (sh("systemctl", ["enable", s.unit]) !== 0 || sh("systemctl", ["restart", s.unit]) !== 0) console.error(`${s.unit}: did not start; the scheduled compliance results need it (journalctl -u ${s.unit})`); return 0; }
+    case "acl": { if (have("setfacl")) { for (let i = 0; i < 20 && !existsSync(s.path); i++) spawnSync("sleep", ["0.5"]); if (existsSync(s.path)) { quiet("setfacl", ["-R", "-m", `u:${s.user}:rX`, s.path]); quiet("setfacl", ["-d", "-m", `u:${s.user}:rX`, s.path]); } } return 0; }
     case "linger": return sh("loginctl", ["enable-linger", s.name]);
     case "unit": { mkdirOwned(dirname(s.path)); writeFileSync(s.path, s.text); own(s.path); return s.enable ? userSystemctl(["enable", "--now", s.path.split("/").at(-1) ?? ""]) : 0; }
   }

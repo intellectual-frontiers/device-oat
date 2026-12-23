@@ -753,3 +753,13 @@ Decision: The directory `lib/deploy/debian-slim-fcr` holds a Debian 13 preseed a
 Owner's words: also add a new `device-ops` repo top-level `lib/deploy` or similar directory (you can suggest a better name) like `lib/deploy/debian-slim-fcr` which will contain the preseed and other scripts necessary to create a USB stick which acts an exemplar as well as our primary deployment mechanism for our fleet servers - it will create a stick which has Debian 13 plain with a user called `s-prime` as the default sudo user and `changeme` as the password, `root` logins only allowed from console as the default password. That user is create with a single bash script called `device-ops-bootstrap.sh` sitting in the home directory so that after logging in with that stick, if a user run `./device-ops-bootstrap.sh` then `device-ops` is installed from the public repo and all the other work is done like setting up email proxy to fleet's email server and so on.
 
 Check: NOT YET BUILT: a Hyper-V boot of the built image, unattended install, then ./device-ops-bootstrap.sh from the public release
+
+## dec-71: Which osquery does device-ops keep on a device, and how does it use it?
+
+2026-12-23 · scope: device · articles: art-no-secrets
+
+Decision: The latest stable release. A weekly timer runs `device-ops root upgrade-tools`, which moves osquery to the latest stable release of its repository (digest checked, service restarted). The device runs osqueryd with the compliance packs (a pack for Debian family and one for RPM family chosen by discovery queries, every result decorated with the machine's uuid and name), logging the changes of accounts, keys, sudo rules, modules, ports, logins and packages as added and removed. File integrity and process events are off until /etc/device-ops/events says on, and are not started where auditd runs.
+
+Owner's words: proceed with latest and do a weekly check and automatically update to latest osQuery when it's available. do all the rest of the recommendations, too.
+
+Check: NOT YET BUILT: a VM test where an older osquery is moved to the latest by the weekly timer and the results log holds decorated pack results
