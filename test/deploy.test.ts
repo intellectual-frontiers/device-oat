@@ -23,9 +23,9 @@ test("ensure: what is found is used where it is, what is missing is installed, a
   expect(text).toContain("--osqueryi /usr/bin/osqueryd ");
   const bare = ensureInstallSteps(none, "0.37.0", null, null);
   expect(bare.filter((s) => s.tag === "tool").map((s) => s.tag === "tool" ? s.tool.name : "")).toEqual(["osquery", "otelcol-contrib", "otel-tui"]);
-  for (const s of bare) if (s.tag === "tool") for (const a of [s.tool.deb, s.tool.rpm, s.tool.tar]) if (a !== null) expect(a.sha256).toMatch(/^[0-9a-f]{64}$/);
-  const osq = tools()[0]; expect(osq?.deb !== null && osq?.rpm !== null && osq?.tar.dir === "/opt/osquery").toBe(true);   // osquery's own package puts it in /opt/osquery; the others go to /usr
-  expect(tools().filter((t) => t.name !== "osquery").every((t) => t.tar.dir === "/usr/local/bin")).toBe(true);
+  expect(tools().every((t) => t.repo.includes("/") && t.tar.test(t.name === "osquery" ? "osquery-5.20.0_1.linux_x86_64.tar.gz" : t.name === "otel-tui" ? "otel-tui_Linux_x86_64.tar.gz" : `${t.name}_0.131.0_linux_amd64.tar.gz`))).toBe(true);
+  const osq = tools()[0]; expect(osq?.deb !== null && osq?.rpm !== null && osq?.dir === "/opt/osquery").toBe(true);   // osquery's own package puts it in /opt/osquery; the others go to /usr
+  expect(tools().filter((t) => t.name !== "osquery").every((t) => t.dir === "/usr/local/bin")).toBe(true);
   expect(bare.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.asset : "")).toEqual(["device-pgdbp-0.37.0-linux-x64", "device-oat-0.37.0-linux-x64"]);
   const old = ensureInstallSteps(all, "0.38.0", "0.37.0", "0.38.0");
   expect(old.filter((s) => s.tag === "asset").map((s) => s.tag === "asset" ? s.to : "")).toEqual(["/opt/device-query/bin/device-pgdbp"]);

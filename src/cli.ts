@@ -8,8 +8,7 @@ import { loginWatch } from "./commands/loginwatch.ts";
 import { ensureCommand, installCommand, uninstallCommand } from "./commands/install.ts";
 import { opsCommand } from "./commands/ops.ts";
 import { OAT_BIN, sudoersText } from "./update/sudoers.ts";
-import { readAdoption } from "./update/selfupdate.ts";
-import { upgradePackagesCommand, binaryFingerprint, selfUpdateCommand, selfcheckCommand } from "./commands/updatecmd.ts";
+import { upgradePackagesCommand, binaryFingerprint, upgradeCommand, selfcheckCommand } from "./commands/updatecmd.ts";
 import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
 import { realHost } from "./live/host.ts";
 import { describe, differences, readLive } from "./live/reader.ts";
@@ -49,7 +48,7 @@ export type Command =
   | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
   | { readonly tag: "soak"; readonly now: boolean }
-  | { readonly tag: "self-update"; readonly mode: "check" | "now" | "auto" }
+  | { readonly tag: "upgrade"; readonly check: boolean; readonly version: string | null }
   | { readonly tag: "upgrade-packages" }
   | { readonly tag: "sudoers" }
   | { readonly tag: "login-watch" }
@@ -95,7 +94,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
     case "soak": return { tag: "soak", now: rest.includes("--now") };
-    case "self-update": return { tag: "self-update", mode: rest.includes("--now") ? "now" : rest.includes("--auto") ? "auto" : "check" };
+    case "upgrade": return { tag: "upgrade", check: rest.includes("--check"), version: flag("--version") };
     case "upgrade-packages": return { tag: "upgrade-packages" };
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
@@ -154,7 +153,7 @@ const HELP_OPS = `device-ops: operations on a machine (the acceptance tests are 
   sudo device-ops install|uninstall [--from DIR]   set up (or remove) the one account s-device-ops, its directories and pinned sudo rules
   sudo device-ops ensure [--from DIR]   use the osquery and OpenTelemetry collector that are there or install them device-wide; install or upgrade device-query in /opt/device-query and device-oat in the account's home; write the units
   device-ops otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
-  device-ops self-update [--check|--now|--auto]   pull the latest release (sha256 checked against the published digest), self-check, roll back on trouble; --auto only acts on an adopted box
+  device-ops upgrade [--check] [--version X]   replace this program with the latest release (or X): sha256 checked against the published digest, self-checked, rolled back on trouble; then ensure brings device-oat and device-query along
   device-ops upgrade-packages                Package upgrade with the distribution's package manager (no removals), says if a reboot is needed
   device-ops paths                      where configuration, code and state live
   device-ops logins                     the latest login events
@@ -175,7 +174,7 @@ const latestRun = (runs: string): string | null => { try { return readdirSync(ru
 
 export type Program = "device-ops" | "device-oat";
 /** The commands of device-ops; every other command belongs to device-oat. `help`, `version` and `unknown` belong to both. */
-const OPS_TAGS: ReadonlySet<string> = new Set(["install", "uninstall", "ensure", "ops", "self-update", "upgrade-packages", "sudoers", "login-watch", "logins", "selfcheck", "otel", "otel-config", "paths"]);
+const OPS_TAGS: ReadonlySet<string> = new Set(["install", "uninstall", "ensure", "ops", "upgrade", "upgrade-packages", "sudoers", "login-watch", "logins", "selfcheck", "otel", "otel-config", "paths"]);
 const BOTH_TAGS: ReadonlySet<string> = new Set(["help", "version", "unknown"]);
 
 export const main = async (argv: readonly string[], program: Program = "device-oat"): Promise<number> => {
@@ -230,7 +229,7 @@ export const main = async (argv: readonly string[], program: Program = "device-o
     case "evidence": console.log(evidenceReport()); return 0;
     case "firmware-facts": console.log(renderFacts(readFirmwareFacts())); return 0;
     case "otel": return otelBrowser(paths);
-    case "self-update": return selfUpdateCommand(paths, cmd.mode);
+    case "upgrade": return upgradeCommand(paths, cmd.check ? "check" : "now", cmd.version);
     case "upgrade-packages": return upgradePackagesCommand(paths);
     case "login-watch": return loginWatch(paths);
     case "ensure": return ensureCommand(process.execPath, cmd.from);
@@ -275,17 +274,16 @@ export const main = async (argv: readonly string[], program: Program = "device-o
       const id = latestRun(paths.runs);
       if (cmd.json) {
         const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
-        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: st?.tag === "finished", verdict: st?.tag === "finished" ? st.verdict : null, run: id, state: st, services: { collector: sh("systemctl is-active device-oat-otelcol"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, at: new Date().toISOString() }));
+        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: st?.tag === "finished", verdict: st?.tag === "finished" ? st.verdict : null, run: id, state: st, services: { collector: sh("systemctl is-active otelcol-contrib"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, at: new Date().toISOString() }));
         return 0;
       }
-      const adopt = readAdoption(paths);
       const lines = [
         `machine     ${sh("hostname")}   ${sh("uptime -p")}`,
-        `software    device-oat ${VERSION}, binary sha256 ${binaryFingerprint(paths).slice(0, 16)}...; ${adopt === null ? "not adopted (never updates itself)" : `adopted as ${adopt.mode} from ${adopt.source}`}`,   // @satisfies 024-FR-018
+        `software    device-oat ${VERSION}, binary sha256 ${binaryFingerprint(paths).slice(0, 16)}...`,   // @satisfies 024-FR-018
         `addresses   ${sh("hostname -I") || "none (no network)"}`,
         `run         ${id === null ? "none yet" : `${id}: ${stateLine(join(paths.runs, id, "state.json"))}`}`,
         `temperature ${sh("sensors 2>/dev/null | grep -Ei 'Package id 0|Tctl|Core 0' | head -2 | tr -s ' ' | paste -sd,") || "no sensor"}`,
-        `services    collector=${sh("systemctl is-active device-oat-otelcol")}  ssh=${sh("systemctl is-active ssh")}`,
+        `services    collector=${sh("systemctl is-active otelcol-contrib")}  ssh=${sh("systemctl is-active ssh")}`,
         `email       ${existsSync(paths.mailConf) ? "mail.conf present" : "NO mail.conf (key removed or never installed)"}; waiting to send: ${pending(paths.var).length}`,
         `final       ${existsSync(join(paths.var, "final.txt")) ? "saved: run device-oat report" : "not yet"}`,
       ];

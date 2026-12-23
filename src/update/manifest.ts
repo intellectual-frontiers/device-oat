@@ -1,4 +1,4 @@
-/** Release description for `device-oat self-update` (spec 024): the shape GitHub's releases API returns, read defensively. No signatures: the integrity check is the sha256 digest GitHub publishes for each asset. */
+/** Release description for `device-ops upgrade` (spec 024): the shape GitHub's releases API returns, read defensively. No signatures: the integrity check is the sha256 digest GitHub publishes for each asset. */
 import { createHash } from "node:crypto";
 import { array, nullable, object, orElse, str } from "../core/decode.ts";
 import { err, ok, type Result } from "../core/result.ts";
@@ -39,9 +39,9 @@ export const expectedSha256 = (a: Asset, sums: string | null): string | null => 
 };
 
 /** Where the release description lives for a source: a GitHub repo URL (the releases API), a folder (file:// or https://, release.json inside) or a direct .json URL. */
-export const releaseDescriptionUrl = (source: string): string => {
+export const releaseDescriptionUrl = (source: string, version: string | null = null): string => {
   const g = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/.exec(source);
-  if (g !== null) return `https://api.github.com/repos/${g[1]}/${g[2]}/releases/latest`;
+  if (g !== null) return `https://api.github.com/repos/${g[1]}/${g[2]}/releases/${version === null ? "latest" : `tags/v${version}`}`;
   return source.endsWith(".json") ? source : `${source.replace(/\/$/, "")}/release.json`;
 };
 /** An asset URL, resolved against the folder when the description gives a relative name (offline folders). */

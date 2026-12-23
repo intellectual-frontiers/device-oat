@@ -11,8 +11,8 @@ Generated from the model: every item is a check, baseline or requirement that th
 
 ## Baselines that may only shrink
 
-- 80 requirements not yet bound to code (`model/requirements.ts`, `bun run bind`)
-- 109 lint violations in 40 file and rule pairs (`model/lint.ts`, `bun run lint`)
+- 70 requirements not yet bound to code (`model/requirements.ts`, `bun run bind`)
+- 107 lint violations in 39 file and rule pairs (`model/lint.ts`, `bun run lint`)
 - 242 mutation survivors (`model/mutation.ts`, `bun run mutate`)
 
 ## Not done

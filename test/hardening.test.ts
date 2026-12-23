@@ -8,12 +8,8 @@ import { enqueue, pending, deliver } from "../src/mail/outbox.ts";
 import { subjectFor } from "../src/mail/subject.ts";
 
 test("placeholder mail.conf values are refused, real ones accepted", () => {
-  expect(parseMailConf("MAIL_TO=you@your-domain.invalid\nMAIL_FROM=a@b.invalid\nCF_API_TOKEN=x\nCF_ACCOUNT_ID=y").tag).toBe("err");
-  expect(parseMailConf("# example.com in a comment is fine\nMAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org\nCF_API_TOKEN=abc\nCF_ACCOUNT_ID=def").tag).toBe("ok");
-});
-test("a plain-http API base is refused (token would travel in clear)", () => {
-  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org\nCF_API_TOKEN=abc\nCF_ACCOUNT_ID=def\nCF_API_BASE=http://evil.example");
-  expect(c.tag === "ok" && c.value.tag === "cloudflare" && c.value.apiBase).toBe("https://api.cloudflare.com");
+  expect(parseMailConf("MAIL_TO=you@your-domain.invalid\nMAIL_FROM=a@b.invalid").tag).toBe("err");
+  expect(parseMailConf("# example.com in a comment is fine\nMAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org").tag).toBe("ok");
 });
 test("outbox keeps the message when there is no mail config", async () => {
   const v = mkdtempSync(join(tmpdir(), "oat-"));
@@ -24,9 +20,9 @@ test("outbox keeps the message when there is no mail config", async () => {
 });
 test("an unreachable mail service gives up after the patience, message stays queued", async () => {
   const v = mkdtempSync(join(tmpdir(), "oat-"));
-  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org\nCF_API_TOKEN=abc\nCF_ACCOUNT_ID=def\nCF_API_BASE=http://127.0.0.1:9");
+  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org");
   if (c.tag !== "ok") throw new Error("conf");
-  expect(await deliver(v, c.value, "s", "b", () => undefined, 0)).toBe("gave-up");
+  expect(await deliver(v, { ...c.value, sendmail: "/nonexistent/sendmail" }, "s", "b", () => undefined, 0)).toBe("gave-up");
   expect(pending(v).length).toBe(1);
 });
 test("subjects lead with the verdict and identify the machine", () => {
@@ -86,13 +82,8 @@ describe("remote manageability gate", () => {
   });
 });
 
-import { buildMessage, smtpTlsArgs } from "../src/mail/mail.ts";
-describe("smtp relay", () => {
-  test("plain relay without credentials needs no TLS, credentials force it", () => {
-    expect(smtpTlsArgs("smtp://smtp.fcr.erga.fyi:25", "")).toEqual([]);
-    expect(smtpTlsArgs("smtp://mail.example.org:587", "bob")).toEqual(["--ssl-reqd"]);
-    expect(smtpTlsArgs("smtps://mail.example.org:465", "bob")).toEqual([]);
-  });
+import { buildMessage } from "../src/mail/mail.ts";
+describe("message building", () => {
   test("attachments become a MIME multipart message", () => {
     const m = buildMessage({ from: "a@b.c", to: "d@e.f" }, "S", "hello\nworld", [{ filename: "r.txt", contentType: "text/plain", contentBase64: "aGk=" }], "id1@x", "Sun, 20 Dec 2026 00:00:00 +0000");
     expect(m).toContain("multipart/mixed"); expect(m).toContain('filename="r.txt"'); expect(m).toContain("aGk="); expect(m).toContain("hello\r\nworld");
@@ -138,13 +129,13 @@ describe("no literal backslash-n in mail", () => {
   });
 });
 
-import { overlayYaml, validEndpoint, DEFAULT_FORWARD } from "../src/otel/forward.ts";
+import { overlayYaml, validEndpoint } from "../src/otel/forward.ts";
 test("otel overlay forwards all three signals and names the service", () => {
-  const y = overlayYaml(DEFAULT_FORWARD);
+  const y = overlayYaml("http://collector.example.org:4318");
   expect(y).toContain("service.name");
   expect(y).toContain("device-oat");
   expect((y.match(/otlphttp\/forward\]/g) ?? []).length).toBe(3);
-  expect(y).toContain("http://monitor.fcr.erga.fyi:4318");
+  expect(y).toContain("http://collector.example.org:4318");
 });
 test("otel overlay without an endpoint has no forward exporter; bad endpoints are refused", () => {
   expect(overlayYaml(null)).not.toContain("otlphttp");
@@ -203,13 +194,13 @@ test("mail: DETAILS heading is a table row with the same 24px left padding as th
 
 import { senderIdentity, bareAddress, buildMessage as bm2 } from "../src/mail/mail.ts";
 test("mail identity: new sender name and prefix, envelope address is bare", () => {
-  expect(senderIdentity("device-oat@erga.fyi", "")).toEqual({ from: "Device OAT Service <device-oat@erga.fyi>", prefix: "[Device OAT]" });
-  expect(senderIdentity("Device OAT Service <s-device-oat@erga.fyi>", "[Device OAT]")).toEqual({ from: "Device OAT Service <s-device-oat@erga.fyi>", prefix: "[Device OAT]" });
+  expect(senderIdentity("device-oat@corp.org", "")).toEqual({ from: "Device OAT Service <device-oat@corp.org>", prefix: "[Device OAT]" });
+  expect(senderIdentity("Device OAT Service <s-device-oat@corp.org>", "[Device OAT]")).toEqual({ from: "Device OAT Service <s-device-oat@corp.org>", prefix: "[Device OAT]" });
   expect(senderIdentity("ops@corp.org", "[mine]")).toEqual({ from: "Device OAT Service <ops@corp.org>", prefix: "[mine]" });
-  expect(bareAddress("Device OAT Service <s-device-oat@erga.fyi>")).toBe("s-device-oat@erga.fyi");
-  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=s-device-oat@erga.fyi\nSMTP_URL=smtp://relay.corp.org:25\nMAIL_SUBJECT_PREFIX=[Device OAT]");
-  expect(c.tag === "ok" && c.value.tag === "smtp" && c.value.from === "Device OAT Service <s-device-oat@erga.fyi>" && c.value.prefix === "[Device OAT]").toBe(true);
-  expect(bm2({ from: "Device OAT Service <s-device-oat@erga.fyi>", to: "a@b.org" }, "S", "t", [], "id", "d")).toContain("From: Device OAT Service <s-device-oat@erga.fyi>");
+  expect(bareAddress("Device OAT Service <s-device-oat@corp.org>")).toBe("s-device-oat@corp.org");
+  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=s-device-oat@corp.org\nMAIL_SUBJECT_PREFIX=[Device OAT]");
+  expect(c.tag === "ok" && c.value.from === "Device OAT Service <s-device-oat@corp.org>" && c.value.prefix === "[Device OAT]").toBe(true);
+  expect(bm2({ from: "Device OAT Service <s-device-oat@corp.org>", to: "a@b.org" }, "S", "t", [], "id", "d")).toContain("From: Device OAT Service <s-device-oat@corp.org>");
 });
 
 import { plan as otelPlan, FILES as OTEL_FILES } from "../src/commands/otel.ts";

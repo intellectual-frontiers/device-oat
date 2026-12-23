@@ -2,5 +2,5 @@
  *  the kernel log is in `device-oat bundle`). Options first, then match terms. */
 export const logsArgs = (follow: boolean): readonly string[] => [
   "-b", "-p", "info", "--no-pager", ...(follow ? ["-f", "-n", "50"] : ["-n", "200"]),
-  ...["device-oat-otelcol", "device-oat-osqueryd"].map((u) => `_SYSTEMD_UNIT=${u}.service`),
+  ...["otelcol-contrib", "osqueryd"].map((u) => `_SYSTEMD_UNIT=${u}.service`),
 ];

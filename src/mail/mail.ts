@@ -1,17 +1,14 @@
-/** Email: Cloudflare Email Service (REST) or SMTP via curl. Configuration is /etc/device-oat/mail.conf (KEY=VALUE). Secrets never go in logs. */
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+/** Email: every message is handed to the machine's own sendmail(8) (postfix, exim, msmtp, nullmailer all provide it); how it is relayed is that program's configuration, not ours. mail.conf (KEY=VALUE, in the account's ~/.config/device-ops) holds only who gets the mail and how it is labeled. */
+import { existsSync } from "node:fs";
+import { hostname } from "node:os";
 import { err, ok, type Result } from "../core/result.ts";
 import { describeExecError, run } from "../core/exec.ts";
 
-export type MailConfig =
-  | { readonly tag: "cloudflare"; readonly accountId: string; readonly token: string; readonly apiBase: string; readonly from: string; readonly to: string; readonly prefix: string }
-  | { readonly tag: "smtp"; readonly url: string; readonly user: string; readonly pass: string; readonly from: string; readonly to: string; readonly prefix: string };
+export interface MailConfig { readonly from: string; readonly to: string; readonly prefix: string; readonly sendmail: string | null }   // sendmail: a path that overrides the one found on the machine (tests)
 
 export type MailError = { readonly tag: "not-configured"; readonly why: string } | { readonly tag: "send-failed"; readonly why: string; readonly permanent: boolean };
 
-/** Sender identity (owner, 2026-12-20): "Device OAT Service <s-device-oat@erga.fyi>" with subject prefix "[Device OAT] ".
+/** Sender identity (owner, 2026-12-20): "Device OAT Service <device-ops@host>" with subject prefix "[Device OAT] ".
  */
 export const SENDER_NAME = "Device OAT Service", DEFAULT_PREFIX = "[Device OAT]";
 export const bareAddress = (from: string): string => from.replace(/^.*<|>.*$/g, "").trim();
@@ -28,21 +25,14 @@ export const parseMailConf = (text: string): Result<MailConfig, MailError> => {
     const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
     if (m && m[1] !== undefined && m[2] !== undefined) kv[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
   }
-  const to = kv["MAIL_TO"] ?? "", from = kv["MAIL_FROM"] ?? "", rawPrefix = kv["MAIL_SUBJECT_PREFIX"] ?? DEFAULT_PREFIX;
-  if (to === "" || from === "") return err({ tag: "not-configured", why: "mail.conf needs MAIL_TO and MAIL_FROM" });
-  const id = senderIdentity(from, rawPrefix); const prefix = id.prefix;
+  const to = kv["MAIL_TO"] ?? "", rawPrefix = kv["MAIL_SUBJECT_PREFIX"] ?? DEFAULT_PREFIX;
+  const from = kv["MAIL_FROM"] ?? `device-ops@${hostname()}`;
+  if (to === "") return err({ tag: "not-configured", why: "mail.conf needs MAIL_TO" });
   const placeholder = (v: string): boolean => /CHANGE-ME|\.invalid$|@example\.|your-/i.test(v);
-  if ([to, from, kv["CF_API_TOKEN"] ?? "", kv["CF_ACCOUNT_ID"] ?? "", kv["SMTP_URL"] ?? ""].some(placeholder)) return err({ tag: "not-configured", why: "mail.conf still holds example values" });
-  if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to.replace(/^.*<|>$/g, ""))) return err({ tag: "not-configured", why: "MAIL_TO is not an email address" });
-  const token = kv["CF_API_TOKEN"] ?? "";
-  if (token !== "") {
-    const accountId = kv["CF_ACCOUNT_ID"] ?? "";
-    if (accountId === "") return err({ tag: "not-configured", why: "CF_API_TOKEN set but CF_ACCOUNT_ID missing" });
-    return ok({ tag: "cloudflare", accountId, token, apiBase: (kv["CF_API_BASE"] ?? "") !== "" && /^https:\/\//.test(kv["CF_API_BASE"] ?? "") || /^http:\/\/(127\.0\.0\.1|localhost)/.test(kv["CF_API_BASE"] ?? "") ? (kv["CF_API_BASE"] ?? "") : "https://api.cloudflare.com", from: id.from, to, prefix });
-  }
-  const url = kv["SMTP_URL"] ?? "";
-  if (url === "") return err({ tag: "not-configured", why: "mail.conf has neither CF_API_TOKEN nor SMTP_URL" });
-  return ok({ tag: "smtp", url, user: kv["SMTP_USER"] ?? "", pass: kv["SMTP_PASS"] ?? "", from: id.from, to, prefix });
+  if ([to, from].some(placeholder)) return err({ tag: "not-configured", why: "mail.conf still holds example values" });
+  if (!/^[^\s@<>]+@[^\s@<>]+\.?[^\s@<>]*$/.test(to.replace(/^.*<|>$/g, ""))) return err({ tag: "not-configured", why: "MAIL_TO is not an email address" });
+  const id = senderIdentity(from, rawPrefix);
+  return ok({ from: id.from, to, prefix: id.prefix, sendmail: null });
 };
 
 export interface Attachment { readonly filename: string; readonly contentType: string; readonly contentBase64: string }
@@ -59,35 +49,15 @@ export const buildMessage = (cfg: { readonly from: string; readonly to: string }
   return `${head}Content-Type: multipart/mixed; boundary="${b}"\r\n\r\n--${b}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${text.replace(/\r?\n/g, "\r\n")}\r\n${parts}--${b}--\r\n`;
 };
 
-/** TLS is required whenever credentials are sent; a no-auth relay on a private network may be plain smtp://. */
-export const smtpTlsArgs = (url: string, user: string): readonly string[] => (url.startsWith("smtps://") || user === "" ? [] : ["--ssl-reqd"]);
+/** Where the machine's sendmail is, or null when it has no mail transport agent. */
+export const findSendmail = (): string | null => ["/usr/sbin/sendmail", "/usr/lib/sendmail", "/usr/bin/sendmail"].find((p) => existsSync(p)) ?? null;
 
+/** Hands the message to sendmail(8) on stdin (`-t -i`: recipients from the headers, a lone dot is not the end). Exit codes 64 to 78 are sendmail's "your message is wrong" codes and are permanent. */
 export const send = async (cfg: MailConfig, subject: string, text: string, attachments: readonly Attachment[] = [], html = ""): Promise<Result<string, MailError>> => {
-  const subj = `${cfg.prefix} ${subject}`;
-  switch (cfg.tag) {
-    case "cloudflare": {
-      try {
-        const res = await fetch(`${cfg.apiBase}/client/v4/accounts/${cfg.accountId}/email/sending/send`, {
-          method: "POST", headers: { Authorization: `Bearer ${cfg.token}`, "Content-Type": "application/json" }, signal: AbortSignal.timeout(60_000),
-          body: JSON.stringify({ from: cfg.from, to: cfg.to, subject: subj, text, ...(html !== "" ? { html } : {}), ...(attachments.length > 0 ? { attachments: attachments.map((a) => ({ filename: a.filename, type: a.contentType, content: a.contentBase64 })) } : {}) }),
-        });
-        const body = (await res.json().catch(() => ({}))) as { success?: boolean; errors?: { message?: string }[] };
-        return res.ok && body.success === true ? ok(`mail sent to ${cfg.to}`) : err({ tag: "send-failed", why: `HTTP ${res.status}: ${(body.errors ?? []).map((e) => e.message ?? "").join("; ")}`, permanent: res.status >= 400 && res.status < 500 && ![408, 425, 429].includes(res.status) });
-      } catch (e: unknown) { return err({ tag: "send-failed", why: e instanceof Error ? e.message : String(e), permanent: false }); }
-    }
-    case "smtp": {
-      const id = `${crypto.randomUUID()}@device-oat`;
-      const msg = buildMessage(cfg, subj, text, attachments, id, new Date().toUTCString().replace("GMT", "+0000"), html);
-      const dir = mkdtempSync(join(tmpdir(), "oat-mail-")); chmodSync(dir, 0o700);
-      const tmp = join(dir, "msg.eml");
-      writeFileSync(tmp, msg, { mode: 0o600 });
-      // credentials go to curl on stdin (-K -), never on its command line where `ps` would show them
-      const conf = cfg.user !== "" ? `user = "${`${cfg.user}:${cfg.pass}`.replace(/["\\]/g, "\\$&")}"\n` : "";
-      const args = ["--silent", "--show-error", "--max-time", "60", ...smtpTlsArgs(cfg.url, cfg.user), "--url", cfg.url, "--mail-from", bareAddress(cfg.from), "--mail-rcpt", cfg.to, "--upload-file", tmp, ...(conf !== "" ? ["-K", "-"] : [])];
-      const r = await run("curl", args, { timeoutMs: 70_000, stdin: conf });
-      rmSync(dir, { recursive: true, force: true });
-      if (r.tag === "err") return err({ tag: "send-failed", why: describeExecError(r.error), permanent: false });
-      return r.value.code === 0 ? ok(`mail sent to ${cfg.to}`) : err({ tag: "send-failed", why: r.value.stderr.trim().slice(0, 200), permanent: [67, 9].includes(r.value.code) });
-    }
-  }
+  const sm = cfg.sendmail ?? findSendmail();
+  if (sm === null) return err({ tag: "send-failed", why: "this machine has no sendmail (install a mail transport agent such as postfix or msmtp)", permanent: false });
+  const msg = buildMessage(cfg, `${cfg.prefix} ${subject}`, text, attachments, `${crypto.randomUUID()}@device-ops`, new Date().toUTCString().replace("GMT", "+0000"), html);
+  const r = await run(sm, ["-t", "-i", "-f", bareAddress(cfg.from)], { timeoutMs: 70_000, stdin: msg });
+  if (r.tag === "err") return err({ tag: "send-failed", why: describeExecError(r.error), permanent: false });
+  return r.value.code === 0 ? ok(`mail handed to sendmail for ${cfg.to}`) : err({ tag: "send-failed", why: r.value.stderr.trim().slice(0, 200) || `sendmail exit ${r.value.code}`, permanent: r.value.code >= 64 && r.value.code <= 78 });
 };

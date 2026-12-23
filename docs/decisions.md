@@ -676,3 +676,38 @@ Owner's words: yes of course switch it, don't do silly things like that: if you 
 document all this in the README too
 
 Check: NOT YET BUILT: a test of ensure on a machine with a packaged collector and one without
+
+## dec-64: Does anything pin versions now that everything is a plain binary?
+
+2026-12-23 · scope: device · articles: art-permanent
+
+Decision: No. A missing program is installed at its latest release, anyone installs or upgrades when they choose (`device-ops upgrade`, with `--version X` for a specific release), and an agent may run the upgrade on its own through the sudo verb. Downloads are checked against the digest GitHub publishes for each file. The one hash that stays is the sudo rule's sha256 of the device-ops binary, which `upgrade` re-pins.
+
+Owner's words: also since now we're using just binaries all the work don't incorporate version pinning, just allow anyone to install what they want and upgrade when they want; if someone wants to have an agent upgrade on their own that's fine too.
+
+Check: NOT YET BUILT: a test of upgrade --version and of the re-pinned sudo rule on a real machine
+
+## dec-65: Is there still an adoption step, now that device-query answers questions about a device?
+
+2026-12-23 · scope: device · articles: art-permanent
+
+Decision: No. Nothing waits for an owner's approval before an upgrade, and no box is adopted by mail. The update adoption (manual, auto, 24 hour delay) and the plan for adoption by mail are removed.
+
+Owner's words: Before you proceed:
+
+* What's the point of the "adopt" machinery now that we have `device-query`?
+* How are you handling the fleet email setup?
+
+Check: NOT YET BUILT: none: the code and specs for adoption are deleted
+
+## dec-66: How does email leave a device?
+
+2026-12-23 · scope: device · articles: art-no-secrets
+
+Decision: Through the machine's own sendmail(8), whatever mail transport agent it has. `mail.conf` holds only who gets the mail and how it is labeled; no credentials and no fleet address are compiled in or kept here. Without sendmail or without a recipient, messages stay in the outbox.
+
+Owner's words: yes to all but before you proceed:
+
+* what's in `mail.conf` and how could it be setup using pure linux approach?
+
+Check: NOT YET BUILT: a test of a real send through postfix or msmtp on a clean VM

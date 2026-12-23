@@ -3,17 +3,13 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expectations } from "../model/expected.ts";
-import { pins } from "../model/pins.ts";
 import { realHost } from "../src/live/host.ts";
 import { differences, readLive, type Host } from "../src/live/reader.ts";
-import { pinProblems } from "../tools/pins.ts";
 
 const fake = (over: Partial<Host> = {}): Host => ({
   stat: async (p) => (p === "/home/s-device-ops/.local/bin" || p === "/home/s-device-ops/.config/device-ops" || p === "/home/s-device-ops/.local/state/device-ops" ? { type: "dir", mode: 0o755 } : null),
   run: async (cmd, args) => {
     if (cmd === "systemctl") return { ok: true, stdout: args.includes("--user") ? "ActiveState=active\n" : "active\n" };
-    if (cmd.endsWith("osqueryd")) return { ok: true, stdout: `osqueryd version ${pins.find((p) => p.name === "osquery")?.version}` };
-    if (args.includes("--version")) return { ok: true, stdout: `otelcol-contrib version ${pins.find((p) => p.name === "otelcol-contrib")?.version}` };
     return null;
   },
   ...over,
@@ -22,12 +18,8 @@ const fake = (over: Partial<Host> = {}): Host => ({
 describe("live against the records", () => {
   test("a machine that matches has no differences", async () => expect(differences(await readLive(fake(), expectations))).toEqual([]));
   test("a stopped service is named", async () => {
-    const d = differences(await readLive(fake({ run: async (c, a) => (c === "systemctl" && a[5] === "device-oat-pgdbp" ? { ok: true, stdout: "ActiveState=inactive\n" } : fake().run(c, a)) }), expectations));
+    const d = differences(await readLive(fake({ run: async (c, a) => (c === "systemctl" && a[5] === "device-ops-pgdbp" ? { ok: true, stdout: "ActiveState=inactive\n" } : fake().run(c, a)) }), expectations));
     expect(d.map((l) => l.expectation.id)).toEqual(["exp-unit-pgdbp"]);
-  });
-  test("a wrong version is named, and an unreadable one is a difference, not a pass", async () => {
-    const d = differences(await readLive(fake({ run: async (c, a) => (c.endsWith("osqueryd") ? { ok: true, stdout: "4.0.0" } : c.endsWith("otelcol-contrib") ? null : fake().run(c, a)) }), expectations));
-    expect(d.map((l) => l.outcome.kind).sort()).toEqual(["output-differs", "unreadable"]);
   });
   test("a loose mail key file is named", async () => {
     const d = differences(await readLive(fake({ stat: async (p) => (p === "/home/s-device-ops/.config/device-ops/mail.conf" ? { type: "file", mode: 0o100644 } : fake().stat(p)) }), expectations));
@@ -48,9 +40,4 @@ describe("live against the records", () => {
       expect(differences(lines)).toEqual([]);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
-});
-
-describe("pins", () => {
-  test("the pins are well formed", () => expect(pinProblems(pins)).toEqual([]));
-  test("a bad pin is named", () => expect(pinProblems([{ name: "x", version: "1", sha256: "zz", source: "install" }]).length).toBe(2));
 });

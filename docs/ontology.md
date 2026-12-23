@@ -419,12 +419,12 @@ A state of the merge gate state machine.
 
 ## Mail configuration
 
-How email leaves the machine: Cloudflare Email Service or SMTP.
+How email leaves the machine: handed to the machine's own sendmail; the file says only who gets it and how it is labeled.
 
 - id: `concept-mail-config`
 - source: article art-no-secrets
 - code: `MailConfig` in `src/mail/mail.ts`
-- cases: `cloudflare`, `smtp`
+- cases: 
 
 ## Mail error
 

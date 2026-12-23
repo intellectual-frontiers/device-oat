@@ -425,10 +425,10 @@ export const concepts: readonly Concept[] = [
   {
     id: "concept-mail-config",
     name: "Mail configuration",
-    definition: "How email leaves the machine: Cloudflare Email Service or SMTP.",
+    definition: "How email leaves the machine: handed to the machine's own sendmail; the file says only who gets it and how it is labeled.",
     source: "article art-no-secrets",
     code: { module: "src/mail/mail.ts", type: "MailConfig" },
-    variants: ["cloudflare", "smtp"],
+    variants: [],
     requirements: [],
     decisions: [],
   },

@@ -21,9 +21,9 @@ The rule: **software that `device-ops` does not own is used with its own default
 
 | Program | If it is already there | If it is not | Accepted when |
 |---|---|---|---|
-| osquery | used where it is | its own package (`.deb` or `.rpm`) in its default place, `/opt/osquery` | its sha256 matches the pin in `model/pins.ts` |
-| OpenTelemetry collector | used where it is, as the service its package runs | its own package in its default place, `/usr/bin`, with its own service `otelcol-contrib` | its sha256 matches the pin |
-| otel-tui | used where it is | `/usr/local/bin` | its sha256 matches the pin |
+| osquery | used where it is | its own package (`.deb` or `.rpm`) in its default place, `/opt/osquery` | the latest release of `osquery/osquery`, its sha256 checked against the digest GitHub publishes |
+| OpenTelemetry collector | used where it is, as the service its package runs | its own package in its default place, `/usr/bin`, with its own service `otelcol-contrib` | the latest release, its sha256 checked against the digest GitHub publishes |
+| otel-tui | used where it is | `/usr/local/bin` | the latest release, its sha256 checked against the digest GitHub publishes |
 | `device-pgdbp` (device-query) | left alone when `/opt/device-query/VERSION` is this release or newer | installed or upgraded in `/opt/device-query/bin` | it matches the digest GitHub publishes for the release asset |
 | `device-oat` | left alone when it is this release or newer | installed or upgraded in the account's `~/.local/bin` | it matches the digest GitHub publishes |
 | memtester, stress-ng, fio, smartmontools, nvme-cli, lm-sensors | kept | installed with the package manager of the distribution (apt, dnf, zypper or pacman) | the package manager's own signatures |
@@ -47,7 +47,7 @@ It then looks again at where each program is, writes the user units for those pa
 |---|---|
 | `sudo device-ops install` / `uninstall` | Set up or remove the account, its directories and pinned sudo rules. |
 | `sudo device-ops ensure` | Discover, install or upgrade the programs above and write the units. |
-| `device-ops self-update [--check\|--now\|--auto]` | Pull the latest release (sha256 checked against the published digest, rolled back on trouble). An unadopted machine only reports. |
+| `device-ops upgrade [--check] [--version X]` | Replace device-ops with the latest release, or with X: sha256 checked against the published digest, self-checked, rolled back on trouble; the sudo rule is re-pinned and `ensure` brings device-oat and device-query to the same release. Anyone with the sudo verb, or an agent they let run it, does this whenever they choose; nothing is pinned and nothing waits for approval. |
 | `device-ops upgrade-packages` | Package upgrade with the distribution's package manager (apt, dnf, zypper or pacman); says if a reboot is needed. |
 | `device-ops logins` | The latest login events (every login is also mailed). |
 | `device-ops otel` | Browse this machine's OpenTelemetry data in a terminal UI. |
@@ -79,7 +79,7 @@ It then looks again at where each program is, writes the user units for those pa
 
 ```
 /home/s-device-ops/.local/bin/                 device-ops, device-oat
-/home/s-device-ops/.config/device-ops/*.ts       typed configuration (mail, forward, adoption, boundaries, identity)
+/home/s-device-ops/.config/device-ops/*.ts       configuration (mail.conf, device-oat.json, identity.ts)
 /home/s-device-ops/.local/state/device-ops/      runs, reports, the ledger, telemetry
 /home/s-device-ops/.config/systemd/user/         the units
 /opt/device-query/                               device-pgdbp
@@ -94,7 +94,7 @@ It then looks again at where each program is, writes the user units for those pa
 
 ## Email
 
-Every message is a table-based HTML email with a plain-text fallback that opens with what happened and what to do. Mail goes through the SMTP relay named in `mail.ts`; without one, mail waits in the outbox and `status` says `mail: not configured`.
+Every message is a table-based HTML email with a plain-text fallback that opens with what happened and what to do. Mail is handed to the machine's own `sendmail` (postfix, exim, msmtp or nullmailer: whatever relay it has is that program's configuration). `~/.config/device-ops/mail.conf` holds only `MAIL_TO`, optionally `MAIL_FROM` and `MAIL_SUBJECT_PREFIX`, and no secret; `ensure` creates it with commented keys and never overwrites it. Without `sendmail` or `MAIL_TO`, mail waits in the outbox and `status` says so.
 
 ![an example email](docs/screenshots/email-example.png)
 

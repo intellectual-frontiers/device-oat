@@ -23,12 +23,12 @@ describe("cli", () => {
   });
 });
 describe("mail.conf", () => {
-  test("cloudflare with CRLF and BOM", () => {
-    const r = parseMailConf("\uFEFFMAIL_TO=a@b.test\r\nMAIL_FROM=c@d.test\r\nCF_ACCOUNT_ID=acc\r\nCF_API_TOKEN=tok\r\n");
-    expect(r.tag === "ok" && r.value.tag).toBe("cloudflare");
+  test("CRLF and BOM", () => {
+    const r = parseMailConf("\uFEFFMAIL_TO=a@b.test\r\nMAIL_FROM=c@d.test\r\n");
+    expect(r.tag === "ok" && r.value.to).toBe("a@b.test");
   });
-  test("example values are rejected", () => expect(parseMailConf("MAIL_TO=you@example.com\nMAIL_FROM=x@y.test\nSMTP_URL=smtp://h").tag).toBe("err"));
-  test("neither transport", () => expect(parseMailConf("MAIL_TO=a@b.test\nMAIL_FROM=c@d.test").tag).toBe("err"));
+  test("example values are rejected", () => expect(parseMailConf("MAIL_TO=you@example.com\nMAIL_FROM=x@y.test").tag).toBe("err"));
+  test("no recipient", () => expect(parseMailConf("MAIL_FROM=c@d.test").tag).toBe("err"));
 });
 describe("smart", () => {
   test("NVMe percentage used becomes wear", () => {

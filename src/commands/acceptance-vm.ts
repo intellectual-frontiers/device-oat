@@ -2,7 +2,7 @@
  *  hardware verdict. Real pipeline, stand-ins instead of burn-in, a mail sink instead of real mail, faults injected in software, one compressed clock.
  *  Physical tests stay with `device-oat test` on physical servers. */
 import { TOOLS, resolveTool, withSystemPath } from "./guard.ts";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -22,7 +22,7 @@ import { recover } from "../run/state.ts";
 import { emptyHistory, gather, gatherOtel, gatherSlow } from "../ui/top/feed.ts";
 import { renderFrame, type Glyphs } from "../ui/top/render.ts";
 import { runTests } from "./test.ts";
-import { buildMessage } from "../mail/mail.ts";
+import { findSendmail, send } from "../mail/mail.ts";
 
 export type Status = "pass" | "fail" | "skip";
 export interface CheckResult { readonly name: string; readonly status: Status; readonly detail: string; readonly ms: number }
@@ -41,31 +41,14 @@ const timed = async (name: string, f: () => Promise<{ readonly ok: boolean; read
   catch (e: unknown) { return { name, status: "fail", detail: `error: ${e instanceof Error ? e.message : String(e)}`, ms: Date.now() - t0 }; }
 };
 
-/** A tiny SMTP server inside the VM: every message the mail code sends is captured and can be asserted on. */
-const startSink = (): { readonly port: number; readonly got: string[]; stop(): void } => {
-  const got: string[] = [];
-  const server = Bun.listen<{ buf: string; data: boolean; msg: string }>({
-    hostname: "127.0.0.1", port: 0,
-    socket: {
-      open(s) { s.data = { buf: "", data: false, msg: "" }; s.write("220 sink ESMTP\r\n"); },
-      data(s, chunk) {
-        const st = s.data; st.buf += chunk.toString();
-        for (;;) {
-          if (st.data) { const i = st.buf.indexOf("\r\n.\r\n"); if (i < 0) return; got.push(st.buf.slice(0, i)); st.buf = st.buf.slice(i + 5); st.data = false; s.write("250 queued\r\n"); continue; }
-          const i = st.buf.indexOf("\r\n"); if (i < 0) return;
-          const line = st.buf.slice(0, i).toUpperCase(); st.buf = st.buf.slice(i + 2);
-          if (line.startsWith("EHLO") || line.startsWith("HELO")) s.write("250 sink\r\n");
-          else if (line.startsWith("DATA")) { st.data = true; s.write("354 go\r\n"); }
-          else if (line.startsWith("QUIT")) { s.write("221 bye\r\n"); s.end(); }
-          else s.write("250 ok\r\n");
-        }
-      },
-    },
-  });
-  return { port: server.port, got, stop: () => server.stop(true) };
+/** A stand-in for sendmail(8): it appends every message it is given to a file, or answers "try later" (exit 75) while `down` is set. */
+const fakeSendmail = (dir: string, down: boolean): { readonly path: string; readonly got: () => string } => {
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, down ? "sendmail-down" : "sendmail-up"), capture = join(dir, "captured.eml");
+  writeFileSync(path, down ? "#!/bin/sh\nexit 75\n" : `#!/bin/sh\ncat >> '${capture}'\n`); chmodSync(path, 0o755);
+  return { path, got: () => { try { return readFileSync(capture, "utf8"); } catch { return ""; } } };
 };
-
-const smtp = (port: number): Extract<MailConfig, { tag: "smtp" }> => ({ tag: "smtp", url: `smtp://127.0.0.1:${port}`, user: "", pass: "", from: "oat@vm.test", to: "owner@vm.test", prefix: "[device-oat VM-ACCEPTANCE]" });
+const mailTo = (sendmail: string): MailConfig => ({ from: "oat@vm.test", to: "owner@vm.test", prefix: "[device-ops VM-ACCEPTANCE]", sendmail });
 
 /** A closed-loop model of a CPU and its cooler (the "digital twin"): temperature follows load; weak cooling means a hot steady state. */
 export const coolerModel = (coolingFactor: number, ticks: number): { readonly levels: readonly Level[]; readonly peak: number; readonly paused: number } => {
@@ -97,7 +80,7 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
 
   await add("services running", async () => {
     if (!installed) return "skip";
-    const names = ["ssh", "device-oat-otelcol", "device-oat-osqueryd", "nftables", "cron"];
+    const names = ["ssh", "otelcol-contrib", "osqueryd", "nftables", "cron"];
     const bad: string[] = [];
     for (const n of names) { const r = await run("systemctl", ["is-active", n], { timeoutMs: 5000 }); if (r.tag !== "ok" || r.value.stdout.trim() !== "active") bad.push(n); }
     return { ok: bad.length === 0, detail: bad.length === 0 ? names.join(", ") : `not active: ${bad.join(", ")}` };
@@ -123,26 +106,23 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
     return installed ? { ok: false, detail: "the probe metric never appeared on :9464 (collector down or not exporting)" } : "skip";
   });
 
-  const sink = startSink();
   await add("mail: outage, durable queue, recovery", async () => {
-    const dir = join(work, "mailvar"); const bad: MailConfig = { ...smtp(1), url: "smtp://127.0.0.1:1" };
+    const dir = join(work, "mailvar"); const down = fakeSendmail(join(work, "mta-down"), true), up = fakeSendmail(join(work, "mta-up"), false);
     enqueue(dir, "VERDICT | VM | SN1 | {ip}", "body line one\nbody line two", false);
-    const r1 = await flush(dir, bad, () => undefined);       // the relay is down: the message must stay queued
+    const r1 = await flush(dir, mailTo(down.path), () => undefined);       // the mail transport is down: the message must stay queued
     const stayed = r1.waiting === 1 && pending(dir).length === 1;
-    const r2 = await flush(dir, smtp(sink.port), () => undefined, (s) => s.replace("{ip}", "10.0.0.9"));   // the relay is back: it must be delivered
-    const got = sink.got.at(-1) ?? "";
+    const r2 = await flush(dir, mailTo(up.path), () => undefined, (s) => s.replace("{ip}", "10.0.0.9"));   // it is back: the message must be handed over
+    const got = up.got();
     const ok = stayed && r2.waiting === 0 && pending(dir).length === 0 && got.includes("VERDICT | VM | SN1 | 10.0.0.9") && got.includes("body line two");
-    return { ok, detail: ok ? "queued while the relay was down, delivered when it came back, subject filled in" : `stayed=${stayed} waiting=${r2.waiting} captured=${got.slice(0, 60)}` };
+    return { ok, detail: ok ? "queued while the mail transport was down, handed to sendmail when it came back, subject filled in" : `stayed=${stayed} waiting=${r2.waiting} captured=${got.slice(0, 60)}` };
   });
   await add("mail: attachments as MIME", async () => {
-    const m = buildMessage({ from: "a@b.c", to: "d@e.f" }, "S", "t", [{ filename: "r.txt", contentType: "text/plain", contentBase64: Buffer.from("report").toString("base64") }], "i@x", "d");
-    const f = join(work, "m.eml"); writeFileSync(f, m);
-    const r = await run("curl", ["-s", "--max-time", "10", "--url", `smtp://127.0.0.1:${sink.port}`, "--mail-from", "a@b.c", "--mail-rcpt", "d@e.f", "--upload-file", f], { timeoutMs: 15_000 });
-    const ok = r.tag === "ok" && r.value.code === 0 && (sink.got.at(-1) ?? "").includes("multipart/mixed");
-    return { ok, detail: ok ? "multipart message accepted by the SMTP sink" : "the sink did not receive a multipart message" };
+    const up = fakeSendmail(join(work, "mta-mime"), false);
+    const r = await send(mailTo(up.path), "S", "t", [{ filename: "r.txt", contentType: "text/plain", contentBase64: Buffer.from("report").toString("base64") }]);
+    const ok = r.tag === "ok" && up.got().includes("multipart/mixed");
+    return { ok, detail: ok ? "multipart message handed to sendmail" : "sendmail did not receive a multipart message" };
   });
-  sink.stop();
-  if (realMail !== null) await add("mail: configured relay answers", async () => ({ ok: realMail.tag === "smtp" || realMail.tag === "cloudflare", detail: `transport ${realMail.tag} configured (a real send is not made here; use device-oat notify)` }));
+  if (realMail !== null) await add("mail: this machine has a sendmail", async () => ({ ok: findSendmail() !== null, detail: findSendmail() !== null ? `sendmail at ${findSendmail()} (a real send is not made here; use device-ops notify)` : "no sendmail: mail stays in the outbox until a mail transport agent is installed" }));
 
   await add("ledger and verdict rules as SQL", async () => {
     const lp = join(work, "ledger.db"); const l = openLedger(lp);

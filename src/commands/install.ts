@@ -4,10 +4,9 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync
 import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
-import { PGDBP_VERSION_FILE, releaseUrl, tools, type Artifact, type Found, type Tool } from "../install/tools.ts";
-import { OAT_BIN } from "../update/sudoers.ts";
-import { ACCOUNT, HOME } from "../update/sudoers.ts";
+import { SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
+import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
+import { ACCOUNT, HOME, OAT_BIN, sudoersText } from "../update/sudoers.ts";
 import { decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
 import { VERSION } from "../version.ts";
 
@@ -30,22 +29,34 @@ const download = async (url: string): Promise<Uint8Array | null> => {
   try { const r = await fetch(url, { redirect: "follow" }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
 };
 
-/** Downloads a file and returns its path in a fresh temporary directory, or null when it is missing or its sha256 differs from the pin. */
+/** One downloadable file of a release: its URL and the sha256 GitHub publishes for it (null when it publishes none). */
+interface Artifact { readonly url: string; readonly sha256: string | null }
+
+/** Downloads a file and returns its path in a fresh temporary directory, or null when it is missing or its sha256 differs from the digest GitHub publishes for it. A file with no published digest is accepted over HTTPS alone, and says so. */
 const fetchVerified = async (name: string, a: Artifact): Promise<string | null> => {
   const bytes = await download(a.url);
   if (bytes === null) { console.error(`could not download ${name} from ${a.url}`); return null; }
-  if (sha256Hex(bytes) !== a.sha256) { console.error(`${name}: the download does not match its pinned sha256; nothing was installed`); return null; }
+  if (a.sha256 === null) console.log(`${name}: GitHub publishes no digest for this file; it is accepted over HTTPS alone`);
+  else if (sha256Hex(bytes) !== a.sha256) { console.error(`${name}: the download does not match the digest published for it; nothing was installed`); return null; }
   const file = join(mkdtempSync(join(tmpdir(), "device-ops-")), basename(new URL(a.url).pathname));
   writeFileSync(file, bytes); return file;
+};
+
+/** The file of the latest release of `t.repo` whose name matches `pattern`. */
+const latestAsset = async (t: Tool, pattern: RegExp | null): Promise<Artifact | null> => {
+  if (pattern === null) return null;
+  const d = await download(latestUrl(t.repo)); const rel = d === null ? null : decodeRelease(new TextDecoder().decode(d));
+  const a = rel?.tag === "ok" ? rel.value.assets.find((x) => pattern.test(x.name)) : undefined;
+  return a === undefined ? null : { url: a.url, sha256: expectedSha256(a, null) };
 };
 
 /** "deb" where apt and dpkg are, "rpm" where dnf or zypper and rpm are, else null (a plain archive is used). */
 export const packageFamily = (): "deb" | "rpm" | null => (have("apt-get") && have("dpkg") ? "deb" : (have("dnf") || have("zypper")) && have("rpm") ? "rpm" : null);
 
-/** Installs a missing program the way this distribution installs software: its own package, which puts it where the package puts it, or without a package manager of that kind the plain archive in the default place for it. Every file is accepted only with its pinned sha256. */
+/** Installs a missing program the way this distribution installs software: its own package, which puts it where the package puts it, or without a package manager of that kind the plain archive in the default place for it. Every file is checked against the digest GitHub publishes for it. */
 const installTool = async (t: Tool): Promise<number> => {
   const family = packageFamily();
-  const pkg = family === "deb" ? t.deb : family === "rpm" ? t.rpm : null;
+  const pkg = await latestAsset(t, family === "deb" ? t.deb : family === "rpm" ? t.rpm : null);
   if (pkg !== null) {
     const file = await fetchVerified(t.name, pkg); if (file === null) return 1;
     try {
@@ -54,10 +65,11 @@ const installTool = async (t: Tool): Promise<number> => {
       return 0;
     } finally { rmSync(dirname(file), { recursive: true, force: true }); }
   }
-  const file = await fetchVerified(t.name, t.tar); if (file === null) return 1;
+  const tar = await latestAsset(t, t.tar); if (tar === null) { console.error(`${t.name}: the latest release of ${t.repo} has no archive for this machine`); return 1; }
+  const file = await fetchVerified(t.name, tar); if (file === null) return 1;
   try {
-    mkdirSync(t.tar.dir, { recursive: true });
-    if (sh("tar", ["xzf", file, "-C", t.tar.dir, `--strip-components=${t.tar.strip}`, ...(t.tar.dir === "/usr/local/bin" ? [t.name] : [])]) !== 0 || !existsSync(t.entry)) { console.error(`${t.name}: the archive does not hold ${t.entry}`); return 1; }
+    mkdirSync(t.dir, { recursive: true });
+    if (sh("tar", ["xzf", file, "-C", t.dir, `--strip-components=${t.strip}`, ...(t.dir === "/usr/local/bin" ? [t.name] : [])]) !== 0 || !existsSync(t.entry)) { console.error(`${t.name}: the archive does not hold ${t.entry}`); return 1; }
     chmodSync(t.entry, 0o755); return 0;
   } finally { rmSync(dirname(file), { recursive: true, force: true }); }
 };
@@ -91,6 +103,13 @@ const installAsset = async (asset: string, to: string, owner: "account" | "root"
   if (bytes === null || sha256Hex(bytes) !== want) { console.error(`${asset}: missing or not matching the published digest; nothing was installed`); return 1; }
   mkdirSync(dirname(to), { recursive: true }); writeFileSync(`${to}.new`, bytes, { mode: 0o755 }); renameSync(`${to}.new`, to);
   return owner === "account" ? own(to) : 0;
+};
+
+/** Rewrites the sudo rule so it names the sha256 of the binary now in place; the old rule is replaced only after `visudo` accepts the new one. */
+export const repinSudoers = (sha256: string): number => {
+  const path = SUDOERS_PATH; writeFileSync(`${path}.new`, sudoersText(sha256), { mode: 0o440 });
+  if (sh("visudo", ["-cf", `${path}.new`]) !== 0) { rmSync(`${path}.new`); return 1; }
+  renameSync(`${path}.new`, path); return 0;
 };
 
 const run = async (s: Step, binary: string): Promise<number> => {

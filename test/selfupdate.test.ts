@@ -4,12 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathsFor } from "../src/core/paths.ts";
 import { assetUrl, buildReleaseJson, compareVersions, decodeRelease, expectedSha256, isNewer, pickBinary, releaseDescriptionUrl, sha256Hex } from "../src/update/manifest.ts";
-import { endProbation, readAdoption, removeAdoption, rollbackIfProbation, selfUpdate, writeAdoption, type UpdateEnv } from "../src/update/selfupdate.ts";
+import { endProbation, rollbackIfProbation, selfUpdate, type UpdateEnv } from "../src/update/selfupdate.ts";
 import { isOpsVerb, opsVerbs, sudoersText } from "../src/update/sudoers.ts";
 import { opsCommand } from "../src/commands/ops.ts";
 
-const SRC = "https://github.com/intellectual-frontiers/device-oat";
-const API = "https://api.github.com/repos/intellectual-frontiers/device-oat/releases/latest";
+const SRC = "https://github.com/intellectual-frontiers/device-ops";
+const API = "https://api.github.com/repos/intellectual-frontiers/device-ops/releases/latest";
 const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 /** A GitHub-shaped release whose published digest is `digestOf` (the bytes that SHOULD be downloaded) while `served` is what is actually served. */
@@ -21,12 +21,12 @@ const release = (version: string, served: string, digestOf = served, withDigest 
 const box = (current = "0.35.0") => {
   const root = mkdtempSync(join(tmpdir(), "oat-box-")); const paths = pathsFor(root);
   mkdirSync(join(paths.opt, "bin"), { recursive: true }); mkdirSync(paths.etc, { recursive: true }); mkdirSync(paths.var, { recursive: true });
-  writeFileSync(join(paths.opt, "bin/device-oat"), `old-${current}`); chmodSync(join(paths.opt, "bin/device-oat"), 0o755);
+  writeFileSync(join(paths.opt, "bin/device-ops"), `old-${current}`); chmodSync(join(paths.opt, "bin/device-ops"), 0o755);
   return paths;
 };
 const envFor = (r: ReturnType<typeof release>, o: Partial<UpdateEnv> = {}): UpdateEnv => ({
   current: "0.35.0", now: () => Date.now(),
-  fetchBytes: async (u) => (u === API ? r.json : u.endsWith(r.name) ? r.asset : null),
+  fetchBytes: async (u) => (u === API || u.includes("/releases/tags/") ? r.json : u.endsWith(r.name) ? r.asset : null),
   busy: () => null,
   selfCheck: async (b) => ({ ok: true, version: readFileSync(b, "utf8").startsWith("new-") ? readFileSync(b, "utf8").slice(4) : "0.35.0", detail: "" }),
   ...o,
@@ -51,61 +51,52 @@ test("release description: shape, tags, asset names, digest sources, urls", () =
 
 test("a binary that does not match the published digest is refused; nothing changes", async () => {
   const p = box(); const r = release("0.36.0", "tampered", "new-0.36.0");
-  expect((await selfUpdate(p, envFor(r), "now", SRC, null)).tag).toBe("refused");
-  expect(readFileSync(join(p.opt, "bin/device-oat"), "utf8")).toBe("old-0.35.0");
+  expect((await selfUpdate(p, envFor(r), "now", SRC)).tag).toBe("refused");
+  expect(readFileSync(join(p.opt, "bin/device-ops"), "utf8")).toBe("old-0.35.0");
 });
 
 test("a release with no published digest is refused", async () => {
   const p = box(); const r = release("0.36.0", "new-0.36.0", "new-0.36.0", false);
-  expect((await selfUpdate(p, envFor(r), "now", SRC, null)).tag).toBe("refused");
+  expect((await selfUpdate(p, envFor(r), "now", SRC)).tag).toBe("refused");
 });
 
 test("no release yet, or the same version, is harmless; --check reports and verifies the hash", async () => {
   const p = box();
-  expect((await selfUpdate(p, envFor(release("0.36.0", "x"), { fetchBytes: async () => null }), "now", SRC, null)).tag).toBe("failed");
-  expect((await selfUpdate(p, envFor(release("0.35.0", "new-0.35.0")), "now", SRC, null)).tag).toBe("up-to-date");
-  const ok = await selfUpdate(p, envFor(release("0.36.0", "new-0.36.0")), "check", SRC, null);
+  expect((await selfUpdate(p, envFor(release("0.36.0", "x"), { fetchBytes: async () => null }), "now", SRC)).tag).toBe("failed");
+  expect((await selfUpdate(p, envFor(release("0.35.0", "new-0.35.0")), "now", SRC)).tag).toBe("up-to-date");
+  const ok = await selfUpdate(p, envFor(release("0.36.0", "new-0.36.0")), "check", SRC);
   expect(ok.tag).toBe("available"); if (ok.tag === "available") expect(ok.sha256).toBe(sha256Hex(enc("new-0.36.0")));
-  expect((await selfUpdate(p, envFor(release("0.36.0", "tampered", "new-0.36.0")), "check", SRC, null)).tag).toBe("refused");
-  expect(readFileSync(join(p.opt, "bin/device-oat"), "utf8")).toBe("old-0.35.0");
+  expect((await selfUpdate(p, envFor(release("0.36.0", "tampered", "new-0.36.0")), "check", SRC)).tag).toBe("refused");
+  expect(readFileSync(join(p.opt, "bin/device-ops"), "utf8")).toBe("old-0.35.0");
 });
 
-test("an unadopted or manual box never updates by itself; adopted auto waits 24 hours, then updates; --now always works", async () => {
-  const p = box(); const r = release("0.36.0", "new-0.36.0"); let clock = Date.now(); const e = envFor(r, { now: () => clock });
-  expect((await selfUpdate(p, e, "auto", SRC, null)).tag).toBe("available");
-  expect((await selfUpdate(p, e, "auto", SRC, { mode: "manual", source: SRC, at: "" })).tag).toBe("available");
-  const auto = { mode: "auto" as const, source: SRC, at: "" };
-  expect((await selfUpdate(p, e, "auto", SRC, auto)).tag).toBe("waiting");
-  clock += 25 * 3600_000;
-  expect((await selfUpdate(p, { ...e, busy: () => "a test run is in progress" }, "auto", SRC, auto)).tag).toBe("busy");
-  expect(await selfUpdate(p, e, "auto", SRC, auto)).toEqual({ tag: "updated", from: "0.35.0", to: "0.36.0" });
-  expect(readFileSync(join(p.opt, "bin/device-oat"), "utf8")).toBe("new-0.36.0"); expect(readFileSync(join(p.opt, "bin/device-oat.prev"), "utf8")).toBe("old-0.35.0");
-  const q = box(); expect((await selfUpdate(q, envFor(r), "now", SRC, null)).tag).toBe("updated");
-});
-
-test("adoption is stored and removable", () => {
-  const p = box(); expect(readAdoption(p)).toBeNull();
-  writeAdoption(p, "auto", SRC, 0); expect(readAdoption(p)).toMatchObject({ mode: "auto", source: SRC });
-  removeAdoption(p); expect(readAdoption(p)).toBeNull();
+test("an update applies at once, is refused while a test runs, and a given version is installed even if older", async () => {
+  const p = box(); const r = release("0.36.0", "new-0.36.0"); const e = envFor(r);
+  expect((await selfUpdate(p, { ...e, busy: () => "a test run is in progress" }, "now", SRC)).tag).toBe("busy");
+  expect(await selfUpdate(p, e, "now", SRC)).toEqual({ tag: "updated", from: "0.35.0", to: "0.36.0" });
+  expect(readFileSync(join(p.opt, "bin/device-ops"), "utf8")).toBe("new-0.36.0"); expect(readFileSync(join(p.opt, "bin/device-ops.prev"), "utf8")).toBe("old-0.35.0");
+  const older = box(); const o = release("0.34.0", "new-0.34.0");
+  expect((await selfUpdate(older, envFor(o), "now", SRC)).tag).toBe("up-to-date");
+  expect((await selfUpdate(older, envFor(o), "now", SRC, "0.34.0")).tag).toBe("updated");
 });
 
 test("a binary failing its self-check after the swap is rolled back; before the swap it never replaces the old one", async () => {
   const p = box(); const r = release("0.36.0", "new-0.36.0"); let calls = 0;
-  const res = await selfUpdate(p, envFor(r, { selfCheck: async (b) => (++calls === 1 ? { ok: true, version: "0.36.0", detail: "" } : { ok: false, version: "", detail: `broken ${b}` }) }), "now", SRC, null);
-  expect(res.tag).toBe("rolled-back"); expect(readFileSync(join(p.opt, "bin/device-oat"), "utf8")).toBe("old-0.35.0");
+  const res = await selfUpdate(p, envFor(r, { selfCheck: async (b) => (++calls === 1 ? { ok: true, version: "0.36.0", detail: "" } : { ok: false, version: "", detail: `broken ${b}` }) }), "now", SRC);
+  expect(res.tag).toBe("rolled-back"); expect(readFileSync(join(p.opt, "bin/device-ops"), "utf8")).toBe("old-0.35.0");
   const q = box();
-  expect((await selfUpdate(q, envFor(r, { selfCheck: async () => ({ ok: true, version: "0.99.0", detail: "" }) }), "now", SRC, null)).tag).toBe("refused");
-  expect(readFileSync(join(q.opt, "bin/device-oat"), "utf8")).toBe("old-0.35.0"); expect(existsSync(join(q.opt, "bin/device-oat.new"))).toBe(false);
+  expect((await selfUpdate(q, envFor(r, { selfCheck: async () => ({ ok: true, version: "0.99.0", detail: "" }) }), "now", SRC)).tag).toBe("refused");
+  expect(readFileSync(join(q.opt, "bin/device-ops"), "utf8")).toBe("old-0.35.0"); expect(existsSync(join(q.opt, "bin/device-ops.new"))).toBe(false);
 });
 
 test("probation: a failing scheduled run after an update restores the old binary; a good run ends it; it expires after 72 hours", async () => {
   const p = box(); const r = release("0.36.0", "new-0.36.0");
-  await selfUpdate(p, envFor(r), "now", SRC, null);
+  await selfUpdate(p, envFor(r), "now", SRC);
   expect(rollbackIfProbation(p, Date.now())).toEqual({ from: "0.35.0", to: "0.36.0" });
-  expect(readFileSync(join(p.opt, "bin/device-oat"), "utf8")).toBe("old-0.35.0");
-  await selfUpdate(p, envFor(r), "now", SRC, null); endProbation(p);
+  expect(readFileSync(join(p.opt, "bin/device-ops"), "utf8")).toBe("old-0.35.0");
+  await selfUpdate(p, envFor(r), "now", SRC); endProbation(p);
   expect(rollbackIfProbation(p, Date.now())).toBeNull();
-  await selfUpdate(p, envFor(release("0.37.0", "new-0.37.0"), { current: "0.36.0" }), "now", SRC, null);
+  await selfUpdate(p, envFor(release("0.37.0", "new-0.37.0"), { current: "0.36.0" }), "now", SRC);
   expect(rollbackIfProbation(p, Date.now() + 80 * 3600_000)).toBeNull();
 });
 
@@ -117,7 +108,7 @@ test("sudoers: only s-device-ops, exact commands, each pinned by sha256 when giv
 });
 
 test("ops refuses an unknown verb and the sudoers text lists exactly the verbs", async () => {
-  expect(isOpsVerb("adopt-auto")).toBe(true); expect(isOpsVerb("bash")).toBe(false);
+  expect(isOpsVerb("upgrade")).toBe(true); expect(isOpsVerb("bash")).toBe(false);
   expect(await opsCommand(box(), "rm -rf", async () => 0)).toBe(126);
   const text = sudoersText();
   for (const v of opsVerbs) expect(text).toContain(`device-ops ops ${v}`);
