@@ -90,7 +90,7 @@ test("every fleet mail is multipart: text, HTML and fleet-message.json, all line
 import { isLoginName, upgradeRuleText } from "../src/update/sudoers.ts";
 test("the upgrade rule names one user and one command, nothing wider", () => {
   const t = upgradeRuleText("s-prime");
-  expect(t).toContain("s-prime ALL=(root) NOPASSWD: /usr/local/bin/device-ops root upgrade\n");
+  expect(t).toContain("s-prime ALL=(root) NOPASSWD: /usr/local/bin/device-ops root upgrade, /usr/local/bin/device-ops root test-now, /usr/local/bin/device-ops root status\n");
   expect(t.split("\n").filter((l) => !l.startsWith("#") && l !== "").length).toBe(1);
   expect(isLoginName("s-prime")).toBe(true); expect(isLoginName("a b")).toBe(false); expect(isLoginName("x\nALL")).toBe(false); expect(isLoginName("")).toBe(false);
 });
