@@ -31,28 +31,34 @@ export const steps = (): readonly Step[] => [
   },
   {
     id: "F2", title: "heartbeat every 10 s into heartbeat.jsonl",
-    test: async () => same(unitPath("fcr-heartbeat.service"), u.heartbeatService) && same(unitPath("fcr-heartbeat.timer"), u.heartbeatTimer) && (await enabled("fcr-heartbeat.timer")),
-    set: async () => { mkdirSync(u.paths.state, { recursive: true }); put(unitPath("fcr-heartbeat.service"), u.heartbeatService); put(unitPath("fcr-heartbeat.timer"), u.heartbeatTimer); await systemctl("daemon-reload"); await systemctl("enable", "--now", "-q", "fcr-heartbeat.timer"); },
-    undo: "systemctl disable --now fcr-heartbeat.timer; rm /etc/systemd/system/fcr-heartbeat.*",
+    test: async () => same(unitPath("device-ops-heartbeat.service"), u.heartbeatService) && same(unitPath("device-ops-heartbeat.timer"), u.heartbeatTimer) && (await enabled("device-ops-heartbeat.timer")),
+    set: async () => { mkdirSync(u.paths.state, { recursive: true }); put(unitPath("device-ops-heartbeat.service"), u.heartbeatService); put(unitPath("device-ops-heartbeat.timer"), u.heartbeatTimer); await systemctl("daemon-reload"); await systemctl("enable", "--now", "-q", "device-ops-heartbeat.timer"); },
+    undo: "systemctl disable --now device-ops-heartbeat.timer; rm /etc/systemd/system/device-ops-heartbeat.*",
   },
   {
     id: "F3", title: "boot ledger: how the previous boot ended, pstore saved",
-    test: async () => same(unitPath("fcr-bootledger.service"), u.bootService) && (await enabled("fcr-bootledger.service")),
-    set: async () => { put(unitPath("fcr-bootledger.service"), u.bootService); await systemctl("daemon-reload"); await systemctl("enable", "-q", "fcr-bootledger.service"); },
-    undo: "systemctl disable fcr-bootledger.service; rm /etc/systemd/system/fcr-bootledger.service",
+    test: async () => same(unitPath("device-ops-bootledger.service"), u.bootService) && (await enabled("device-ops-bootledger.service")),
+    set: async () => { put(unitPath("device-ops-bootledger.service"), u.bootService); await systemctl("daemon-reload"); await systemctl("enable", "-q", "device-ops-bootledger.service"); },
+    undo: "systemctl disable device-ops-bootledger.service; rm /etc/systemd/system/device-ops-bootledger.service",
   },
   {
     id: "F4", title: "clean-stop marker written only by a commanded stop",
-    test: async () => same(unitPath("fcr-cleanstop.service"), u.stopService) && (await enabled("fcr-cleanstop.service")),
-    set: async () => { put(unitPath("fcr-cleanstop.service"), u.stopService); await systemctl("daemon-reload"); await systemctl("enable", "-q", "fcr-cleanstop.service"); await systemctl("start", "fcr-cleanstop.service"); },
-    undo: "systemctl disable --now fcr-cleanstop.service; rm /etc/systemd/system/fcr-cleanstop.service",
+    test: async () => same(unitPath("device-ops-cleanstop.service"), u.stopService) && (await enabled("device-ops-cleanstop.service")),
+    set: async () => { put(unitPath("device-ops-cleanstop.service"), u.stopService); await systemctl("daemon-reload"); await systemctl("enable", "-q", "device-ops-cleanstop.service"); await systemctl("start", "device-ops-cleanstop.service"); },
+    undo: "systemctl disable --now device-ops-cleanstop.service; rm /etc/systemd/system/device-ops-cleanstop.service",
   },
   {
-    id: "F10", title: "opt-in: auditd rules (FCR_FORENSICS_AUDIT=1) and netconsole (NETCONSOLE_TARGET); both off is OK",
-    test: async () => (optIn("FCR_FORENSICS_AUDIT") !== "1" || same(u.paths.audit, u.auditRules)) && ((optIn("NETCONSOLE_TARGET") ?? "") === "" || same(u.paths.netconsole, u.netconsole(optIn("NETCONSOLE_TARGET") ?? ""))),
+    id: "F5", title: "hardware watchdog fed by systemd (only where the machine has one)",
+    test: async () => !existsSync("/dev/watchdog") || same(u.paths.watchdog, u.watchdog),
+    set: async () => { if (existsSync("/dev/watchdog")) { put(u.paths.watchdog, u.watchdog); await systemctl("daemon-reexec"); } },
+    undo: `rm ${u.paths.watchdog}; systemctl daemon-reexec`,
+  },
+  {
+    id: "F10", title: "opt-in: auditd rules (DEVICE_OPS_FORENSICS_AUDIT=1) and netconsole (NETCONSOLE_TARGET); both off is OK",
+    test: async () => (optIn("DEVICE_OPS_FORENSICS_AUDIT") !== "1" || same(u.paths.audit, u.auditRules)) && ((optIn("NETCONSOLE_TARGET") ?? "") === "" || same(u.paths.netconsole, u.netconsole(optIn("NETCONSOLE_TARGET") ?? ""))),
     set: async () => {
       if (!existsSync(u.paths.env)) put(u.paths.env, u.optIns);
-      if (optIn("FCR_FORENSICS_AUDIT") === "1") { put(u.paths.audit, u.auditRules); await sh("augenrules", "--load"); }
+      if (optIn("DEVICE_OPS_FORENSICS_AUDIT") === "1") { put(u.paths.audit, u.auditRules); await sh("augenrules", "--load"); }
       const target = optIn("NETCONSOLE_TARGET") ?? "";
       if (target !== "") { put(u.paths.netconsole, u.netconsole(target)); put(u.paths.netconsoleLoad, "netconsole\n"); }
     },

@@ -7,7 +7,7 @@ import { hostname } from "node:os";
 import { $ } from "bun";
 import { baseline, evaluate, type Check, type Observation, type Probe, type Result } from "./controls.ts";
 
-export const evidenceDir = "/var/lib/fcr-forensics";
+export const evidenceDir = "/var/lib/device-ops-forensics";
 const checksFile = `${evidenceDir}/compliance.jsonl`;
 const snapshotFile = `${evidenceDir}/osquery-snapshots.jsonl`;
 const packFile = "/opt/device-ops/osquery-compliance.pack.json";

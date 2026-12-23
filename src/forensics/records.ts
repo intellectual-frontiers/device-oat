@@ -1,4 +1,3 @@
-// Spec: infra-ops/fcr-fleet/0001-fcr-fleet FR-024
 /**
  * The records the machine keeps, as OpenTelemetry log records (the shape of the log data model: time, severity, body, resource and attributes),
  * one JSON object a line. They are made here and read back here, through one decoder, so no other place parses them by hand.

@@ -3,6 +3,8 @@
 import { VERSION } from "./version.ts";
 import { expectations } from "../model/expected.ts";
 import { hostname } from "node:os";
+import { subjectFor } from "./mail/subject.ts";
+import { liveAddresses } from "./mail/compose.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { loginWatch } from "./commands/loginwatch.ts";
 import { ensureCommand, installCommand, uninstallCommand } from "./commands/install.ts";
@@ -193,7 +195,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       console.log(res.text);
       if (cmd.email && existsSync(paths.mailConf)) {
         const cfg = parseMailConf(await Bun.file(paths.mailConf).text());
-        if (cfg.tag === "ok") { const s = await send(cfg.value, `interrogation ${res.runId}`, res.text); console.log(s.tag === "ok" ? s.value : `email failed: ${s.error.why}`); }
+        if (cfg.tag === "ok") { const s = await send(cfg.value, subjectFor(`INTERROGATION ${res.runId}`, hostname(), liveAddresses()), res.text); console.log(s.tag === "ok" ? s.value : `email failed: ${s.error.why}`); }
         else console.log(`email not sent: ${cfg.error.why}`);
       }
       return 0;
@@ -267,7 +269,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "top": return runTop({ once: cmd.once, kiosk: cmd.kiosk, ascii: cmd.ascii, view: "main" });
     case "acceptance-vm": return acceptanceVm(paths, { json: cmd.json, systemFaults: cmd.systemFaults, force: cmd.force, clock: 4 });
     case "bundle": {   // everything an investigator needs, streamed as a tar.gz on stdout; no secrets (mail.conf lives in /etc and is never included)
-      const r = Bun.spawnSync(["sh", "-c", 'd=$(mktemp -d) && journalctl -b --no-pager > "$d/journal-this-boot.txt" 2>&1; journalctl -b -1 --no-pager > "$d/journal-previous-boot.txt" 2>&1; journalctl -k -b --no-pager > "$d/kernel-log.txt" 2>&1; hostname -I > "$d/addresses.txt"; curl -s --max-time 5 http://127.0.0.1:9464/metrics > "$d/metrics-now.txt" 2>&1; cp -a /var/lib/fcr-forensics "$d/forensics" 2>/dev/null; mkdir -p "$d/job-logs"; for f in $(find "$0" -name "*.log" -path "*logs*" 2>/dev/null); do tr "\\r\\b" "\\n\\n" < "$f" | grep -v "^ *$" | tail -c 20000 > "$d/job-logs/$(echo "$f" | tr "/" "_")" 2>/dev/null; done; tar -czf - --exclude=outbox --exclude="*/logs/*.log" -C "$0" . -C "$d" . 2>"$d/tar.err"; rc=$?; [ -s "$d/tar.err" ] && { echo "bundle: some files could not be read, so they are missing from the bundle:" >&2; cat "$d/tar.err" >&2; }; rm -rf "$d"; exit $rc', paths.var], { stdout: "inherit", stderr: "inherit" });
+      const r = Bun.spawnSync(["sh", "-c", 'd=$(mktemp -d) && journalctl -b --no-pager > "$d/journal-this-boot.txt" 2>&1; journalctl -b -1 --no-pager > "$d/journal-previous-boot.txt" 2>&1; journalctl -k -b --no-pager > "$d/kernel-log.txt" 2>&1; hostname -I > "$d/addresses.txt"; curl -s --max-time 5 http://127.0.0.1:9464/metrics > "$d/metrics-now.txt" 2>&1; cp -a /var/lib/device-ops-forensics "$d/forensics" 2>/dev/null; mkdir -p "$d/job-logs"; for f in $(find "$0" -name "*.log" -path "*logs*" 2>/dev/null); do tr "\\r\\b" "\\n\\n" < "$f" | grep -v "^ *$" | tail -c 20000 > "$d/job-logs/$(echo "$f" | tr "/" "_")" 2>/dev/null; done; tar -czf - --exclude=outbox --exclude="*/logs/*.log" -C "$0" . -C "$d" . 2>"$d/tar.err"; rc=$?; [ -s "$d/tar.err" ] && { echo "bundle: some files could not be read, so they are missing from the bundle:" >&2; cat "$d/tar.err" >&2; }; rm -rf "$d"; exit $rc', paths.var], { stdout: "inherit", stderr: "inherit" });
       return r.exitCode ?? 1;
     }
     case "status": {

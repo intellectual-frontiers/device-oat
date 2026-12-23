@@ -7,6 +7,7 @@ import { basename, dirname, join } from "node:path";
 import { SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
 import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
 import { ACCOUNT, GROUP, HOME, sudoersText } from "../update/sudoers.ts";
+import { forensicsMain } from "../forensics/main.ts";
 import { ACCOUNT_FILE, account, accountText, checkAccount, type Account } from "../core/account.ts";
 import { decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
 import { VERSION } from "../version.ts";
@@ -173,6 +174,7 @@ export const ensureCommand = async (binary: string, from: string | null = null):
   const collector = packageManaged(used["otelcol-contrib"] ?? null) ? "system" : "user";
   code = await runAll(ensureConfigSteps(used, randomBytes(24).toString("hex"), collector, randomBytes(24).toString("hex")), binary);
   if (code === 0) userSystemctl(["daemon-reload"]);
+  if (code === 0) code = await forensicsMain("apply");   // crash evidence: persistent journal, heartbeat, boot ledger, clean-stop marker, watchdog
   return code;
 };
 

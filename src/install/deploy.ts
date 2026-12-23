@@ -1,6 +1,7 @@
 /** `device-ops install`, `ensure` and `uninstall` as data: lists of steps that are the same on any Linux with sshd and systemd (spec 031). Nothing here touches the machine; src/commands/install.ts runs the steps. */
 import { ACCOUNT, BIN, HOME, sudoersText } from "../update/sudoers.ts";
 import atc from "./osquery-atc.json";
+import compliancePack from "./compliance-pack.json";
 import { otelcolConfig, PGDBP, PGDBP_VERSION_FILE, QUERY_DIR, releaseAsset, tools, type Found, type Tool } from "./tools.ts";
 import { compareVersions } from "../update/manifest.ts";
 
@@ -26,7 +27,7 @@ export const PGDBP_ENV: string = `${CONFIG_DIR}/pgdbp.env`;
 export const OTELCOL_CONFIG: string = `${CONFIG_DIR}/otelcol.yaml`;
 export const PGDBP_PORT = 5433;
 /** Test tools the triage commands drive; installed with whatever package manager the distribution has. */
-export const TOOL_PACKAGES: readonly string[] = ["memtester", "stress-ng", "fio", "smartmontools", "nvme-cli", "lm-sensors"];
+export const TOOL_PACKAGES: readonly string[] = ["memtester", "stress-ng", "stressapptest", "fio", "smartmontools", "nvme-cli", "hdparm", "lm-sensors", "dmidecode", "pciutils", "usbutils", "ethtool", "lshw", "rasdaemon", "efibootmgr"];
 
 const unit = (description: string, exec: string, env: readonly string[] = []): string => ["[Unit]", `Description=device-ops: ${description}`, "", "[Service]", ...env, `ExecStart=${exec}`, "Restart=always", "RestartSec=10", "", "[Install]", "WantedBy=default.target", ""].join("\n");
 const oneshot = (description: string, exec: string): string => ["[Unit]", `Description=device-ops: ${description}`, "", "[Service]", "Type=oneshot", `ExecStart=${exec}`, ""].join("\n");
@@ -84,6 +85,8 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
     { tag: "group", user: ACCOUNT, group: "otelcol-contrib" },
     { tag: "service", unit: COLLECTOR_SERVICE },
   ] satisfies readonly Step[] : [{ tag: "file", path: OTELCOL_CONFIG, text: otelcolConfig(STATE_DIR), mode: 0o600, keep: false, owner: "account" } satisfies Step]),
+  { tag: "dir", path: "/opt/device-ops", mode: 0o755, owner: "root" },
+  { tag: "file", path: "/opt/device-ops/osquery-compliance.pack.json", text: `${JSON.stringify(compliancePack, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n${elevatedPassword === "" ? "" : `DEVICE_PGDBP_ELEVATED_PASSWORD=${elevatedPassword}\nDEVICE_PGDBP_ELEVATED_USER=device_admin\n`}DEVICE_PGDBP_HOST=127.0.0.1\n`, mode: 0o600, keep: true, owner: "account" },
   { tag: "file", path: `${HOME}/.config/device-ops/mail.conf`, text: "# Who gets the mail of this machine. It is handed to the machine's own sendmail; relaying is that program's configuration.\n# MAIL_TO=operations@your-domain\n# MAIL_FROM=device-ops@this-host\n# MAIL_SUBJECT_PREFIX=[Device OAT]\n", mode: 0o600, keep: true, owner: "account" },

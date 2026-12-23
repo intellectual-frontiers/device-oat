@@ -67,6 +67,12 @@ try {
   Vm 'systemctl is-active otelcol-contrib || sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/$(id -u s-device-ops) systemctl --user is-active device-ops-otelcol' | Out-Null
   Check 'the collector runs (its own service, or the account unit)' ($vmCode -eq 0)
   Check 'the collector is installed' ($vmCode -eq 0)
+  Vm 'test -d /var/log/journal && sudo systemctl is-enabled device-ops-heartbeat.timer' | Out-Null
+  Check 'crash evidence: persistent journal and the heartbeat timer' ($vmCode -eq 0)
+  Vm 'sudo test -s /var/lib/device-ops-forensics/heartbeat.jsonl || (sudo systemctl start device-ops-heartbeat.service; sudo test -s /var/lib/device-ops-forensics/heartbeat.jsonl)' | Out-Null
+  Check 'crash evidence: a heartbeat line is written' ($vmCode -eq 0)
+  Vm 'sudo test -s /opt/device-ops/osquery-compliance.pack.json' | Out-Null
+  Check 'the compliance pack is installed' ($vmCode -eq 0)
   # open device-query to the network for this test only, then ask it from this host
   Vm "sudo sed -i 's/^DEVICE_PGDBP_HOST=.*/DEVICE_PGDBP_HOST=0.0.0.0/' /home/s-device-ops/.config/device-ops/pgdbp.env && sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/`$(id -u s-device-ops) systemctl --user restart device-ops-pgdbp" | Out-Null
   Start-Sleep 3

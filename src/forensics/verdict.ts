@@ -1,4 +1,3 @@
-// Spec: infra-ops/fcr-fleet/0001-fcr-fleet FR-024
 /**
  * How a boot ended, judged from what the machine left on disk. Pure: it reads no file and sends nothing, so a test can say every case.
  *
