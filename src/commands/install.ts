@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
 import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
-import { ACCOUNT, HOME, OAT_BIN, sudoersText } from "../update/sudoers.ts";
+import { ACCOUNT, GROUP, HOME, OAT_BIN, sudoersText } from "../update/sudoers.ts";
+import { ACCOUNT_FILE, account, accountText, checkAccount, type Account } from "../core/account.ts";
 import { decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
 import { VERSION } from "../version.ts";
 
@@ -32,9 +33,16 @@ const mkdirOwned = (path: string): void => {
   const missing: string[] = [];
   for (let p = path; p.startsWith(`${HOME}/`) && !existsSync(p); p = dirname(p)) missing.unshift(p);
   mkdirSync(path, { recursive: true });
-  for (const p of missing) sh("chown", [`${ACCOUNT}:${ACCOUNT}`, p]);
+  for (const p of missing) sh("chown", [`${ACCOUNT}:${GROUP}`, p]);
 };
-const own = (path: string): number => sh("chown", ["-R", `${ACCOUNT}:${ACCOUNT}`, path]);
+/** `systemctl --user` of the account's service manager, run as the account with its runtime directory: the account's manager is reached through its own socket, not through the machine bridge, which SELinux and other policies may refuse. */
+export const userSystemctl = (args: readonly string[]): number => {
+  const uid = spawnSync("id", ["-u", ACCOUNT], { encoding: "utf8" }).stdout.trim();
+  for (let i = 0; i < 20 && !existsSync(`/run/user/${uid}/bus`) && !existsSync(`/run/user/${uid}/systemd/private`); i++) spawnSync("sleep", ["0.5"]);   // the manager of a lingering account may still be starting
+  return sh("runuser", ["-u", ACCOUNT, "--", "env", `XDG_RUNTIME_DIR=/run/user/${uid}`, "systemctl", "--user", ...args]);
+};
+
+const own = (path: string): number => sh("chown", ["-R", `${ACCOUNT}:${GROUP}`, path]);
 
 const download = async (url: string): Promise<Uint8Array | null> => {
   try { const r = await fetch(url, { redirect: "follow" }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
@@ -126,9 +134,9 @@ export const repinSudoers = (sha256: string): number => {
 const run = async (s: Step, binary: string): Promise<number> => {
   switch (s.tag) {
     case "packages": return installPackages(s.names);
-    case "account": return quiet("id", [s.name]) === 0 ? 0 : sh("useradd", ["-m", "-s", "/bin/bash", s.name]) === 0 ? (quiet("usermod", ["-aG", "systemd-journal", s.name]), quiet("usermod", ["-aG", "adm", s.name]), sh("usermod", ["-p", "*", s.name])) : 1;
+    case "account": return quiet("id", [s.name]) === 0 ? 0 : (quiet("groupadd", ["-f", GROUP]), sh("useradd", ["-m", "-d", HOME, "-g", GROUP, "-s", "/bin/bash", s.name])) === 0 ? (quiet("usermod", ["-aG", "systemd-journal", s.name]), quiet("usermod", ["-aG", "adm", s.name]), sh("usermod", ["-p", "*", s.name])) : 1;
     case "dir": if (s.owner === "account") mkdirOwned(s.path); else mkdirSync(s.path, { recursive: true }); chmodSync(s.path, s.mode); return s.owner === "account" ? own(s.path) : 0;
-    case "binary": { mkdirOwned(dirname(s.to)); copyFileSync(binary, `${s.to}.new`); chmodSync(`${s.to}.new`, 0o755); renameSync(`${s.to}.new`, s.to); return sh("chown", [`${ACCOUNT}:${ACCOUNT}`, s.to]); }
+    case "binary": { mkdirOwned(dirname(s.to)); copyFileSync(binary, `${s.to}.new`); chmodSync(`${s.to}.new`, 0o755); renameSync(`${s.to}.new`, s.to); return sh("chown", [`${ACCOUNT}:${GROUP}`, s.to]); }
     case "sudoers": { writeFileSync(`${s.path}.new`, s.text, { mode: 0o440 }); if (sh("visudo", ["-cf", `${s.path}.new`]) !== 0) { rmSync(`${s.path}.new`); return 1; } renameSync(`${s.path}.new`, s.path); return 0; }
     case "tool": return installTool(s.tool);
     case "asset": return installAsset(s.asset, s.to, s.owner);
@@ -136,7 +144,7 @@ const run = async (s: Step, binary: string): Promise<number> => {
     case "group": { quiet("usermod", ["-aG", s.group, s.user]); return 0; }
     case "service": { sh("systemctl", ["daemon-reload"]); return sh("systemctl", ["enable", s.unit]) === 0 ? sh("systemctl", ["restart", s.unit]) : 1; }
     case "linger": return sh("loginctl", ["enable-linger", s.name]);
-    case "unit": { mkdirOwned(dirname(s.path)); writeFileSync(s.path, s.text); own(s.path); return s.enable ? sh("systemctl", [`--machine=${ACCOUNT}@.host`, "--user", "enable", "--now", s.path.split("/").at(-1) ?? ""]) : 0; }
+    case "unit": { mkdirOwned(dirname(s.path)); writeFileSync(s.path, s.text); own(s.path); return s.enable ? userSystemctl(["enable", "--now", s.path.split("/").at(-1) ?? ""]) : 0; }
   }
 };
 
@@ -164,13 +172,24 @@ export const ensureCommand = async (binary: string, from: string | null = null):
   if (code !== 0) return code;
   const used = discover();
   const collector = packageManaged(used["otelcol-contrib"] ?? null) ? "system" : "user";
-  code = await runAll(ensureConfigSteps(used, randomBytes(24).toString("hex"), collector), binary);
-  if (code === 0) sh("systemctl", [`--machine=${ACCOUNT}@.host`, "--user", "daemon-reload"]);
+  code = await runAll(ensureConfigSteps(used, randomBytes(24).toString("hex"), collector, randomBytes(24).toString("hex")), binary);
+  if (code === 0) userSystemctl(["daemon-reload"]);
   return code;
 };
 
-export const installCommand = async (binary: string, from: string | null = null): Promise<number> => {
+/** Records another account than the one this process was started with and runs the install again as that account, since every path of the program is made from the account when it starts. */
+const chooseAccount = (wanted: Account, from: string | null): number | null => {
+  if (wanted.name === account.name && wanted.group === account.group && wanted.home === account.home) return null;
+  const checked = checkAccount(wanted); if (checked.tag === "err") { console.error(checked.error); return 1; }
+  mkdirSync(dirname(ACCOUNT_FILE), { recursive: true }); writeFileSync(ACCOUNT_FILE, accountText(wanted));
+  return spawnSync(process.execPath, ["install", ...(from === null ? [] : ["--from", from])], { stdio: "inherit" }).status ?? 1;
+};
+
+export const installCommand = async (binary: string, from: string | null = null, wanted: Partial<Account> = {}): Promise<number> => {
   if (process.getuid?.() !== 0) { console.error("run as root: sudo ./device-ops install"); return 1; }
+  const name = wanted.name ?? account.name;
+  const again = chooseAccount({ name, group: wanted.group ?? (wanted.name === undefined ? account.group : name), home: wanted.home ?? (wanted.name === undefined ? account.home : `/home/${name}`) }, from);
+  if (again !== null) return again;
   const sha = createHash("sha256").update(readFileSync(binary)).digest("hex");
   const code = await runAll(installPlan(sha), binary);
   if (code !== 0) return code;
@@ -182,6 +201,6 @@ export const uninstallCommand = (): number => {
   if (process.getuid?.() !== 0) { console.error("run as root: sudo device-ops uninstall"); return 1; }
   console.log(`removing: ${uninstallPlan().join(", ")}`);
   quiet("loginctl", ["disable-linger", ACCOUNT]); quiet("pkill", ["-u", ACCOUNT]);
-  rmSync("/etc/sudoers.d/device-ops", { force: true });
+  rmSync("/etc/sudoers.d/device-ops", { force: true }); rmSync(ACCOUNT_FILE, { force: true });
   return sh("userdel", ["-r", ACCOUNT]);
 };

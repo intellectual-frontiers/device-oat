@@ -1,6 +1,7 @@
 /** Where device-ops and device-oat live on a device. DEVICE_OAT_ROOT re-roots everything (used by tests and chroots). */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { account } from "./account.ts";
 
 export interface Paths {
   readonly etc: string;     // configuration: device-oat.json, mail.conf, otelcol.yaml (the account's .config/device-ops)
@@ -14,7 +15,7 @@ export interface Paths {
   readonly config: string;
 }
 
-export const ACCOUNT_HOME = "home/s-device-ops";
+export const ACCOUNT_HOME: string = account.home.slice(1);
 
 /** Everything lives in the home of the one account (spec 029 FR-004): configuration in `.config`, state in `.local/state`, binaries in `.local/bin`, downloaded tools in `.local/opt`. */
 export const pathsFor = (root: string): Paths => {

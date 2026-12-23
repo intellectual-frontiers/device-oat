@@ -59,3 +59,20 @@ test("a collector that came as a package keeps its own service and config path; 
   expect(own.some((s) => s.tag === "service")).toBe(false);
   expect(osqueryFragment("/x/ledger.db")).toContain('"path": "/x/ledger.db"');
 });
+
+import { mkdtempSync as mkd, writeFileSync as wf } from "node:fs";
+import { tmpdir as td } from "node:os";
+import { join as jn } from "node:path";
+import { DEFAULT_ACCOUNT, accountText, checkAccount, accountFromFile } from "../src/core/account.ts";
+test("the account is the default, or the one the install recorded, and only plain names are accepted", () => {
+  const dir = mkd(jn(td(), "oat-acct-")); const file = jn(dir, "account");
+  expect(accountFromFile(file)).toEqual(DEFAULT_ACCOUNT);                                                   // no file: the default
+  wf(file, accountText({ name: "ops2", group: "staff", home: "/srv/ops2" }));
+  expect(accountFromFile(file)).toEqual({ name: "ops2", group: "staff", home: "/srv/ops2" });
+  wf(file, "name=ops3\n"); expect(accountFromFile(file)).toEqual({ name: "ops3", group: "ops3", home: "/home/ops3" });   // group and home follow the name
+  wf(file, "name=a b\n"); expect(accountFromFile(file)).toEqual(DEFAULT_ACCOUNT);                           // an unusable file is not trusted
+  expect(checkAccount({ name: "ok_1", group: "g", home: "/home/ok_1" }).tag).toBe("ok");
+  for (const bad of [{ name: "Root!", group: "g", home: "/h" }, { name: "a", group: "g;x", home: "/h" }, { name: "a", group: "g", home: "relative" }, { name: "a", group: "g", home: "/h/../etc" }, { name: "a", group: "g", home: "/" }]) expect(checkAccount(bad).tag).toBe("err");
+  const text = ensureConfigSteps({ osquery: "/usr/bin/osqueryd", "otelcol-contrib": "/usr/bin/otelcol-contrib" }, "pw", "system", "pw2").filter((s) => s.tag === "file" && s.path.endsWith("pgdbp.env")).map((s) => (s.tag === "file" ? s.text : "")).join("");
+  expect(text).toContain("DEVICE_PGDBP_ELEVATED_PASSWORD=pw2");
+});

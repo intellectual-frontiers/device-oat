@@ -8,8 +8,9 @@ import { differences, readLive, type Host } from "../src/live/reader.ts";
 
 const fake = (over: Partial<Host> = {}): Host => ({
   stat: async (p) => (p === "/home/s-device-ops/.local/bin" || p === "/home/s-device-ops/.config/device-ops" || p === "/home/s-device-ops/.local/state/device-ops" ? { type: "dir", mode: 0o755 } : null),
-  run: async (cmd, args) => {
-    if (cmd === "systemctl") return { ok: true, stdout: args.includes("--user") ? "ActiveState=active\n" : "active\n" };
+  run: async (cmd) => {
+    if (cmd === "systemctl") return { ok: true, stdout: "active\n" };
+    if (cmd === "sh") return { ok: true, stdout: "ActiveState=active\n" };
     return null;
   },
   ...over,
@@ -18,7 +19,7 @@ const fake = (over: Partial<Host> = {}): Host => ({
 describe("live against the records", () => {
   test("a machine that matches has no differences", async () => expect(differences(await readLive(fake(), expectations))).toEqual([]));
   test("a stopped service is named", async () => {
-    const d = differences(await readLive(fake({ run: async (c, a) => (c === "systemctl" && a[5] === "device-ops-pgdbp" ? { ok: true, stdout: "ActiveState=inactive\n" } : fake().run(c, a)) }), expectations));
+    const d = differences(await readLive(fake({ run: async (c, a) => (c === "sh" && (a[1] ?? "").endsWith("device-ops-pgdbp") ? { ok: true, stdout: "ActiveState=inactive\n" } : fake().run(c, a)) }), expectations));
     expect(d.map((l) => l.expectation.id)).toEqual(["exp-unit-pgdbp"]);
   });
   test("a loose mail key file is named", async () => {

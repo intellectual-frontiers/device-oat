@@ -77,7 +77,7 @@ export const OSQUERY_FRAGMENT = "/etc/osquery/osquery.conf.d/device-ops.conf";
 export const osqueryFragment = (ledger: string): string => `${JSON.stringify(atc, null, 2).replaceAll("@LEDGER@", ledger)}\n`;
 
 /** A program that is not ours is used with its own defaults, and what is needed is applied as configuration: the collector the package installed keeps its own service, user and config path (our configuration replaces the file the package ships; a drop-in adds a umask the account can read through its group and the journal group), and osquery gets a fragment in its own `osquery.conf.d`. A collector that device-ops unpacked itself (no package) is ours, and runs as a user unit. */
-export const ensureConfigSteps = (used: Found, password: string, collector: "system" | "user"): readonly Step[] => [
+export const ensureConfigSteps = (used: Found, password: string, collector: "system" | "user", elevatedPassword: string = ""): readonly Step[] => [
   { tag: "file", path: `${CONFIG_DIR}/installed`, text: "installed\n", mode: 0o644, keep: false, owner: "account" },
   ...(collector === "system" ? [
     { tag: "file", path: COLLECTOR_CONFIG, text: otelcolConfig(COLLECTOR_STATE), mode: 0o644, keep: false, owner: "root" },
@@ -86,7 +86,7 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
     { tag: "service", unit: COLLECTOR_SERVICE },
   ] satisfies readonly Step[] : [{ tag: "file", path: OTELCOL_CONFIG, text: otelcolConfig(STATE_DIR), mode: 0o600, keep: false, owner: "account" } satisfies Step]),
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },
-  { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\nDEVICE_PGDBP_HOST=127.0.0.1\n`, mode: 0o600, keep: true, owner: "account" },
+  { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n${elevatedPassword === "" ? "" : `DEVICE_PGDBP_ELEVATED_PASSWORD=${elevatedPassword}\nDEVICE_PGDBP_ELEVATED_USER=device_admin\n`}DEVICE_PGDBP_HOST=127.0.0.1\n`, mode: 0o600, keep: true, owner: "account" },
   { tag: "file", path: `${HOME}/.config/device-ops/mail.conf`, text: "# Who gets the mail of this machine. It is handed to the machine's own sendmail; relaying is that program's configuration.\n# MAIL_TO=operations@your-domain\n# MAIL_FROM=device-ops@this-host\n# MAIL_SUBJECT_PREFIX=[Device OAT]\n", mode: 0o600, keep: true, owner: "account" },
   ...units(used, collector).map((u): Step => ({ tag: "unit", path: `${UNIT_DIR}/${u.name}`, text: u.text, enable: u.enable })),
 ];

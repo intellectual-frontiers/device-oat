@@ -52,7 +52,7 @@ export type Command =
   | { readonly tag: "upgrade-packages" }
   | { readonly tag: "sudoers" }
   | { readonly tag: "login-watch" }
-  | { readonly tag: "install"; readonly from: string | null }
+  | { readonly tag: "install"; readonly from: string | null; readonly account: string | null; readonly group: string | null; readonly home: string | null }
   | { readonly tag: "uninstall" }
   | { readonly tag: "ensure"; readonly from: string | null }
   | { readonly tag: "logins" }
@@ -98,7 +98,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "upgrade-packages": return { tag: "upgrade-packages" };
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
-    case "install": return { tag: "install", from: flag("--from") };
+    case "install": return { tag: "install", from: flag("--from"), account: flag("--account"), group: flag("--group"), home: flag("--home") };
     case "ensure": return { tag: "ensure", from: flag("--from") };
     case "uninstall": return { tag: "uninstall" };
     case "logins": return { tag: "logins" };
@@ -150,7 +150,7 @@ const HELP_OAT = `device-oat: acceptance tests for a machine (the operations sid
 
 const HELP_OPS = `device-ops: operations on a machine (the acceptance tests are device-oat)
 
-  sudo device-ops install|uninstall [--from DIR]   set up (or remove) the one account s-device-ops, its directories and pinned sudo rules
+  sudo device-ops install [--from DIR] [--account NAME] [--group G] [--home DIR]   set up the one account (default s-device-ops, its own group, /home/NAME), its directories and pinned sudo rules; uninstall removes them
   sudo device-ops ensure [--from DIR]   use the osquery and OpenTelemetry collector that are there or install them device-wide; install or upgrade device-query in /opt/device-query and device-oat in the account's home; write the units
   device-ops otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
   device-ops upgrade [--check] [--version X]   replace this program with the latest release (or X): sha256 checked against the published digest, self-checked, rolled back on trouble; then ensure brings device-oat and device-query along
@@ -233,7 +233,7 @@ export const main = async (argv: readonly string[], program: Program = "device-o
     case "upgrade-packages": return upgradePackagesCommand(paths);
     case "login-watch": return loginWatch(paths);
     case "ensure": return ensureCommand(process.execPath, cmd.from);
-    case "install": return installCommand(process.execPath, cmd.from);   // @satisfies 031-FR-002
+    case "install": return installCommand(process.execPath, cmd.from, { ...(cmd.account === null ? {} : { name: cmd.account }), ...(cmd.group === null ? {} : { group: cmd.group }), ...(cmd.home === null ? {} : { home: cmd.home }) });   // @satisfies 031-FR-002
     case "uninstall": return uninstallCommand();
     case "logins": { try { console.log(readFileSync(join(paths.var, "logins.log"), "utf8").trim().split("\n").slice(-40).join("\n")); } catch { console.log("no login events seen yet (the login-watch service writes them as they happen)"); } return 0; }
     case "sudoers": process.stdout.write(sudoersText()); return 0;

@@ -1,6 +1,8 @@
 /** What the one account s-device-ops may run as root (spec 031 FR-003): `device-ops ops <verb>` for a closed list, from the binary under its own home, pinned by sha256. One list: the sudoers file and the ssh allow-list are made from it. */
-export const ACCOUNT: string = "s-device-ops";
-export const HOME: string = `/home/${ACCOUNT}`;
+import { account } from "../core/account.ts";
+export const ACCOUNT: string = account.name;   // s-device-ops unless `install --account` chose another
+export const GROUP: string = account.group;
+export const HOME: string = account.home;
 export const BIN: string = `${HOME}/.local/bin/device-ops`;
 export const OAT_BIN: string = `${HOME}/.local/bin/device-oat`;
 

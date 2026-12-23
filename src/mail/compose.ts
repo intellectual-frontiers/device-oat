@@ -1,6 +1,7 @@
 import { biosLine, readFirmwareFacts } from "../collect/firmware-facts.ts";
 /** Email composition: every device-oat mail is a simple, table-based HTML message (Gmail and Outlook safe: inline styles, no scripts, no external images, no flex/grid)
  *  with a plain-text fallback, and every mail carries the machine's identity and how to reach it, so an alert makes sense on its own. Pure except `captureCtx`. */
+import { ACCOUNT } from "../update/sudoers.ts";
 import { networkInterfaces, hostname } from "node:os";
 import { readFileSync } from "node:fs";
 
@@ -97,7 +98,7 @@ export const renderMail = (subject: string, body: string, ctx: Ctx, ips: readonl
   const leadHtml = lead === null ? "" : `<tr><td style="padding:18px 24px 6px 24px;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${c.soft}" style="background:${c.soft};border-radius:8px;"><tr><td style="${SANS}padding:14px 16px;"><div style="font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;padding-bottom:6px;">IN PLAIN WORDS</div><div style="font-size:17px;line-height:25px;color:#202124;font-weight:600;">${esc(lead.what)}</div>${lead.steps.length === 0 ? "" : `<div style="font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;padding:12px 0 4px 0;">WHAT TO DO</div>${lead.steps.map((st, i) => `<div style="font-size:15px;line-height:23px;color:#202124;padding:2px 0;"><b>${i + 1}.</b> ${esc(st)}</div>`).join("")}`}</td></tr></table></td></tr>${body.trim() === "" ? "" : `<tr><td align="left" style="${SANS}padding:14px 24px 2px 24px;font-size:12px;letter-spacing:.6px;font-weight:700;color:#5f6368;text-align:left;">DETAILS <span style="font-weight:400;letter-spacing:0;">(for technical people)</span></td></tr>`}`;
   const host = ctx.host; const target = ip !== "" ? ip : `${host}.local`;
   const access = [
-    `ssh s-device-ops@${target} device-oat status`,
+    `ssh ${ACCOUNT}@${target} device-oat status`,
   ];
   const text = [
     `${c.word}: ${title}`, "", ...(lead === null ? [] : ["IN PLAIN WORDS", `  ${lead.what}`, ...(lead.steps.length === 0 ? [] : ["", "WHAT TO DO", ...lead.steps.map((st, i) => `  ${i + 1}. ${st}`)]), "", "DETAILS (for technical people)"]), body.trim(), "", "-- THIS MACHINE --",

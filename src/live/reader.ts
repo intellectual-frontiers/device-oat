@@ -1,4 +1,5 @@
 /** Reads a live device and reports each difference from the records. It only reads: nothing here writes, repairs or restarts. */
+import { HOME } from "../update/sudoers.ts";
 import type { Expectation, Observe } from "../../model/schema.ts";
 import { assertNever } from "../core/result.ts";
 
@@ -46,7 +47,7 @@ const observe = async (host: Host, o: Observe): Promise<Outcome> => {
 };
 
 export const readLive = async (host: Host, expectations: readonly Expectation[]): Promise<readonly Line[]> => {
-  const root = await host.stat("/home/s-device-ops/.local/bin");
+  const root = await host.stat(`${HOME}/.local/bin`);
   const installed = root !== null && root.type === "dir";
   const out: Line[] = [];
   for (const expectation of expectations) {

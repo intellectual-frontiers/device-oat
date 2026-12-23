@@ -711,3 +711,23 @@ Owner's words: yes to all but before you proceed:
 * what's in `mail.conf` and how could it be setup using pure linux approach?
 
 Check: NOT YET BUILT: a test of a real send through postfix or msmtp on a clean VM
+
+## dec-67: Is the account of device-ops fixed?
+
+2026-12-23 · scope: device · articles: art-permanent
+
+Decision: No. `s-device-ops`, with its own group and a home under /home, is the default; `device-ops install --account NAME [--group G] [--home DIR]` picks another, records the choice in /etc/device-ops/account, and every later run (ensure, upgrade, the units and the sudo rule) uses it.
+
+Owner's words: also make the `s-device-ops` user a configurable default during install / ensure so that others that want a different user, group, etc. can pick their own.
+
+Check: NOT YET BUILT: an install on a clean machine with a chosen account name, group and home
+
+## dec-68: How does device-query treat osquery's curl, yara and carves tables?
+
+2026-12-23 · scope: device · articles: art-no-secrets
+
+Decision: Not as refusals of the device. A second PostgreSQL user of the elevated role (`device_admin`, with its own password that `ensure` generates) may read them; the default user may not. Both stay read only.
+
+Owner's words: instead of refusals, allow elevated privileges using different roles in pgDBP.
+
+Check: NOT YET BUILT: a psql login as device_admin on a clean VM that reads osquery.curl

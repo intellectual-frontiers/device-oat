@@ -58,7 +58,7 @@ try {
   Check 'sudoers file pins a sha256' ((Vm 'sudo cat /etc/sudoers.d/device-ops') -match 'sha256:[0-9a-f]{64}')
   Check 'device-oat is in the account home' ((Vm 'sudo test -x /home/s-device-ops/.local/bin/device-oat && echo yes') -match 'yes')
   Check 'device-query is in /opt/device-query' ((Vm 'cat /opt/device-query/VERSION') -match $v)
-  $units = Vm 'sudo systemctl --machine=s-device-ops@.host --user list-units "device-ops-*" --no-legend'
+  $units = Vm 'sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/$(id -u s-device-ops) systemctl --user list-units "device-ops-*" --no-legend'
   Write-Host $units
   Check 'device-ops-pgdbp is active' ($units -match 'device-ops-pgdbp.service\s+loaded\s+active')
   Vm 'command -v osqueryd >/dev/null || test -x /opt/osquery/bin/osqueryd' | Out-Null
@@ -66,7 +66,7 @@ try {
   Vm 'command -v otelcol-contrib >/dev/null' | Out-Null
   Check 'the collector is installed' ($vmCode -eq 0)
   # open device-query to the network for this test only, then ask it from this host
-  Vm "sudo sed -i 's/^DEVICE_PGDBP_HOST=.*/DEVICE_PGDBP_HOST=0.0.0.0/' /home/s-device-ops/.config/device-ops/pgdbp.env && sudo systemctl --machine=s-device-ops@.host --user restart device-ops-pgdbp" | Out-Null
+  Vm "sudo sed -i 's/^DEVICE_PGDBP_HOST=.*/DEVICE_PGDBP_HOST=0.0.0.0/' /home/s-device-ops/.config/device-ops/pgdbp.env && sudo runuser -u s-device-ops -- env XDG_RUNTIME_DIR=/run/user/$(id -u s-device-ops) systemctl --user restart device-ops-pgdbp" | Out-Null
   Start-Sleep 3
   $pw = ((Vm 'sudo cat /home/s-device-ops/.config/device-ops/pgdbp.env') -split "`n" | Where-Object { $_ -like 'DEVICE_PGDBP_PASSWORD=*' } | Select-Object -First 1) -replace '^DEVICE_PGDBP_PASSWORD=', ''
   $env:PGPASSWORD = ([string]$pw).Trim()
@@ -80,7 +80,14 @@ try {
   $r = Q 'select count(*) from identity.organization'
   Check 'psql: identity.organization is served' ($psqlCode -eq 0) $r
   $r = Q 'select * from osquery.curl'
-  Check 'psql: a table that acts beyond the device is refused' ($psqlCode -ne 0) $r
+  Check 'psql: the reader is refused a table that acts beyond the device' (($psqlCode -ne 0) -and ($r -match 'elevated')) $r
+  $elevated = ((Vm 'sudo cat /home/s-device-ops/.config/device-ops/pgdbp.env') -split "`n" | Where-Object { $_ -like 'DEVICE_PGDBP_ELEVATED_PASSWORD=*' } | Select-Object -First 1) -replace '^DEVICE_PGDBP_ELEVATED_PASSWORD=', ''
+  $env:PGPASSWORD = ([string]$elevated).Trim()
+  $r = & psql -h $ip -p 5433 -U device_admin -d device -X -A -t -c "select count(*) from osquery.curl where url = 'http://127.0.0.1:1/'" 2>&1 | Out-String
+  Check 'psql: the elevated user is served osquery.curl' (($LASTEXITCODE -eq 0) -or ($r -notmatch '0A000|elevated role')) $r
+  $r = & psql -h $ip -p 5433 -U device_admin -d device -X -A -t -c 'create table t (a int)' 2>&1 | Out-String
+  Check 'psql: the elevated user still cannot write' ($LASTEXITCODE -ne 0) $r
+  $env:PGPASSWORD = ([string]$pw).Trim()
   $r = Q 'create table t (a int)'
   Check 'psql: a write is refused' ($psqlCode -ne 0) $r
   $env:PGPASSWORD = 'wrong'
