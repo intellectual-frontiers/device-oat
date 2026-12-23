@@ -21,6 +21,7 @@ export type Step =
   | { readonly tag: "group"; readonly user: string; readonly group: string }
   | { readonly tag: "service"; readonly unit: string }
   | { readonly tag: "service-try"; readonly unit: string }                 // started where it exists; a failure is said, not fatal
+  | { readonly tag: "absent"; readonly path: string }                       // a file ensure wrote once and the choice no longer wants
   | { readonly tag: "acl"; readonly path: string; readonly user: string }   // the account may read what a root daemon writes (setfacl, where available)
   | { readonly tag: "tool"; readonly tool: Tool }
   | { readonly tag: "asset"; readonly asset: string; readonly to: string; readonly owner: "account" | "root" }
@@ -34,7 +35,7 @@ export const PGDBP_ENV: string = `${CONFIG_DIR}/pgdbp.env`;
 export const OTELCOL_CONFIG: string = `${CONFIG_DIR}/otelcol.yaml`;
 export const PGDBP_PORT = 5433;
 /** Test tools the triage commands drive; installed with whatever package manager the distribution has. */
-export const TOOL_PACKAGES: readonly string[] = ["memtester", "stress-ng", "stressapptest", "fio", "smartmontools", "nvme-cli", "hdparm", "lm-sensors", "dmidecode", "pciutils", "usbutils", "ethtool", "lshw", "rasdaemon", "efibootmgr"];
+export const TOOL_PACKAGES: readonly string[] = ["acl", "memtester", "stress-ng", "stressapptest", "fio", "smartmontools", "nvme-cli", "hdparm", "lm-sensors", "dmidecode", "pciutils", "usbutils", "ethtool", "lshw", "rasdaemon", "efibootmgr"];
 
 const unit = (description: string, exec: string, env: readonly string[] = []): string => ["[Unit]", `Description=device-ops: ${description}`, "", "[Service]", ...env, `ExecStart=${exec}`, "Restart=always", "RestartSec=10", "", "[Install]", "WantedBy=default.target", ""].join("\n");
 const oneshot = (description: string, exec: string): string => ["[Unit]", `Description=device-ops: ${description}`, "", "[Service]", "Type=oneshot", `ExecStart=${exec}`, ""].join("\n");
@@ -116,7 +117,7 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
   { tag: "file", path: "/opt/device-ops/osquery-compliance.pack.json", text: `${JSON.stringify(compliancePack, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: "/opt/device-ops/osquery-packages-deb.pack.json", text: `${JSON.stringify(packDeb, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: "/opt/device-ops/osquery-packages-rpm.pack.json", text: `${JSON.stringify(packRpm, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
-  ...(existsSync(EVENTS_SWITCH) && readFileSync(EVENTS_SWITCH, "utf8").trim() === "on" && spawnSync("systemctl", ["is-active", "-q", "auditd"]).status !== 0 ? [{ tag: "file", path: EVENTS_FRAGMENT, text: eventsFragment(), mode: 0o644, keep: false, owner: "root" }] satisfies readonly Step[] : []),
+  ...(existsSync(EVENTS_SWITCH) && readFileSync(EVENTS_SWITCH, "utf8").trim() === "on" && spawnSync("systemctl", ["is-active", "-q", "auditd"]).status !== 0 ? [{ tag: "file", path: EVENTS_FRAGMENT, text: eventsFragment(), mode: 0o644, keep: false, owner: "root" }] satisfies readonly Step[] : [{ tag: "absent", path: EVENTS_FRAGMENT }] satisfies readonly Step[]),
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n${elevatedPassword === "" ? "" : `DEVICE_PGDBP_ELEVATED_PASSWORD=${elevatedPassword}\nDEVICE_PGDBP_ELEVATED_USER=device_admin\n`}DEVICE_PGDBP_HOST=127.0.0.1\n`, mode: 0o600, keep: true, owner: "account" },
   { tag: "file", path: `${HOME}/.config/device-ops/mail.conf`, text: "# Who gets the mail of this machine. It is handed to the machine's own sendmail; relaying is that program's configuration.\n# MAIL_TO=operations@your-domain\n# MAIL_FROM=device-ops@this-host\n# MAIL_SUBJECT_PREFIX=[Device OAT]\n", mode: 0o600, keep: true, owner: "account" },

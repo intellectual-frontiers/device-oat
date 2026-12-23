@@ -58,6 +58,7 @@ const fetchVerified = async (name: string, a: Artifact): Promise<string | null> 
   if (bytes === null) { console.error(`could not download ${name} from ${a.url}`); return null; }
   if (a.sha256 === null) console.log(`${name}: GitHub publishes no digest for this file; it is accepted over HTTPS alone`);
   else if (sha256Hex(bytes) !== a.sha256) { console.error(`${name}: the download does not match the digest published for it; nothing was installed`); return null; }
+  else console.log(`${name}: sha256 ${a.sha256.slice(0, 12)}… matches the digest GitHub publishes`);
   const file = join(mkdtempSync(join(tmpdir(), "device-ops-")), basename(new URL(a.url).pathname));
   writeFileSync(file, bytes); return file;
 };
@@ -168,6 +169,7 @@ const run = async (s: Step, binary: string): Promise<number> => {
     case "group": { quiet("usermod", ["-aG", s.group, s.user]); return 0; }
     case "service": { sh("systemctl", ["daemon-reload"]); return sh("systemctl", ["enable", s.unit]) === 0 ? sh("systemctl", ["restart", s.unit]) : 1; }
     case "service-try": { sh("systemctl", ["daemon-reload"]); if (sh("systemctl", ["enable", s.unit]) !== 0 || sh("systemctl", ["restart", s.unit]) !== 0) console.error(`${s.unit}: did not start; the scheduled compliance results need it (journalctl -u ${s.unit})`); return 0; }
+    case "absent": { rmSync(s.path, { force: true }); return 0; }
     case "acl": { if (have("setfacl")) { for (let i = 0; i < 20 && !existsSync(s.path); i++) spawnSync("sleep", ["0.5"]); if (existsSync(s.path)) { quiet("setfacl", ["-R", "-m", `u:${s.user}:rX`, s.path]); quiet("setfacl", ["-d", "-m", `u:${s.user}:rX`, s.path]); } } return 0; }
     case "linger": return sh("loginctl", ["enable-linger", s.name]);
     case "unit": { mkdirOwned(dirname(s.path)); writeFileSync(s.path, s.text); own(s.path); return s.enable ? userSystemctl(["enable", "--now", s.path.split("/").at(-1) ?? ""]) : 0; }

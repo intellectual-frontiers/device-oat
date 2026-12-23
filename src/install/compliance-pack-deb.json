@@ -6,13 +6,13 @@
   "queries": {
     "packages": {
       "query": "SELECT name, version FROM deb_packages",
-      "interval": 21600,
+      "interval": 300,
       "snapshot": false,
       "description": "NIST CM-8 and SI-2, ISO 27001 A.5.9: installed software (logged as added and removed)"
     },
     "patch_level": {
       "query": "SELECT COUNT(*) AS packages FROM deb_packages",
-      "interval": 86400,
+      "interval": 3600,
       "snapshot": true,
       "description": "NIST SI-2, CM-8, ISO 27001 A.8.8: installed package count (the update result is in compliance checks)"
     }
