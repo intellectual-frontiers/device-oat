@@ -3,7 +3,7 @@
  *  Never holds secrets: only identity, labels, the body text and caller-supplied facts. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { err, ok, type Result } from "../core/result.ts";
-import { toneOf, leadFor, type Ctx, type Tone } from "./compose.ts";
+import { toneOf, leadFor, renderMail, type Ctx, type Tone } from "./compose.ts";
 import type { Attachment } from "./mail.ts";
 import { VERSION } from "../version.ts";
 
@@ -58,6 +58,12 @@ export const toFleetMessage = (s: Source, sentAt: string): FleetMessage => {
 };
 
 export const attachmentOf = (m: FleetMessage): Attachment => ({ filename: FLEET_MESSAGE_FILENAME, contentType: FLEET_MESSAGE_CONTENT_TYPE, contentBase64: Buffer.from(`${JSON.stringify(m, null, 2)}\n`, "utf8").toString("base64") });
+
+/** Everything a fleet mail is made of, from one source: the plain-text alternative, the HTML body and the `fleet-message.json` attachment. Every sender uses this, so no mail lacks a part. */
+export const fleetMail = (s: Source, sentAt: string): { readonly text: string; readonly html: string; readonly attachments: readonly Attachment[] } => {
+  const r = renderMail(s.subject, s.body, s.ctx, s.addresses);
+  return { text: r.text, html: r.html, attachments: [attachmentOf(toFleetMessage(s, sentAt))] };
+};
 
 /** The JSON Schema (draft 2020-12) of `FleetMessage`. */
 const str: Json = { type: "string" };

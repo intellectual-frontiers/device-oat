@@ -5,7 +5,7 @@ import { expectations } from "../model/expected.ts";
 import { hostname } from "node:os";
 import { subjectFor } from "./mail/subject.ts";
 import { liveAddresses, captureCtx } from "./mail/compose.ts";
-import { attachmentOf, toFleetMessage } from "./mail/fleet-message.ts";
+import { fleetMail } from "./mail/fleet-message.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { loginWatch } from "./commands/loginwatch.ts";
 import { ensureCommand, installCommand, uninstallCommand } from "./commands/install.ts";
@@ -198,8 +198,8 @@ export const main = async (argv: readonly string[]): Promise<number> => {
         const cfg = parseMailConf(await Bun.file(paths.mailConf).text());
         if (cfg.tag === "ok") {
           const subject = subjectFor(`INTERROGATION ${res.runId}`, hostname(), liveAddresses()), addrs = liveAddresses(), ctx = captureCtx(), at = new Date().toISOString();
-          const fm = toFleetMessage({ messageId: crypto.randomUUID(), subject, body: res.text, queuedAt: at, ctx, addresses: addrs, data: { runId: res.runId } }, at);
-          const s = await send(cfg.value, subject, res.text, [attachmentOf(fm)]); console.log(s.tag === "ok" ? s.value : `email failed: ${s.error.why}`); }
+          const m = fleetMail({ messageId: crypto.randomUUID(), subject, body: res.text, queuedAt: at, ctx, addresses: addrs, data: { runId: res.runId } }, at);
+          const s = await send(cfg.value, subject, m.text, m.attachments, m.html); console.log(s.tag === "ok" ? s.value : `email failed: ${s.error.why}`); }
         else console.log(`email not sent: ${cfg.error.why}`);
       }
       return 0;

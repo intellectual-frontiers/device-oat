@@ -3,8 +3,8 @@
 import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { send, type MailConfig } from "./mail.ts";
-import { captureCtx, liveAddresses, renderMail, type Ctx } from "./compose.ts";
-import { attachmentOf, toFleetMessage, type Json } from "./fleet-message.ts";
+import { captureCtx, liveAddresses, type Ctx } from "./compose.ts";
+import { fleetMail, type Json } from "./fleet-message.ts";
 
 export interface Queued { readonly subject: string; readonly body: string; readonly queuedAt: string; readonly id: string; readonly ephemeral?: boolean; readonly ctx?: Ctx; readonly data?: { readonly [k: string]: Json } }
 
@@ -51,9 +51,8 @@ export const flush = async (varDir: string, mail: MailConfig, log: (m: string) =
     try { q = JSON.parse(readFileSync(path, "utf8")) as Queued; } catch { renameSync(path, `${path}.bad`); continue; }   // kept for inspection, never silently deleted
     const subject = expand(q.subject);
     const ctx = q.ctx ?? captureCtx(), addrs = liveAddresses();   // the address is the one the machine has NOW
-    const rendered = renderMail(subject, q.body, ctx, addrs);
-    const fm = toFleetMessage({ messageId: q.id, subject, body: q.body, queuedAt: q.queuedAt, ctx, addresses: addrs, ...(q.data === undefined ? {} : { data: q.data }) }, new Date().toISOString());   // same source as the human body
-    const r = await send(mail, subject, rendered.text, [attachmentOf(fm)], rendered.html);
+    const m = fleetMail({ messageId: q.id, subject, body: q.body, queuedAt: q.queuedAt, ctx, addresses: addrs, ...(q.data === undefined ? {} : { data: q.data }) }, new Date().toISOString());   // text, HTML and JSON from one source
+    const r = await send(mail, subject, m.text, m.attachments, m.html);
     if (r.tag === "ok") { rmSync(path, { force: true }); log(`email sent: ${subject}`); }
     else if (r.error.tag === "send-failed" && r.error.permanent) { rejected.push(r.error.why); log(`email REJECTED (retrying cannot help): ${subject}: ${r.error.why}`); }
     else { waiting++; log(`email not sent (will retry): ${subject}: ${r.error.why}`); }

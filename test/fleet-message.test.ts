@@ -63,3 +63,26 @@ test("a very long html line is sent as base64, never as a line over 998 bytes", 
   expect(raw.split("\r\n").every((l) => l.length <= 998)).toBe(true);
   expect(raw).toContain("Content-Transfer-Encoding: base64");
 });
+
+import { fleetMail } from "../src/mail/fleet-message.ts";
+/** A tiny MIME reader for the test: splits one multipart level by its boundary and decodes the part body. */
+const parts = (raw: string, boundary: string): readonly { readonly head: string; readonly body: string }[] =>
+  raw.split(`--${boundary}`).slice(1).filter((p) => !p.startsWith("--")).map((p) => { const [head = "", ...rest] = p.replace(/^\r\n/, "").split("\r\n\r\n"); return { head, body: rest.join("\r\n\r\n") }; });
+const decode = (p: { head: string; body: string }): string => /Content-Transfer-Encoding: base64/i.test(p.head) ? Buffer.from(p.body.replace(/\s+/g, ""), "base64").toString("utf8") : p.body;
+
+test("every fleet mail is multipart: text, HTML and fleet-message.json, all lines under 998 bytes", () => {
+  const long = { ...src, body: `${src.body}\n${"y".repeat(2500)}` };
+  const m = fleetMail(long, "2026-12-23T00:01:00Z");
+  const raw = buildMessage({ from: "a@b.c", to: "d@e.f" }, "S", m.text, m.attachments, "id@x", "d", m.html);
+  expect(raw.split("\r\n").every((l) => l.length <= 998)).toBe(true);
+  const top = /multipart\/mixed; boundary="([^"]+)"/.exec(raw)?.[1] ?? "";
+  const [alt, json] = parts(raw, top);
+  expect(alt?.head).toContain("multipart/alternative"); expect(json?.head).toContain(`filename="${FLEET_MESSAGE_FILENAME}"`);
+  const altB = /boundary="([^"]+)"/.exec(alt?.head ?? "")?.[1] ?? "";
+  const [text, html] = parts(alt?.body ?? "", altB);
+  expect(text?.head).toContain("text/plain"); expect(html?.head).toContain("text/html");
+  expect(decode(html ?? { head: "", body: "" })).toContain("<html"); expect(decode(text ?? { head: "", body: "" })).toContain("line one");
+  const parsed = parseFleetMessage(JSON.parse(decode(json ?? { head: "", body: "" })));
+  expect(parsed.tag).toBe("ok");
+  if (parsed.tag === "ok") expect(parsed.value.body).toContain("line one");
+});
