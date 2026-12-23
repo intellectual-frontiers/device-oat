@@ -13,7 +13,7 @@ The fleet installer stick (Debian 13, user `s-prime`, `device-ops-bootstrap.sh`)
 ## Install
 
 ```sh
-v=0.39.1
+v=0.39.2
 curl -fsSLO https://github.com/intellectual-frontiers/device-ops/releases/download/v$v/device-ops-$v-linux-x64
 scp device-ops-$v-linux-x64 host:/tmp/device-ops
 ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'

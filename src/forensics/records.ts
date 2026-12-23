@@ -38,3 +38,6 @@ export const lastBeat = (line: string | undefined): Beat | undefined => {
 
 /** The newest `n` lines of a text. */
 export const tail = (text: string, n: number): readonly string[] => text.split("\n").filter((l) => l !== "").slice(-n);
+
+/** A thermal zone reading in millidegrees as whole degrees, or null for noise: not a number, zero or negative (an unset sensor reads e.g. -263200) or above 150 C. */
+export const zoneTempC = (milli: number): number | null => (Number.isFinite(milli) && milli > 0 && milli < 150_000 ? Math.round(milli / 1000) : null);

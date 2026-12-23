@@ -7,7 +7,7 @@
 import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, release } from "node:os";
 import { $ } from "bun";
-import { bootLine, heartbeat, lastBeat, tail } from "./records.ts";
+import { bootLine, heartbeat, lastBeat, tail, zoneTempC } from "./records.ts";
 import { run, steps } from "./steps.ts";
 import { join } from "node:path";
 import { defaultPaths } from "../core/paths.ts";
@@ -32,8 +32,9 @@ const append = (file: string, line: string): void => {
 const temps = (): readonly number[] => {
   const out: number[] = [];
   for (const z of existsSync("/sys/class/thermal") ? readdirSync("/sys/class/thermal").filter((n) => n.startsWith("thermal_zone")) : []) {
-    const v = Number(read(`/sys/class/thermal/${z}/temp`));
-    if (Number.isFinite(v) && v > 0) out.push(Math.round(v / 1000));
+    let v = Number.NaN;
+    try { v = Number(read(`/sys/class/thermal/${z}/temp`)); } catch { continue; }   // a zone such as a Wi-Fi card can refuse to be read (ENODATA): skip it
+    const c = zoneTempC(v); if (c !== null) out.push(c);
   }
   return out;
 };

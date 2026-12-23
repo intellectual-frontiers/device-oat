@@ -45,3 +45,15 @@ test("no secret-like keys appear in the machine block or schema", () => {
 test("the shipped JSON Schema file is the generated one", () => {
   expect(readFileSync(new URL("../schema/fleet-message.schema.json", import.meta.url), "utf8")).toBe(`${JSON.stringify(fleetMessageSchema, null, 2)}\n`);
 });
+
+import { decodeSmart } from "../src/collect/smart.ts";
+test("SMART without root says it needs root, not 'virtual disk'", () => {
+  const r = decodeSmart({ smartctl: { messages: [{ string: "/dev/nvme0n1: Smartctl open device: /dev/nvme0n1 failed: Permission denied", severity: "error" }] } });
+  expect(r.tag).toBe("unavailable"); expect(JSON.stringify(r)).toContain("needs root");
+});
+
+import { zoneTempC } from "../src/forensics/records.ts";
+test("thermal zone noise is skipped, real readings kept", () => {
+  expect(zoneTempC(-263200)).toBeNull(); expect(zoneTempC(Number.NaN)).toBeNull(); expect(zoneTempC(0)).toBeNull(); expect(zoneTempC(200000)).toBeNull();
+  expect(zoneTempC(35000)).toBe(35);
+});
