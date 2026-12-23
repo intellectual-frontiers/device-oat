@@ -14,7 +14,7 @@ const enc = (s: string): Uint8Array => new TextEncoder().encode(s);
 
 /** A GitHub-shaped release whose published digest is `digestOf` (the bytes that SHOULD be downloaded) while `served` is what is actually served. */
 const release = (version: string, served: string, digestOf = served, withDigest = true) => {
-  const name = `device-oat-${version}-linux-x64`;
+  const name = `device-ops-${version}-linux-x64`;
   const json = JSON.stringify({ tag_name: `v${version}`, body: "notes", assets: [{ name, browser_download_url: `https://github.com/x/releases/download/v${version}/${name}`, digest: withDigest ? `sha256:${sha256Hex(enc(digestOf))}` : null }] });
   return { json: enc(json), asset: enc(served), name };
 };
@@ -39,7 +39,7 @@ test("release description: shape, tags, asset names, digest sources, urls", () =
   const d = decodeRelease(release("0.36.0", "new-0.36.0").json.length > 0 ? new TextDecoder().decode(release("0.36.0", "new-0.36.0").json) : "");
   expect(d.tag).toBe("ok");
   if (d.tag !== "ok") return;
-  const a = pickBinary(d.value); expect(a?.name).toBe("device-oat-0.36.0-linux-x64");
+  const a = pickBinary(d.value); expect(a?.name).toBe("device-ops-0.36.0-linux-x64");
   expect(expectedSha256({ name: "x", url: "u", digest: null }, `${"a".repeat(64)}  x\n`)).toBe("a".repeat(64));
   expect(expectedSha256({ name: "x", url: "u", digest: null }, null)).toBeNull();
   expect(releaseDescriptionUrl(SRC)).toBe(API);
@@ -109,10 +109,10 @@ test("probation: a failing scheduled run after an update restores the old binary
   expect(rollbackIfProbation(p, Date.now() + 80 * 3600_000)).toBeNull();
 });
 
-test("sudoers: only s-device-oat, exact commands, each pinned by sha256 when given", () => {
+test("sudoers: only s-device-ops, exact commands, each pinned by sha256 when given", () => {
   const t = sudoersText(); const pin = "a".repeat(64);
-  expect(t).toContain("s-device-oat ALL=(root) NOPASSWD:"); expect(t).not.toContain("s-device-ops");
-  for (const v of opsVerbs) { expect(t).toContain(`/home/s-device-oat/.local/bin/device-oat ops ${v}`); expect(sudoersText(pin)).toContain(`sha256:${pin} /home/s-device-oat/.local/bin/device-oat ops ${v}`); }
+  expect(t).toContain("s-device-ops ALL=(root) NOPASSWD:");
+  for (const v of opsVerbs) { expect(t).toContain(`/home/s-device-ops/.local/bin/device-ops ops ${v}`); expect(sudoersText(pin)).toContain(`sha256:${pin} /home/s-device-ops/.local/bin/device-ops ops ${v}`); }
   expect(t).not.toMatch(/NOPASSWD:\s*ALL/);
 });
 
@@ -120,5 +120,5 @@ test("ops refuses an unknown verb and the sudoers text lists exactly the verbs",
   expect(isOpsVerb("adopt-auto")).toBe(true); expect(isOpsVerb("bash")).toBe(false);
   expect(await opsCommand(box(), "rm -rf", async () => 0)).toBe(126);
   const text = sudoersText();
-  for (const v of opsVerbs) expect(text).toContain(`device-oat ops ${v}`);
+  for (const v of opsVerbs) expect(text).toContain(`device-ops ops ${v}`);
 });

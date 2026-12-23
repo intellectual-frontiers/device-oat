@@ -105,7 +105,7 @@ export const selfcheckCommand = (paths: Paths): number => {
     try { openLedger(join(d, "ledger.db")); } finally { rmSync(d, { recursive: true, force: true }); }
     // @satisfies 024-FR-011
     const sudoers = join(paths.etc, "../../etc/sudoers.d/device-oat"); const live = "/etc/sudoers.d/device-oat";
-    for (const f of [sudoers, live]) { try { if (readFileSync(f, "utf8").includes("s-device-oat")) throw new Error("the sudoers file lets the look-only account s-device-oat use sudo"); } catch (e: unknown) { if (e instanceof Error && e.message.startsWith("the sudoers")) throw e; } }
+    for (const f of [sudoers, live]) { try { if (readFileSync(f, "utf8").includes("s-device-ops")) throw new Error("the sudoers file lets the look-only account s-device-ops use sudo"); } catch (e: unknown) { if (e instanceof Error && e.message.startsWith("the sudoers")) throw e; } }
     console.log(`selfcheck ok ${VERSION}`); return 0;
   } catch (e: unknown) { console.error(`selfcheck FAILED: ${e instanceof Error ? e.message : String(e)}`); return 1; }
 };

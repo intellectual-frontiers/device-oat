@@ -180,7 +180,7 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
     return { ok: bad.length === 0, detail: bad.length === 0 ? "every line exactly as wide as the terminal" : `wrong size: ${bad.join(", ")}` };
   });
 
-  await add("s-device-oat allow-list", async () => {
+  await add("s-device-ops allow-list", async () => {
     const w = "/opt/device-oat/bin/oat-watch"; if (!existsSync(w)) return "skip";
     const tryIt = async (c: string): Promise<number> => { const r = await Bun.spawn([w], { env: { ...process.env, SSH_ORIGINAL_COMMAND: c }, stdout: "ignore", stderr: "ignore" }).exited; return r; };
     const denied = await Promise.all(["id", "device-oat status; id", "sudo -n true", "bash", "device-oat report ../x", "cat /etc/shadow"].map(tryIt));

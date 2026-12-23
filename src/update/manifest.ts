@@ -29,7 +29,7 @@ export const isNewer = (candidate: string, current: string): boolean => compareV
 export const sha256Hex = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 /** The binary asset for this machine (linux-x64 for now). */
-export const pickBinary = (r: Release): Asset | null => r.assets.find((a) => /^device-oat-.*linux-x64$/.test(a.name)) ?? null;
+export const pickBinary = (r: Release): Asset | null => r.assets.find((a) => /^device-ops-.*linux-x64$/.test(a.name)) ?? null;
 
 /** The expected sha256 of an asset: GitHub's `digest` ("sha256:<hex>") or a line of the release's SHA256SUMS text. null = nothing published, so nothing may be applied. */
 export const expectedSha256 = (a: Asset, sums: string | null): string | null => {
@@ -50,6 +50,6 @@ export const assetUrl = (source: string, a: Asset): string => (a.url.includes(":
 // @satisfies 024-FR-012
 /** The release.json an offline release folder carries (the GitHub shape, with the digest of the binary). */
 export const buildReleaseJson = (bytes: Uint8Array, version: string, notes: string): string => {
-  const name = `device-oat-${version}-linux-x64`;
+  const name = `device-ops-${version}-linux-x64`;
   return `${JSON.stringify({ tag_name: `v${version}`, body: notes, assets: [{ name, browser_download_url: name, digest: `sha256:${sha256Hex(bytes)}` }] }, null, 2)}\n`;
 };

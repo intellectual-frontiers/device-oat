@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { type Paths } from "../core/paths.ts";
 import { isOpsVerb, opsVerbs, type OpsVerb } from "../update/sudoers.ts";
 import { adoptCommand, aptUpgradeCommand, EXIT_NOT_ADOPTED, selfUpdateCommand } from "./updatecmd.ts";
+import { ensureCommand } from "./install.ts";
 import { sendNotice } from "./notice.ts";
 import { readAdoption } from "../update/selfupdate.ts";
 import { assertNever } from "../core/result.ts";
@@ -19,6 +20,7 @@ export const opsCommand = async (paths: Paths, verb: string, runSoak: () => Prom
 
 const runVerb = async (paths: Paths, verb: OpsVerb, runSoak: () => Promise<number>): Promise<number> => {
   switch (verb) {
+    case "ensure": return ensureCommand(process.execPath);
     case "self-update-check": return selfUpdateCommand(paths, "check");
     case "self-update-now": {   // the owner adopts each box himself: an operator verb does not update a box nobody adopted (a root `device-oat self-update --now` still can)
       if (readAdoption(paths) === null) { console.log("REFUSED: this machine is not adopted. Run `ops adopt-manual` (or adopt-auto) first, then self-update-now."); return EXIT_NOT_ADOPTED; }

@@ -14,19 +14,19 @@ test("parses ssh and console lines", () => {
 });
 
 test("a login mail has who, address, method, key and time, and names the role", () => {
-  const m = onLogin(newPending(), ok("s-device-oat"), Date.parse("2026-12-22T04:00:00Z"), "box-01");
-  expect(m?.label).toBe("LOGIN s-device-oat");
-  for (const t of ["s-device-oat", "device-oat account", "192.168.1.9", "publickey", "SHA256:abc/DEF+1=", "2026-12-22T04:00:00.000Z", "box-01"]) expect(m?.body).toContain(t);
+  const m = onLogin(newPending(), ok("s-device-ops"), Date.parse("2026-12-22T04:00:00Z"), "box-01");
+  expect(m?.label).toBe("LOGIN s-device-ops");
+  for (const t of ["s-device-ops", "device-oat account", "192.168.1.9", "publickey", "SHA256:abc/DEF+1=", "2026-12-22T04:00:00.000Z", "box-01"]) expect(m?.body).toContain(t);
   expect(onLogin(newPending(), { tag: "ok-console", user: "root" }, 0, "b")?.body).toContain("console");
 });
 
 test("repeats within 30 minutes are counted, then reported; different key or address is a new mail", () => {
   const p = newPending(); const t0 = 1_000_000;
-  expect(onLogin(p, ok("s-device-oat"), t0, "b")).not.toBeNull();
-  expect(onLogin(p, ok("s-device-oat"), t0 + 60_000, "b")).toBeNull();
-  expect(onLogin(p, ok("s-device-oat"), t0 + 120_000, "b")).toBeNull();
-  expect(onLogin(p, ok("s-device-oat", "192.168.1.10"), t0 + 130_000, "b")).not.toBeNull();
-  const again = onLogin(p, ok("s-device-oat"), t0 + 31 * 60_000, "b");
+  expect(onLogin(p, ok("s-device-ops"), t0, "b")).not.toBeNull();
+  expect(onLogin(p, ok("s-device-ops"), t0 + 60_000, "b")).toBeNull();
+  expect(onLogin(p, ok("s-device-ops"), t0 + 120_000, "b")).toBeNull();
+  expect(onLogin(p, ok("s-device-ops", "192.168.1.10"), t0 + 130_000, "b")).not.toBeNull();
+  const again = onLogin(p, ok("s-device-ops"), t0 + 31 * 60_000, "b");
   expect(again?.body).toContain("2 more login(s)");
 });
 

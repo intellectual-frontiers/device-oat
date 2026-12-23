@@ -29,7 +29,7 @@ export const gatherSlow = (): Slow => {
   const rootDisk = sh(["sh", "-c", "lsblk -no PKNAME $(findmnt -no SOURCE /) 2>/dev/null | head -1"]);
   const disks = (j.blockdevices ?? []).filter((d) => d.type === "disk").map((d): DiskRow => ({ name: d.name, size: d.size, model: (d.model ?? "").trim(), role: d.name === rootDisk ? "system" : d.label === "OAT" ? "stick" : String(d.rm) === "true" || String(d.rm) === "1" ? "removable" : "data", tempC: null }));
   const log = sh(["journalctl", "-u", "ssh", "--no-pager", "-o", "cat", "--since", "-30d"]);
-  return { disks, loginSeen: /Accepted (publickey|password|keyboard-interactive\/pam) for (s-device-oat|snshah) from/.test(log) ? true : log === "" ? null : false, at: Date.now() };
+  return { disks, loginSeen: /Accepted (publickey|password|keyboard-interactive\/pam) for (s-device-ops|snshah) from/.test(log) ? true : log === "" ? null : false, at: Date.now() };
 };
 
 /** Scrape the local collector exactly as Prometheus would, and count what it has stored on disk: this is the proof OpenTelemetry is alive. */
@@ -96,7 +96,7 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
     mem: { totalMiB: Math.round(totalmem() / 1048576), freeMiB: mi("MemAvailable"), freeHist: [...hist.free] },
     heat: (() => { try { const j = JSON.parse(read(join(paths.var, "thermal.json"))) as HeatInfo; return j.running && phase === "testing" ? j : null; } catch { return null; } })(),
     disks: slow.disks, nics, otel, mail: mailStats(paths, start),
-    remote: { ssh: sh(["systemctl", "is-active", "ssh"]) === "active", collector: listening(4318), metrics: listening(9464), watchAccount: /^s-device-oat:/m.test(read("/etc/passwd")), loginSeen: slow.loginSeen, mailPending: (() => { try { return pending(paths.var).length; } catch { return 0; } })() },
+    remote: { ssh: sh(["systemctl", "is-active", "ssh"]) === "active", collector: listening(4318), metrics: listening(9464), watchAccount: /^s-device-ops:/m.test(read("/etc/passwd")), loginSeen: slow.loginSeen, mailPending: (() => { try { return pending(paths.var).length; } catch { return 0; } })() },
     findings, log: log.slice(-40),
   };
 };

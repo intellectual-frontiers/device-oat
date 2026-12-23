@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test ./test",
     "check": "bun run typecheck && bun run lint && bun run engines && bun run ratchet && bun run surface && bun run gates && bun run bind && bun run pins && bun run decoders && bun run ontology && bun run model && bun run lenses && bun run test",
-    "build": "bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/device-oat",
+    "build": "bun build --compile --target=bun-linux-x64-baseline src/ops.ts --outfile dist/device-ops && bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile dist/device-oat",
     "start": "bun src/cli.ts",
     "gen": "bun tools/lenses.ts gen",
     "model": "bun tools/model.ts",

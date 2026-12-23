@@ -199,7 +199,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     const label = subject.startsWith("DONE: ") ? subject.slice(6).replaceAll("-", " ").toUpperCase() : subject;
     const subj = subjectFor(label, hostname(), []);
     const d = await deliver(paths.var, mailCfg, subj, body, () => undefined, 0, 30_000, { ephemeral: !subject.startsWith("DONE"), expand: (x) => x.replace("{ip}", liveAddresses()[0] ?? "no network") });
-    const say = d === "sent" ? "sent" : d === "no-mail-config" ? "NOT sent: no usable mail.conf in ~/.config/device-oat (kept in the outbox)" : d === "rejected" ? "REJECTED by the mail service" : "queued: the mail service is unreachable, it will be retried";
+    const say = d === "sent" ? "sent" : d === "no-mail-config" ? "NOT sent: no usable mail.conf in ~/.config/device-ops (kept in the outbox)" : d === "rejected" ? "REJECTED by the mail service" : "queued: the mail service is unreachable, it will be retried";
     await t.log(d === "sent" ? "INFO" : "WARN", `email ${label}: ${say}`);
     if (subject.startsWith("DONE")) { endTick(); (d === "sent" ? sayOk : sayAsk)(`email: ${say}`); }
   };

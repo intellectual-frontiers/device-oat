@@ -10,6 +10,7 @@ export const libraries: readonly Library[] = [
 export const surfaces: readonly SurfaceRecord[] = [
   { library: "core", digest: "484b288af53bbafd40169d6dc9a06a1bf9c9dd42bcdeb8d6e1f4ccd08e9dbc86", decision: "dec-5" },
   { library: "core", digest: "bbfb8da227ab90537202aab28d84520ad13d3293efe3ba98a7cbaba98d10f77c", decision: "dec-60" },
+  { library: "core", digest: "115b34af5542ad54041f25ac58c79b66c75ef69acefe5832f404fba96b4ced7a", decision: "dec-61" },
   { library: "domain", digest: "4826717b7cad6795184f18939c2e2ea19ca74cbaa663a43a9545cf793dd3a77c", decision: "dec-5" },
   { library: "domain", digest: "cb028dbd4b5db62d62970f4a75016fdf2778f28eec2b3be104024925dff050cf", decision: "dec-36" },
   { library: "domain", digest: "d1d559bd920b9fcc0bcd95783835e6f3d3c0a9e07eb5dc961c580d4371104907", decision: "dec-59" },

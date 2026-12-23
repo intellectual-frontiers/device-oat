@@ -8,7 +8,7 @@ export interface RemoteFacts {
   readonly sshListening: boolean; readonly hasAddress: boolean; readonly hasRoute: boolean; readonly dnsWorks: boolean;
   readonly firewallAllowsSsh: boolean; readonly mailDelivered: boolean; readonly clockSynced: boolean;
   readonly collectorUp: boolean; readonly metricsUp: boolean; readonly watchAccount: boolean;
-  readonly remoteLoginSeen: boolean;   // a successful SSH login (key as s-device-oat, or snshah) is in the journal
+  readonly remoteLoginSeen: boolean;   // a successful SSH login (key as s-device-ops, or snshah) is in the journal
   readonly hardwareWatchdog: boolean;
 }
 
@@ -27,8 +27,8 @@ export const assessRemote = (x: RemoteFacts): readonly Finding[] => {
   if (!x.clockSynced) warn("the clock is not synchronised: logs and mail timestamps may be wrong");
   if (!x.collectorUp) warn("the local OpenTelemetry collector does not answer on 127.0.0.1:4318");
   if (!x.metricsUp) warn("metrics are not served on port 9464");
-  if (!x.watchAccount) warn("no AI-watch account (s-device-oat): only the human login can watch this machine");
-  if (!x.remoteLoginSeen) warn("REMOTE ACCESS NOT PROVEN: nobody has logged in over SSH from another computer yet. Log in once (ssh s-device-oat@<address> device-oat status) and run `device-oat test` or wait for the next check to clear this.");
+  if (!x.watchAccount) warn("no AI-watch account (s-device-ops): only the human login can watch this machine");
+  if (!x.remoteLoginSeen) warn("REMOTE ACCESS NOT PROVEN: nobody has logged in over SSH from another computer yet. Log in once (ssh s-device-ops@<address> device-oat status) and run `device-oat test` or wait for the next check to clear this.");
   if (!x.hardwareWatchdog) warn("no hardware watchdog: a frozen machine will not restart itself");
   return out;
 };
@@ -38,7 +38,7 @@ const ok = async (cmd: string, args: readonly string[]): Promise<boolean> => (aw
 
 const loginSeen = async (): Promise<boolean> => {
   const r = await run("journalctl", ["-u", "ssh", "--no-pager", "-o", "cat", "--since", "-30d"], { timeoutMs: 15_000 });
-  return r.tag === "ok" && /Accepted (publickey|password|keyboard-interactive\/pam) for (s-device-oat|snshah) from/.test(r.value.stdout);
+  return r.tag === "ok" && /Accepted (publickey|password|keyboard-interactive\/pam) for (s-device-ops|snshah) from/.test(r.value.stdout);
 };
 
 export const gatherRemote = async (mailSent: boolean): Promise<RemoteFacts> => {
@@ -52,6 +52,6 @@ export const gatherRemote = async (mailSent: boolean): Promise<RemoteFacts> => {
     dnsWorks: await ok("getent", ["hosts", "deb.debian.org"]), firewallAllowsSsh: nft.tag === "ok" ? /dport 22\b/.test(nft.value.stdout) : false,
     mailDelivered: mailSent, clockSynced: clock.tag === "ok" && clock.value.stdout.trim() === "yes",
     remoteLoginSeen: await loginSeen(), hardwareWatchdog: existsSync("/dev/watchdog"),
-    collectorUp: await listening(4318), metricsUp: metrics, watchAccount: existsSync("/home/s-device-oat/.ssh/authorized_keys"),
+    collectorUp: await listening(4318), metricsUp: metrics, watchAccount: existsSync("/home/s-device-ops/.ssh/authorized_keys"),
   };
 };

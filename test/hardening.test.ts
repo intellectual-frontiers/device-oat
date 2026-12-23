@@ -105,7 +105,7 @@ describe("email composition", () => {
   const ctx = { host: "oat-abc", model: "Intel NUC", serial: "SN1", mac: "aa:bb", fingerprint: "SHA256:xyz", bios: "BECFL357.86A.0089 (06/2021)", at: "2026-12-20T00:00:00Z" };
   test("every mail carries the machine, address and ssh commands in html and text", () => {
     const r = renderMail("TRIAGE STARTED | Intel NUC | SN1 | 1.2.3.4", "details here", ctx, ["192.168.1.40"]);
-    for (const t of [r.text, r.html]) { expect(t).toContain("oat-abc"); expect(t).toContain("192.168.1.40"); expect(t).toContain("ssh s-device-oat@192.168.1.40"); expect(t).toContain("SHA256:xyz"); }
+    for (const t of [r.text, r.html]) { expect(t).toContain("oat-abc"); expect(t).toContain("192.168.1.40"); expect(t).toContain("ssh s-device-ops@192.168.1.40"); expect(t).toContain("SHA256:xyz"); }
     expect(r.html).toContain("<table"); expect(r.html).toContain("IN PLAIN WORDS"); expect(r.text).toContain("IN PLAIN WORDS");
   });
   test("html is escaped and table-based", () => { const h = bodyToHtml("<script>alert(1)</script>\n\nHEADING LINE\n  code one\n  code two"); expect(h).not.toContain("<script>"); expect(h).toContain("&lt;script&gt;"); });

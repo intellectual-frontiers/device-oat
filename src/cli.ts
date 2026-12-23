@@ -5,9 +5,9 @@ import { expectations } from "../model/expected.ts";
 import { hostname } from "node:os";
 import { spawn, spawnSync } from "node:child_process";
 import { loginWatch } from "./commands/loginwatch.ts";
-import { installCommand, uninstallCommand } from "./commands/install.ts";
+import { ensureCommand, installCommand, uninstallCommand } from "./commands/install.ts";
 import { opsCommand } from "./commands/ops.ts";
-import { sudoersText } from "./update/sudoers.ts";
+import { OAT_BIN, sudoersText } from "./update/sudoers.ts";
 import { readAdoption } from "./update/selfupdate.ts";
 import { aptUpgradeCommand, binaryFingerprint, selfUpdateCommand, selfcheckCommand } from "./commands/updatecmd.ts";
 import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
@@ -55,6 +55,7 @@ export type Command =
   | { readonly tag: "login-watch" }
   | { readonly tag: "install" }
   | { readonly tag: "uninstall" }
+  | { readonly tag: "ensure" }
   | { readonly tag: "logins" }
   | { readonly tag: "ops"; readonly verb: string }
   | { readonly tag: "selfcheck" }
@@ -99,6 +100,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "sudoers": return { tag: "sudoers" };
     case "login-watch": return { tag: "login-watch" };
     case "install": return { tag: "install" };
+    case "ensure": return { tag: "ensure" };
     case "uninstall": return { tag: "uninstall" };
     case "logins": return { tag: "logins" };
     case "ops": return { tag: "ops", verb: rest[0] ?? "" };
@@ -124,18 +126,14 @@ export const parseArgs = (argv: readonly string[]): Command => {
   }
 };
 
-const HELP = `device-oat: device/hardware operational acceptance test controller
+const HELP_OAT = `device-oat: acceptance tests for a machine (the operations side is device-ops)
 
-  sudo device-oat install|uninstall     set up (or remove) the one account s-device-oat, its directories, units and pinned sudo rules
   device-oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
   device-oat test [--depth fast|quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
   device-oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
   device-oat simtemp <C|off>            TEST ONLY: simulate a CPU temperature to exercise the heat governor
   device-oat acceptance-vm [--json]     FAST functional check of the software on a VM (not a hardware verdict; refuses on physical machines)
   device-oat firmware check|ensure [--flash]  firmware behind? check reads only; ensure installs through safety gates or emails how (spec 011)
-  device-oat otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
-  device-oat self-update [--check|--now|--auto]   pull the latest release (sha256 checked against the published digest), self-check, roll back on trouble; --auto only acts on an adopted box
-  device-oat apt-upgrade                Debian package upgrade (no removals), says if a reboot is needed
   device-oat soak                       the long second-tier test, run at night by cron after a fast test left a marginal machine (does nothing otherwise)
   device-oat weekly                     the moderate read-only check that cron runs every week and emails
   device-oat top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
@@ -147,7 +145,20 @@ const HELP = `device-oat: device/hardware operational acceptance test controller
   device-oat drift                      compare the parts now with the accepted parts list
   device-oat live                       compare this machine with what the records say it is (read-only, never fixes)
   device-oat report [run-id]            print a saved report
-  device-oat paths                      where configuration, code and state live
+  device-oat comply                     compliance evidence as OpenTelemetry records
+  device-oat version                    the version of this program
+`;
+
+const HELP_OPS = `device-ops: operations on a machine (the acceptance tests are device-oat)
+
+  sudo device-ops install|uninstall     set up (or remove) the one account s-device-ops, its directories and pinned sudo rules
+  sudo device-ops ensure                use the osquery and OpenTelemetry collector that are there or install them device-wide; install or upgrade device-query in /opt/device-query and device-oat in the account's home; write the units
+  device-ops otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
+  device-ops self-update [--check|--now|--auto]   pull the latest release (sha256 checked against the published digest), self-check, roll back on trouble; --auto only acts on an adopted box
+  device-ops apt-upgrade                Debian package upgrade (no removals), says if a reboot is needed
+  device-ops paths                      where configuration, code and state live
+  device-ops logins                     the latest login events
+  device-ops version                    the version of this program
 `;
 
 const stateLine = (f: string): string => {
@@ -162,14 +173,20 @@ const stateLine = (f: string): string => {
 };
 const latestRun = (runs: string): string | null => { try { return readdirSync(runs).sort().at(-1) ?? null; } catch { return null; } };
 
-export const main = async (argv: readonly string[]): Promise<number> => {
+export type Program = "device-ops" | "device-oat";
+/** The commands of device-ops; every other command belongs to device-oat. `help`, `version` and `unknown` belong to both. */
+const OPS_TAGS: ReadonlySet<string> = new Set(["install", "uninstall", "ensure", "ops", "self-update", "apt-upgrade", "sudoers", "login-watch", "logins", "selfcheck", "otel", "otel-config", "paths"]);
+const BOTH_TAGS: ReadonlySet<string> = new Set(["help", "version", "unknown"]);
+
+export const main = async (argv: readonly string[], program: Program = "device-oat"): Promise<number> => {
   const cmd = parseArgs(argv);
+  if (!BOTH_TAGS.has(cmd.tag) && OPS_TAGS.has(cmd.tag) !== (program === "device-ops")) { console.error(`${argv[0] ?? ""} is a ${program === "device-ops" ? "device-oat" : "device-ops"} command: run it as \`${program === "device-ops" ? "device-oat" : "device-ops"} ${argv.join(" ")}\``); return 2; }
   const paths = defaultPaths();
   if ((cmd.tag === "status" || cmd.tag === "report" || cmd.tag === "logs") && existsSync(paths.var)) { try { readdirSync(paths.var); } catch { console.error("device-oat: cannot read /var/device-oat as this user. Use: sudo device-oat " + cmd.tag + "  (or join the adm group)"); return 3; } }
   switch (cmd.tag) {
-    case "help": console.log(HELP); return 0;
-    case "version": console.log(`device-oat ${VERSION}`); return 0;
-    case "unknown": console.error(`unknown command: ${cmd.given}\n\n${HELP}`); return 2;
+    case "help": console.log(program === "device-ops" ? HELP_OPS : HELP_OAT); return 0;
+    case "version": console.log(`${program} ${VERSION}`); return 0;
+    case "unknown": console.error(`unknown command: ${cmd.given}\n\n${program === "device-ops" ? HELP_OPS : HELP_OAT}`); return 2;
     case "paths": console.log(JSON.stringify(paths, null, 2)); return 0;
     case "interrogate": {
       const res = await interrogate(paths, { telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null });
@@ -216,12 +233,13 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "self-update": return selfUpdateCommand(paths, cmd.mode);
     case "apt-upgrade": return aptUpgradeCommand(paths);
     case "login-watch": return loginWatch(paths);
+    case "ensure": return ensureCommand(process.execPath);
     case "install": return installCommand(process.execPath);   // @satisfies 031-FR-002
     case "uninstall": return uninstallCommand();
     case "logins": { try { console.log(readFileSync(join(paths.var, "logins.log"), "utf8").trim().split("\n").slice(-40).join("\n")); } catch { console.log("no login events seen yet (the login-watch service writes them as they happen)"); } return 0; }
     case "sudoers": process.stdout.write(sudoersText()); return 0;
     case "ops": return opsCommand(paths, cmd.verb,
-      async () => { spawn(process.execPath, ["soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },);
+      async () => { spawn(OAT_BIN, ["soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },);
     case "selfcheck": return selfcheckCommand(paths);
     case "tools": {
       if (cmd.cron) { const r = spawnSync(process.execPath, ["tools"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" }); console.log(`as cron starts it (PATH=/usr/bin:/bin):\n${r.stdout}`); return r.status ?? 1; }   // read-only proof that scheduled jobs find their tools
