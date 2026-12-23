@@ -57,3 +57,9 @@ test("thermal zone noise is skipped, real readings kept", () => {
   expect(zoneTempC(-263200)).toBeNull(); expect(zoneTempC(Number.NaN)).toBeNull(); expect(zoneTempC(0)).toBeNull(); expect(zoneTempC(200000)).toBeNull();
   expect(zoneTempC(35000)).toBe(35);
 });
+
+test("a very long html line is sent as base64, never as a line over 998 bytes", () => {
+  const raw = buildMessage({ from: "a@b.c", to: "d@e.f" }, "S", "short", [], "id@x", "d", `<p>${"x".repeat(3000)}</p>`);
+  expect(raw.split("\r\n").every((l) => l.length <= 998)).toBe(true);
+  expect(raw).toContain("Content-Transfer-Encoding: base64");
+});
