@@ -743,3 +743,13 @@ Owner's words: proceed with all but be careful about naming: "device-ops" and "d
 also, one binary `device-ops` is fine and does not need an alias, the `oat` related commands can either be top level `device-ops` commands or `device-ops oat <cmd>` subcommands based on whatever is the better user experience. we don't need `device-oat` if operational acceptance testing is part of `device-ops`.
 
 Check: NOT YET BUILT: an upgrade e2e from the previous release to this one on a clean VM
+
+## dec-70: What is the fleet installer stick and where does it live?
+
+2026-12-23 · scope: device · articles: art-no-secrets
+
+Decision: The directory `lib/deploy/debian-slim-fcr` holds a Debian 13 preseed and `device-ops-bootstrap.sh`. The stick installs plain Debian with the sudo user `s-prime` (password `changeme`, expired at first login) and root on the console only. `./device-ops-bootstrap.sh` installs device-ops from the public release and sets up mail through the machine's sendmail to the fleet relay.
+
+Owner's words: also add a new `device-ops` repo top-level `lib/deploy` or similar directory (you can suggest a better name) like `lib/deploy/debian-slim-fcr` which will contain the preseed and other scripts necessary to create a USB stick which acts an exemplar as well as our primary deployment mechanism for our fleet servers - it will create a stick which has Debian 13 plain with a user called `s-prime` as the default sudo user and `changeme` as the password, `root` logins only allowed from console as the default password. That user is create with a single bash script called `device-ops-bootstrap.sh` sitting in the home directory so that after logging in with that stick, if a user run `./device-ops-bootstrap.sh` then `device-ops` is installed from the public repo and all the other work is done like setting up email proxy to fleet's email server and so on.
+
+Check: NOT YET BUILT: a Hyper-V boot of the built image, unattended install, then ./device-ops-bootstrap.sh from the public release

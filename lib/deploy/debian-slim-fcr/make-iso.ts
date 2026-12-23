@@ -1,0 +1,50 @@
+// Builds the fleet installer image: an official Debian 13 netinst ISO plus the preseed and device-ops-bootstrap.sh.
+// Usage: bun make-iso.ts --iso debian-13-netinst.iso --sha512 <hex> --out device-ops-debian-13.iso [--mail-conf FILE]
+// Writing the result to a USB stick is a separate, deliberate step (`sudo dd`, Rufus or balenaEtcher).
+import { $ } from "bun";
+import { mkdtemp, readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+
+const here: string = dirname(new URL(import.meta.url).pathname);
+
+const arg = (name: string): string | null => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i < 0 ? null : (process.argv[i + 1] ?? null);
+};
+
+const iso = arg("iso"), sha = arg("sha512"), out = arg("out"), mailConf = arg("mail-conf");
+if (iso === null || sha === null || out === null) { console.error("usage: bun make-iso.ts --iso FILE --sha512 HEX --out FILE [--mail-conf FILE]"); process.exit(64); }
+
+const digest = createHash("sha512").update(new Uint8Array(await readFile(iso))).digest("hex");
+if (digest !== sha.toLowerCase()) { console.error("the ISO does not match the given sha512"); process.exit(1); }
+
+const work = await mkdtemp(join(tmpdir(), "device-ops-iso-"));
+const hash = (await $`openssl passwd -6 changeme`.text()).trim();
+const preseed = (await readFile(join(here, "preseed.cfg"), "utf8")).replaceAll("__ROOT_HASH__", hash).replaceAll("__PRIME_HASH__", hash);
+const tree = join(work, "tree");
+await $`xorriso -osirrox on -indev ${iso} -extract / ${tree}`.quiet();
+await $`chmod -R u+w ${tree}`;
+await mkdir(join(tree, "device-ops"), { recursive: true });
+await copyFile(join(here, "device-ops-bootstrap.sh"), join(tree, "device-ops", "device-ops-bootstrap.sh"));
+if (mailConf !== null) await copyFile(mailConf, join(tree, "device-ops", "mail.conf"));
+
+// The preseed goes into the installer's initrd (a gzip'd cpio archive appended to the original).
+const rd = join(work, "rd"); await mkdir(rd);
+await writeFile(join(rd, "preseed.cfg"), preseed);
+const extra = join(work, "preseed.cpio.gz");
+await $`sh -c ${`cd ${rd} && echo preseed.cfg | cpio -o -H newc | gzip -9 > ${extra}`}`.quiet();
+const initrd = join(tree, "install.amd", "initrd.gz");
+const joined = Buffer.concat([await readFile(initrd), await readFile(extra)]);
+await writeFile(initrd, joined);
+
+// Boot unattended: add the preseed parameters to the kernel lines.
+for (const file of ["boot/grub/grub.cfg", "isolinux/txt.cfg", "isolinux/adtxt.cfg"]) {
+  const path = join(tree, file);
+  const text = await readFile(path, "utf8").catch(() => null);
+  if (text === null) continue;
+  await writeFile(path, text.replace(/(vmlinuz[^\n]*?)(\s+---|\s+--)/g, "$1 auto=true priority=critical preseed/file=/preseed.cfg$2"));
+}
+await $`xorriso -as mkisofs -r -V DEVICE_OPS -o ${out} -J -joliet-long -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin -b isolinux/isolinux.bin -c isolinux/boot.cat -boot-load-size 4 -boot-info-table -no-emul-boot -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat ${tree}`.quiet();
+console.log(`wrote ${out}`);
