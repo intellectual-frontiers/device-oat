@@ -10,7 +10,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { loginWatch } from "./commands/loginwatch.ts";
 import { ensureCommand, installCommand, uninstallCommand } from "./commands/install.ts";
 import { rootCommand } from "./commands/root.ts";
-import { BIN, ROOT_BIN, UPGRADE_SUDOERS_PATH, isLoginName, sudoersText, upgradeRuleText } from "./update/sudoers.ts";
+import { BIN, ROOT_BIN, UPGRADE_SUDOERS_PATH, fleetVerbs, isLoginName, sudoersText, upgradeRuleText } from "./update/sudoers.ts";
 import { upgradePackagesCommand, binaryFingerprint, upgradeCommand, selfcheckCommand } from "./commands/updatecmd.ts";
 import { guardedRun, resolveTool, TOOLS, withSystemPath } from "./commands/guard.ts";
 import { realHost } from "./live/host.ts";
@@ -249,7 +249,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       if (process.getuid?.() !== 0) { console.error("run with sudo: sudo device-ops sudoers --allow-upgrade USER"); return 1; }
       writeFileSync(`${UPGRADE_SUDOERS_PATH}.new`, upgradeRuleText(cmd.allowUpgrade), { mode: 0o440 });
       if (spawnSync("visudo", ["-cf", `${UPGRADE_SUDOERS_PATH}.new`]).status !== 0) { rmSync(`${UPGRADE_SUDOERS_PATH}.new`, { force: true }); console.error("visudo refused the rule; nothing changed"); return 1; }
-      renameSync(`${UPGRADE_SUDOERS_PATH}.new`, UPGRADE_SUDOERS_PATH); console.log(`${cmd.allowUpgrade} may now run: sudo -n ${ROOT_BIN} root upgrade`); return 0;
+      renameSync(`${UPGRADE_SUDOERS_PATH}.new`, UPGRADE_SUDOERS_PATH); console.log(`${cmd.allowUpgrade} may now run, without a password: ${fleetVerbs.map((v) => `sudo -n ${ROOT_BIN} root ${v}`).join("; ")}`); return 0;
     }
     case "root": return rootCommand(paths, cmd.verb,
       async () => { spawn(BIN, ["oat", "soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },);

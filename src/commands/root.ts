@@ -1,7 +1,7 @@
 /** `device-ops root <verb>`: the one root entry point of the s-device-ops account. Logs to the journal, mails, then runs. */
 import { spawnSync } from "node:child_process";
 import { type Paths } from "../core/paths.ts";
-import { ACCOUNT, BIN, GROUP, HOME, isRootVerb, rootVerbs, type RootVerb } from "../update/sudoers.ts";
+import { ACCOUNT, BIN, GROUP, HOME, ROOT_BIN, isRootVerb, rootVerbs, type RootVerb } from "../update/sudoers.ts";
 import { upgradeCommand, upgradePackagesCommand } from "./updatecmd.ts";
 import { ensureCommand, upgradeToolsCommand, userSystemctl } from "./install.ts";
 import { sendNotice } from "./notice.ts";
@@ -25,8 +25,8 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "upgrade-packages": return upgradePackagesCommand(paths);
     case "upgrade-tools": return upgradeToolsCommand();
     case "soak-now": return runSoak();
-    // The acceptance test belongs to the account (its state, ledger and reports): start it as that account in a detached unit, and read its status the same way.
-    case "test-now": { const r = spawnSync("/usr/bin/systemd-run", ["--unit=device-ops-acceptance", "--collect", `--uid=${ACCOUNT}`, `--gid=${GROUP}`, `--setenv=HOME=${HOME}`, BIN, "oat", "test", "--depth", "standard"], { stdio: "inherit" }); if (r.status === 0) console.log("the acceptance test runs as a unit named device-ops-acceptance; read it with `sudo device-ops root status`"); return r.status ?? 1; }
+    // The acceptance test belongs to the account (its state, ledger and reports): start it as that account in a detached unit, and read its status the same way. The unit runs the root-owned copy of the program (never an account-owned file with extra rights) and gets only what raw disk reads and SMART need: the `disk` group and CAP_SYS_RAWIO.
+    case "test-now": { const r = spawnSync("/usr/bin/systemd-run", ["--unit=device-ops-acceptance", "--collect", `--uid=${ACCOUNT}`, `--gid=${GROUP}`, "-p", "SupplementaryGroups=disk", "-p", "AmbientCapabilities=CAP_SYS_RAWIO", `--setenv=HOME=${HOME}`, ROOT_BIN, "oat", "test", "--depth", "standard"], { stdio: "inherit" }); if (r.status === 0) console.log("the acceptance test runs as a unit named device-ops-acceptance; read it with `sudo device-ops root status`"); return r.status ?? 1; }
     case "status": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "status", "--json"], { stdio: "inherit" }).status ?? 1;
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["cat", "otelcol-contrib.service"]).status === 0 ? (spawnSync("/usr/bin/systemctl", ["restart", "otelcol-contrib.service"]).status ?? 1) : userSystemctl(["restart", "device-ops-otelcol.service"]);
     default: return assertNever(verb, "RootVerb");
