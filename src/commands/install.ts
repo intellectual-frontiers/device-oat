@@ -16,13 +16,20 @@ const have = (cmd: string): boolean => quiet("sh", ["-c", `command -v ${cmd}`]) 
 
 /** Install the packages with whichever manager this distribution has. */
 const installPackages = (names: readonly string[]): number => {
-  if (have("apt-get")) return sh("apt-get", ["install", "-y", ...names]);
+  if (have("apt-get")) { sh("apt-get", ["update"]); return sh("apt-get", ["install", "-y", "dbus-user-session", ...names]); }   // dbus-user-session gives the account its user manager a bus on Debian-family systems
   if (have("dnf")) return sh("dnf", ["install", "-y", ...names]);
   if (have("zypper")) return sh("zypper", ["--non-interactive", "install", ...names]);
   if (have("pacman")) return sh("pacman", ["-S", "--noconfirm", ...names]);
   console.error(`no known package manager: install these yourself: ${names.join(" ")}`); return 0;
 };
 
+/** Creates `path` and every missing folder above it that lies in the account's home, each owned by the account (a folder made by root there would hide everything below it from the account's own service manager). */
+const mkdirOwned = (path: string): void => {
+  const missing: string[] = [];
+  for (let p = path; p.startsWith(`${HOME}/`) && !existsSync(p); p = dirname(p)) missing.unshift(p);
+  mkdirSync(path, { recursive: true });
+  for (const p of missing) sh("chown", [`${ACCOUNT}:${ACCOUNT}`, p]);
+};
 const own = (path: string): number => sh("chown", ["-R", `${ACCOUNT}:${ACCOUNT}`, path]);
 
 const download = async (url: string): Promise<Uint8Array | null> => {
@@ -91,7 +98,7 @@ const installAsset = async (asset: string, to: string, owner: "account" | "root"
   if (releaseDir !== null) {
     const bytes = assetFromFolder(releaseDir, asset);
     if (bytes === null) { console.error(`${asset}: not in ${releaseDir}, or not matching its SHA256SUMS; nothing was installed`); return 1; }
-    mkdirSync(dirname(to), { recursive: true }); writeFileSync(`${to}.new`, bytes, { mode: 0o755 }); renameSync(`${to}.new`, to);
+    mkdirOwned(dirname(to)); writeFileSync(`${to}.new`, bytes, { mode: 0o755 }); renameSync(`${to}.new`, to);
     return owner === "account" ? own(to) : 0;
   }
   const d = await download(releaseUrl());
@@ -101,7 +108,7 @@ const installAsset = async (asset: string, to: string, owner: "account" | "root"
   if (found === undefined || want === null) { console.error(`release v${VERSION} publishes no ${asset} with a digest, so it was not installed`); return 1; }
   const bytes = await download(found.url);
   if (bytes === null || sha256Hex(bytes) !== want) { console.error(`${asset}: missing or not matching the published digest; nothing was installed`); return 1; }
-  mkdirSync(dirname(to), { recursive: true }); writeFileSync(`${to}.new`, bytes, { mode: 0o755 }); renameSync(`${to}.new`, to);
+  mkdirOwned(dirname(to)); writeFileSync(`${to}.new`, bytes, { mode: 0o755 }); renameSync(`${to}.new`, to);
   return owner === "account" ? own(to) : 0;
 };
 
@@ -116,16 +123,16 @@ const run = async (s: Step, binary: string): Promise<number> => {
   switch (s.tag) {
     case "packages": return installPackages(s.names);
     case "account": return quiet("id", [s.name]) === 0 ? 0 : sh("useradd", ["-m", "-s", "/bin/bash", s.name]) === 0 ? (quiet("usermod", ["-aG", "systemd-journal", s.name]), quiet("usermod", ["-aG", "adm", s.name]), sh("usermod", ["-p", "*", s.name])) : 1;
-    case "dir": mkdirSync(s.path, { recursive: true, mode: s.mode }); return s.owner === "account" ? own(s.path) : 0;
-    case "binary": { mkdirSync(dirname(s.to), { recursive: true }); copyFileSync(binary, `${s.to}.new`); chmodSync(`${s.to}.new`, 0o755); renameSync(`${s.to}.new`, s.to); return sh("chown", [`${ACCOUNT}:${ACCOUNT}`, s.to]); }
+    case "dir": if (s.owner === "account") mkdirOwned(s.path); else mkdirSync(s.path, { recursive: true }); chmodSync(s.path, s.mode); return s.owner === "account" ? own(s.path) : 0;
+    case "binary": { mkdirOwned(dirname(s.to)); copyFileSync(binary, `${s.to}.new`); chmodSync(`${s.to}.new`, 0o755); renameSync(`${s.to}.new`, s.to); return sh("chown", [`${ACCOUNT}:${ACCOUNT}`, s.to]); }
     case "sudoers": { writeFileSync(`${s.path}.new`, s.text, { mode: 0o440 }); if (sh("visudo", ["-cf", `${s.path}.new`]) !== 0) { rmSync(`${s.path}.new`); return 1; } renameSync(`${s.path}.new`, s.path); return 0; }
     case "tool": return installTool(s.tool);
     case "asset": return installAsset(s.asset, s.to, s.owner);
-    case "file": { if (s.keep && existsSync(s.path)) return 0; mkdirSync(dirname(s.path), { recursive: true }); if (s.owner === "root" && existsSync(s.path) && readFileSync(s.path, "utf8") !== s.text && !existsSync(`${s.path}.before-device-ops`)) copyFileSync(s.path, `${s.path}.before-device-ops`); writeFileSync(s.path, s.text, { mode: s.mode }); return s.owner === "account" ? own(s.path) : 0; }
+    case "file": { if (s.keep && existsSync(s.path)) return 0; mkdirOwned(dirname(s.path)); if (s.owner === "root" && existsSync(s.path) && readFileSync(s.path, "utf8") !== s.text && !existsSync(`${s.path}.before-device-ops`)) copyFileSync(s.path, `${s.path}.before-device-ops`); writeFileSync(s.path, s.text, { mode: s.mode }); return s.owner === "account" ? own(s.path) : 0; }
     case "group": { quiet("usermod", ["-aG", s.group, s.user]); return 0; }
     case "service": { sh("systemctl", ["daemon-reload"]); return sh("systemctl", ["enable", s.unit]) === 0 ? sh("systemctl", ["restart", s.unit]) : 1; }
     case "linger": return sh("loginctl", ["enable-linger", s.name]);
-    case "unit": { mkdirSync(dirname(s.path), { recursive: true }); writeFileSync(s.path, s.text); own(s.path); return s.enable ? sh("systemctl", [`--machine=${ACCOUNT}@.host`, "--user", "enable", "--now", s.path.split("/").at(-1) ?? ""]) : 0; }
+    case "unit": { mkdirOwned(dirname(s.path)); writeFileSync(s.path, s.text); own(s.path); return s.enable ? sh("systemctl", [`--machine=${ACCOUNT}@.host`, "--user", "enable", "--now", s.path.split("/").at(-1) ?? ""]) : 0; }
   }
 };
 

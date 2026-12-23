@@ -49,24 +49,27 @@ try {
   Check 'copy the release folder' ($LASTEXITCODE -eq 0)
   $v = ($ops.Name -replace '^device-ops-(.*)-linux-x64$', '$1')
   Vm "chmod +x /tmp/release/* && sudo /tmp/release/$($ops.Name) install --from /tmp/release" | Write-Host
-  Check 'install exits 0' ($vmCode -eq 0)
+  $installOk = ($vmCode -eq 0)
+  Check 'install exits 0' $installOk
   $again = Vm "sudo /home/s-device-ops/.local/bin/device-ops ensure --from /tmp/release"
   Check 'ensure again exits 0' ($vmCode -eq 0)
-  Check 'second ensure installs nothing' (($again -notmatch 'not found, installing') -and ($again -match 'using'))
+  Check 'second ensure installs nothing' (($installOk) -and ($again -notmatch 'not found, installing') -and ($again -match 'using'))
   Check 'account s-device-ops exists' ((Vm 'getent passwd s-device-ops') -match 's-device-ops')
   Check 'sudoers file pins a sha256' ((Vm 'sudo cat /etc/sudoers.d/device-ops') -match 'sha256:[0-9a-f]{64}')
-  Check 'device-oat is in the account home' ((Vm 'test -x /home/s-device-ops/.local/bin/device-oat && echo yes') -match 'yes')
+  Check 'device-oat is in the account home' ((Vm 'sudo test -x /home/s-device-ops/.local/bin/device-oat && echo yes') -match 'yes')
   Check 'device-query is in /opt/device-query' ((Vm 'cat /opt/device-query/VERSION') -match $v)
   $units = Vm 'sudo systemctl --machine=s-device-ops@.host --user list-units "device-ops-*" --no-legend'
   Write-Host $units
   Check 'device-ops-pgdbp is active' ($units -match 'device-ops-pgdbp.service\s+loaded\s+active')
-  Check 'osquery is installed' ((Vm 'command -v osqueryd || ls /opt/osquery/bin/osqueryd') -match 'osqueryd')
-  Check 'the collector is installed' ((Vm 'command -v otelcol-contrib') -match 'otelcol-contrib')
+  Vm 'command -v osqueryd >/dev/null || test -x /opt/osquery/bin/osqueryd' | Out-Null
+  Check 'osquery is installed' ($vmCode -eq 0)
+  Vm 'command -v otelcol-contrib >/dev/null' | Out-Null
+  Check 'the collector is installed' ($vmCode -eq 0)
   # open device-query to the network for this test only, then ask it from this host
   Vm "sudo sed -i 's/^DEVICE_PGDBP_HOST=.*/DEVICE_PGDBP_HOST=0.0.0.0/' /home/s-device-ops/.config/device-ops/pgdbp.env && sudo systemctl --machine=s-device-ops@.host --user restart device-ops-pgdbp" | Out-Null
   Start-Sleep 3
-  $pw = ((Vm 'sudo cat /home/s-device-ops/.config/device-ops/pgdbp.env') -split "`n" | Where-Object { $_ -like 'DEVICE_PGDBP_PASSWORD=*' }) -replace '^DEVICE_PGDBP_PASSWORD=', ''
-  $env:PGPASSWORD = $pw.Trim()
+  $pw = ((Vm 'sudo cat /home/s-device-ops/.config/device-ops/pgdbp.env') -split "`n" | Where-Object { $_ -like 'DEVICE_PGDBP_PASSWORD=*' } | Select-Object -First 1) -replace '^DEVICE_PGDBP_PASSWORD=', ''
+  $env:PGPASSWORD = ([string]$pw).Trim()
   function Q([string]$sql) { $o = & psql -h $script:ip -p 5433 -U device -d device -X -A -t -c $sql 2>&1; $script:psqlCode = $LASTEXITCODE; return ($o -join "`n") }
   $r = Q 'select count(*) from osquery.processes'
   Check 'psql: osquery.processes answers' (($psqlCode -eq 0) -and ([int]$r -gt 0)) $r
@@ -84,6 +87,7 @@ try {
   & psql -h $ip -p 5433 -U device -d device -X -c 'select 1' 2>&1 | Out-Null
   Check 'psql: a wrong password is refused' ($LASTEXITCODE -ne 0)
 } finally {
+  try { Vm 'sync' | Out-Null } catch { }
   Stop-VM $VmName -TurnOff -Force
 }
 if ($failed.Count -gt 0) { Write-Host ("FAILED: " + ($failed -join '; ')); exit 1 }
