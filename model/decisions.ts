@@ -601,4 +601,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-permanent"],
     check: { kind: "unbuilt", what: "a release workflow that builds device-oat and device-pgdbp and attaches both" },
   },
+  {
+    id: "dec-61",
+    date: "2026-12-23",
+    question: "Are device-ops and device-oat two separate binaries?",
+    answer: "Yes, two binaries in one repository (owner's tap, 2026-12-23). The repository becomes device-ops. `device-ops` does every operational task as the account s-device-ops under XDG directories, and `device-ops ensure` uses osquery and OpenTelemetry where they exist and installs them device-wide where they do not, and installs or upgrades device-query at /opt/device-query. `device-oat` does the acceptance testing. `device-query` stays in agora and its binary is released with device-ops. This supersedes dec-56 on names and accounts.",
+    ownersWords: "first, review this new strategy:\n\n* `device-oat` repo will be renamed `device-ops`\n* `device-query` lives in `agora` as now and the binary is released through `device-ops`.\n* `s-device-ops` service user using `$XDG` pattern is the only place anything installed and managed by `device-ops` is placed; since `osquery` and OpenTelemetry might already be on a device, the `device-ops ensure` discovers and uses them and if they're not found it installs them device-wide and configures accordingly. `device-ops ensure` also sees if `device-query` is available at `/opt/device-query/*` and that it's at the latest version and if not, it's installed/upgraded\n* `device-ops` is the single binary that does any operational tasks and `device-oat` does all acceptance testing tasks and `device-query`",
+    scope: ["device"],
+    articles: ["art-permanent"],
+    check: { kind: "unbuilt", what: "the split into device-ops and device-oat, device-ops ensure, and the repository rename" },
+  },
 ];

@@ -639,3 +639,18 @@ Decision: The device-query binary `device-pgdbp` is an asset of the same GitHub 
 Owner's words: store the `device-query` binaries in `device-oat` repo as releases same as `device-oat`. Then, update the README accordingly so that `device-oat` properly installs osQuery, OpenTelemetry, `device-query`, etc. into the service accounts.
 
 Check: NOT YET BUILT: a release workflow that builds device-oat and device-pgdbp and attaches both
+
+## dec-61: Are device-ops and device-oat two separate binaries?
+
+2026-12-23 · scope: device · articles: art-permanent
+
+Decision: Yes, two binaries in one repository (owner's tap, 2026-12-23). The repository becomes device-ops. `device-ops` does every operational task as the account s-device-ops under XDG directories, and `device-ops ensure` uses osquery and OpenTelemetry where they exist and installs them device-wide where they do not, and installs or upgrades device-query at /opt/device-query. `device-oat` does the acceptance testing. `device-query` stays in agora and its binary is released with device-ops. This supersedes dec-56 on names and accounts.
+
+Owner's words: first, review this new strategy:
+
+* `device-oat` repo will be renamed `device-ops`
+* `device-query` lives in `agora` as now and the binary is released through `device-ops`.
+* `s-device-ops` service user using `$XDG` pattern is the only place anything installed and managed by `device-ops` is placed; since `osquery` and OpenTelemetry might already be on a device, the `device-ops ensure` discovers and uses them and if they're not found it installs them device-wide and configures accordingly. `device-ops ensure` also sees if `device-query` is available at `/opt/device-query/*` and that it's at the latest version and if not, it's installed/upgraded
+* `device-ops` is the single binary that does any operational tasks and `device-oat` does all acceptance testing tasks and `device-query`
+
+Check: NOT YET BUILT: the split into device-ops and device-oat, device-ops ensure, and the repository rename
