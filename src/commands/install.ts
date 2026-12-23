@@ -181,6 +181,7 @@ export const ensureCommand = async (binary: string, from: string | null = null):
 const chooseAccount = (wanted: Account, from: string | null): number | null => {
   if (wanted.name === account.name && wanted.group === account.group && wanted.home === account.home) return null;
   const checked = checkAccount(wanted); if (checked.tag === "err") { console.error(checked.error); return 1; }
+  if (existsSync(ACCOUNT_FILE) || quiet("id", [account.name]) === 0) { console.error(`this machine already uses the account ${account.name} (home ${account.home}); \`device-ops uninstall\` first to choose another, so that no second account is made`); return 1; }
   mkdirSync(dirname(ACCOUNT_FILE), { recursive: true }); writeFileSync(ACCOUNT_FILE, accountText(wanted));
   return spawnSync(process.execPath, ["install", ...(from === null ? [] : ["--from", from])], { stdio: "inherit" }).status ?? 1;
 };
