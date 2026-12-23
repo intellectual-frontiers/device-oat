@@ -5,7 +5,8 @@ import { mkdirSync, existsSync, closeSync, openSync } from "node:fs";
 import { join } from "node:path";
 import type { Paths } from "../core/paths.ts";
 
-export const OTEL_TUI = "/opt/device-oat/otel-tui/otel-tui";
+import { OTEL_TUI_BIN } from "../install/tools.ts";
+export const OTEL_TUI: string = OTEL_TUI_BIN;
 export const FILES = ["logs.jsonl", "metrics.jsonl", "traces.jsonl"] as const;
 export const HISTORY_LINES = 20000;
 
@@ -16,7 +17,7 @@ export const plan = (paths: Paths, view: string): { readonly follow: readonly st
 });
 
 export const otelBrowser = async (paths: Paths): Promise<number> => {
-  if (!existsSync(OTEL_TUI)) { console.error(`${OTEL_TUI} is not installed on this machine (it comes with the device-oat image)`); return 1; }
+  if (!existsSync(OTEL_TUI)) { console.error(`${OTEL_TUI} is not installed on this machine (run: sudo device-oat install)`); return 1; }
   if (!existsSync(paths.otel)) { console.error(`no telemetry directory yet (${paths.otel}); the collector has not started`); return 1; }
   const dir = "/tmp/device-oat-otel-view"; mkdirSync(dir, { recursive: true, mode: 0o700 });
   const view = join(dir, `view-${process.pid}.jsonl`); closeSync(openSync(view, "w", 0o600));

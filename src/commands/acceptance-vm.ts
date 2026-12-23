@@ -90,7 +90,7 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
   say(`VM ACCEPTANCE (${kind}) - functional checks only, NOT A HARDWARE VERDICT. Clock x${o.clock}.\n`);
   const results: CheckResult[] = [];
   const add = async (name: string, f: () => Promise<{ readonly ok: boolean; readonly detail: string } | "skip">): Promise<void> => { const r = await timed(name, f); results.push(r); say(`${r.status === "pass" ? "PASS" : r.status === "fail" ? "FAIL" : "skip"}  ${r.name.padEnd(34)} ${(r.ms / 1000).toFixed(1)}s  ${r.detail}`); };
-  const installed = existsSync("/etc/device-oat/installed");
+  const installed = existsSync(join(paths.etc, "installed"));
   const work = mkdtempSync(join(tmpdir(), "oat-vm-"));
   const mailConf = await Bun.file(paths.mailConf).text().catch(() => null);
   const realMail = mailConf === null ? null : (() => { const c = parseMailConf(mailConf); return c.tag === "ok" ? c.value : null; })();

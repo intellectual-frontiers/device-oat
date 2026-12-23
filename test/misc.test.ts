@@ -44,7 +44,7 @@ describe("inventory", () => {
     expect(String(pickMachineId("G6BE84300K3K", "aa", "u"))).toBe("G6BE84300K3K");
   });
 });
-describe("paths", () => { test("re-rooting", () => expect(pathsFor("/tmp/x").runs).toBe("/tmp/x/var/device-oat/runs")); });
+describe("paths", () => { test("re-rooting", () => expect(pathsFor("/tmp/x").runs).toBe("/tmp/x/home/s-device-oat/.local/state/device-oat/runs")); });
 import { recover } from "../src/run/state.ts";
 
 describe("recovery", () => {

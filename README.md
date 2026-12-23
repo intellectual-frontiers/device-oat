@@ -6,12 +6,27 @@
 
 ## Install
 
+A release of this repository carries two programs: `device-oat` and `device-pgdbp` (the binary of [`device-query`](#query-a-device-with-sql)), plus `SHA256SUMS`. Copy `device-oat` to the machine and run its `install`:
+
 ```sh
-scp device-oat-<version>-linux-x64 host:/tmp/device-oat
-ssh host sudo /tmp/device-oat install
+v=0.37.0
+curl -fsSLO https://github.com/intellectual-frontiers/device-oat/releases/download/v$v/device-oat-$v-linux-x64
+scp device-oat-$v-linux-x64 host:/tmp/device-oat
+ssh host 'chmod +x /tmp/device-oat && sudo /tmp/device-oat install'
 ```
 
-`install` is safe to run again. It installs the test tools with the package manager of the distribution, creates the one account `s-device-oat`, puts everything the product owns under `/home/s-device-oat` (binary, configuration, state, user-level units), and writes one sudoers file whose rules name the binary's sha256. `sudo device-oat uninstall` removes all of it.
+`install` is safe to run again. It puts these into the home of the one account `s-device-oat`, and nowhere else:
+
+| What | Where it comes from | Accepted when |
+|---|---|---|
+| `device-oat` | the file you copied | its sha256 is named in the sudoers rules |
+| `device-pgdbp` (device-query) | the asset of the same release | it matches the digest GitHub publishes for it |
+| osquery | the osquery release | it matches the sha256 pinned in `model/pins.ts` |
+| OpenTelemetry collector | the opentelemetry-collector-releases release | it matches the pinned sha256 |
+| otel-tui | the otel-tui release | it matches the pinned sha256 |
+| memtester, stress-ng, fio, smartmontools, nvme-cli, lm-sensors | the package manager of the distribution (apt, dnf, zypper or pacman) | the package manager's own signatures |
+
+It also creates the account, one sudoers file with the closed list of verbs, and these user units (lingering is enabled, so they run without a login): the collector, `device-pgdbp` on `127.0.0.1:5433` (its password is generated once into `~/.config/device-oat/pgdbp.env`, mode 0600), the login watch, a weekly check and a daily compliance run. `sudo device-oat uninstall` removes the units, the sudoers file, the account and its home.
 
 ## Commands
 
@@ -29,7 +44,7 @@ ssh host sudo /tmp/device-oat install
 | `device-oat top` | Live full-screen view (console and SSH). | no |
 | `device-oat logs [-f]` / `report [run-id]` / `bundle` | Controller messages, a saved report, a tar.gz of reports, logs, ledger, journal and metrics. | no |
 | `device-oat otel` | Browse this machine's OpenTelemetry data in a terminal UI. | no |
-| `device-oat weekly` / `soak` | The moderate read-only check and the long second-tier test, run by timers. | no |
+| `device-oat weekly` / `soak` / `comply` | The moderate read-only check, the long second-tier test, and the compliance evidence, run by timers. | no |
 | `device-oat self-update`, `apt-upgrade` | Pull the latest release (sha256 checked against the published digest, rolled back on trouble) and upgrade packages. | no |
 | `device-oat acceptance-vm` | Fast functional check of the software on a virtual machine; refuses physical machines. | no |
 
@@ -40,7 +55,9 @@ ssh host sudo /tmp/device-oat install
 ## Where things live
 
 ```
-/home/s-device-oat/.local/bin/device-oat        the binary
+/home/s-device-oat/.local/bin/device-oat        the binary (and device-pgdbp beside it)
+/home/s-device-oat/.local/opt/                   osquery, otelcol, otel-tui
+/home/s-device-oat/.config/systemd/user/         the units
 /home/s-device-oat/.config/device-oat/*.ts       typed configuration (mail, forward, adoption, boundaries, identity)
 /home/s-device-oat/.local/state/device-oat/      runs, reports, the ledger, telemetry
 /etc/sudoers.d/device-oat                        the closed list of sudo verbs, pinned by sha256
@@ -48,7 +65,7 @@ ssh host sudo /tmp/device-oat install
 
 ## Query a device with SQL
 
-`device-oat` writes a SQLite ledger and OpenTelemetry. [`device-query`](https://github.com/intellectual-frontiers/agora) serves one device over the PostgreSQL wire protocol: `device-pgdbp serve` proxies osquery, shows the ledger, and adds organization, person, device and compliance-boundary relations (NIST SP 800-53, NIST SP 800-171, ISO/IEC 27001, CMMC). Any PostgreSQL client can read it; the role `operator` may also request one of a closed list of safe jobs. Anything that changes the machine stays on SSH.
+`device-oat` writes a SQLite ledger and OpenTelemetry. [`device-query`](https://github.com/intellectual-frontiers/agora) serves one device over the PostgreSQL wire protocol: `device-pgdbp serve` proxies osquery, shows the ledger, and adds organization, person, device and compliance-boundary relations (NIST SP 800-53, NIST SP 800-171, ISO/IEC 27001, CMMC). `install` starts it as the user unit `device-oat-pgdbp`; connect with `psql -h 127.0.0.1 -p 5433 -U device` (over an SSH tunnel from elsewhere), with the password in `pgdbp.env`. Any PostgreSQL client can read it; the role `operator` may also request one of a closed list of safe jobs. Anything that changes the machine stays on SSH.
 
 ## Email
 

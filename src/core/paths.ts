@@ -2,8 +2,8 @@
 import { join } from "node:path";
 
 export interface Paths {
-  readonly etc: string;     // configuration: device-oat.json, mail.conf, otelcol.yaml
-  readonly opt: string;     // code and binaries: bin/, lib/, share/
+  readonly etc: string;     // configuration: device-oat.json, mail.conf, otelcol.yaml (the account's .config/device-oat)
+  readonly opt: string;     // binaries and downloaded tools (the account's .local: bin/, opt/)
   readonly var: string;     // state: runs/, otel/, reports/, log/
   readonly runs: string;
   readonly otel: string;
@@ -12,11 +12,15 @@ export interface Paths {
   readonly config: string;
 }
 
+export const ACCOUNT_HOME = "home/s-device-oat";
+
+/** Everything lives in the home of the one account (spec 029 FR-004): configuration in `.config`, state in `.local/state`, binaries in `.local/bin`, downloaded tools in `.local/opt`. */
 export const pathsFor = (root: string): Paths => {
-  const etc = join(root, "etc/device-oat");
-  const v = join(root, "var/device-oat");
+  const home = join(root, ACCOUNT_HOME);
+  const etc = join(home, ".config/device-oat");
+  const v = join(home, ".local/state/device-oat");
   return {
-    etc, opt: join(root, "opt/device-oat"), var: v,
+    etc, opt: join(home, ".local"), var: v,
     runs: join(v, "runs"), otel: join(v, "otel"), reports: join(v, "reports"),
     mailConf: join(etc, "mail.conf"), config: join(etc, "device-oat.json"),
   };

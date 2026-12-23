@@ -46,7 +46,7 @@ const observe = async (host: Host, o: Observe): Promise<Outcome> => {
 };
 
 export const readLive = async (host: Host, expectations: readonly Expectation[]): Promise<readonly Line[]> => {
-  const root = await host.stat("/opt/device-oat");
+  const root = await host.stat("/home/s-device-oat/.local/bin");
   const installed = root !== null && root.type === "dir";
   const out: Line[] = [];
   for (const expectation of expectations) {

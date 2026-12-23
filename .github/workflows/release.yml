@@ -1,0 +1,36 @@
+name: release
+# A tag vX.Y.Z publishes one release with both programs: device-oat (this repository) and device-pgdbp (the binary of device-query, from lib/device-query of the agora repository).
+on:
+  push:
+    tags: ["v*.*.*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: intellectual-frontiers/agora
+          path: agora
+          token: ${{ secrets.AGORA_READ_TOKEN }}
+          lfs: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - name: Build both programs
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p out
+          bun build --compile --target=bun-linux-x64-baseline src/cli.ts --outfile "out/device-oat-${version}-linux-x64"
+          (cd agora && bun install --frozen-lockfile)
+          (cd agora && bun build --compile --target=bun-linux-x64-baseline lib/device-query/src/main.ts --outfile "../out/device-pgdbp-${version}-linux-x64")
+          (cd out && sha256sum * > SHA256SUMS)
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "$GITHUB_REF_NAME" --generate-notes

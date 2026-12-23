@@ -9,6 +9,8 @@ import { hostname, release } from "node:os";
 import { $ } from "bun";
 import { bootLine, heartbeat, lastBeat, tail } from "./records.ts";
 import { run, steps } from "./steps.ts";
+import { join } from "node:path";
+import { defaultPaths } from "../core/paths.ts";
 import { isReaderCommand, paths, readerCommands } from "./units.ts";
 import { judge } from "./verdict.ts";
 
@@ -76,7 +78,7 @@ const doShell = async (): Promise<number> => {
     case "status": text(`== boot ledger ==\n${tail(read(ledger), 10).join("\n")}\n== last heartbeats ==\n${tail(read(beats), 5).join("\n")}`); break;
     case "ledger": text(tail(read(ledger), 200).join("\n")); break;
     case "beats": text(tail(read(beats), 360).join("\n")); break;
-    case "osq": text(tail(read("/var/log/osquery/osqueryd.snapshots.log"), 20).join("\n")); break;
+    case "osq": text(tail(read(join(defaultPaths().var, "osquery/osqueryd.snapshots.log")), 20).join("\n")); break;
     case "journal": text((await $`journalctl -b -1 -n 500 --no-pager -o json`.nothrow().quiet()).text()); break;
     case "bundle": process.stdout.write(new Uint8Array((await $`tar -C ${paths.state} -czf - --exclude=otel-state .`.nothrow().quiet()).arrayBuffer())); break;
   }

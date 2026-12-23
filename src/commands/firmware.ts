@@ -1,4 +1,5 @@
 /** `device-oat firmware check|ensure` (spec 011): find firmware that is behind, install it only through safety gates, otherwise explain by email. */
+import { defaultPaths } from "../core/paths.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { run } from "../core/exec.ts";
 import { collectInventory } from "../collect/inventory.ts";
@@ -91,7 +92,7 @@ export const firmware = async (sub: "check" | "ensure", cfgMode: "install" | "re
   if (old.length === 0 && ageNote === null) { sayOk("all firmware that fwupd knows about is current"); return 0; }
   if (sub === "check") { sayAsk(old.length > 0 ? `${old.length} device(s) are behind` : ageNote ?? ""); return old.length > 0 ? 3 : 0; }
   const notInstalled: { d: FwDevice; why: string }[] = []; let installed = 0;
-  const testActive = existsSync("/var/device-oat/runs") && (() => { try { return readdirSync("/var/device-oat/runs").some((r) => { try { return JSON.parse(readFileSync(`/var/device-oat/runs/${r}/state.json`, "utf8")).tag === "running"; } catch { return false; } }); } catch { return false; } })();
+  const testActive = existsSync(defaultPaths().runs) && (() => { try { return readdirSync(defaultPaths().runs).some((r) => { try { return JSON.parse(readFileSync(`${defaultPaths().runs}/${r}/state.json`, "utf8")).tag === "running"; } catch { return false; } }); } catch { return false; } })();
   for (const d of old) {
     const g = flashGate({ mode: cfgMode, typedFlash, acOnline: acOnline(), batteryPct: null, espMounted: existsSync("/boot/efi/EFI") || existsSync("/boot/efi"), testActive, device: d });
     if (g.tag === "blocked") { notInstalled.push({ d, why: g.why }); continue; }

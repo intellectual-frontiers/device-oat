@@ -159,7 +159,7 @@ const parseFio = (text: string): FioRead | null => {
 
 /** Installed machines only: one that cannot be managed over the network fails triage. */
 const remoteFindings = async (paths: Paths): Promise<readonly Finding[]> => {
-  if (!existsSync("/etc/device-oat/installed")) return [];
+  if (!existsSync(join(paths.etc, "installed"))) return [];
   let sent = false;
   try { sent = Number(querySql(join(paths.var, "ledger.db"), "select count(*) as n from oat_emails where status='sent'")[0]?.["n"] ?? 0) > 0; } catch { /* no ledger */ }
   return assessRemote(await gatherRemote(sent));
@@ -199,7 +199,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     const label = subject.startsWith("DONE: ") ? subject.slice(6).replaceAll("-", " ").toUpperCase() : subject;
     const subj = subjectFor(label, hostname(), []);
     const d = await deliver(paths.var, mailCfg, subj, body, () => undefined, 0, 30_000, { ephemeral: !subject.startsWith("DONE"), expand: (x) => x.replace("{ip}", liveAddresses()[0] ?? "no network") });
-    const say = d === "sent" ? "sent" : d === "no-mail-config" ? "NOT sent: no usable /etc/device-oat/mail.conf (kept in the outbox)" : d === "rejected" ? "REJECTED by the mail service" : "queued: the mail service is unreachable, it will be retried";
+    const say = d === "sent" ? "sent" : d === "no-mail-config" ? "NOT sent: no usable mail.conf in ~/.config/device-oat (kept in the outbox)" : d === "rejected" ? "REJECTED by the mail service" : "queued: the mail service is unreachable, it will be retried";
     await t.log(d === "sent" ? "INFO" : "WARN", `email ${label}: ${say}`);
     if (subject.startsWith("DONE")) { endTick(); (d === "sent" ? sayOk : sayAsk)(`email: ${say}`); }
   };

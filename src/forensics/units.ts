@@ -1,3 +1,5 @@
+import { BIN } from "../update/sudoers.ts";
+
 /**
  * The text of every file the setup puts on a machine, as values: a test compares them, and the setup writes them as they are.
  *
@@ -19,7 +21,7 @@ export const paths = {
 } as const;
 
 const lines = (...l: readonly string[]): string => `${l.join("\n")}\n`;
-const run = (command: string): string => `/opt/device-oat/bin/device-oat forensics ${command}`;
+const run = (command: string): string => `${BIN} forensics ${command}`;
 
 /** The journal on disk, flushed every second, not rate limited. */
 export const journald: string = lines("# FCR forensics F1", "[Journal]", "Storage=persistent", "SyncIntervalSec=1s", "SystemMaxUse=500M", "RateLimitIntervalSec=0", "ForwardToSyslog=no");

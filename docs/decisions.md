@@ -629,3 +629,13 @@ Decision: It is not. Specs, README, code and comments describe only what is, in 
 Owner's words: make sure there's no historical wording in anything related to `lib/device-query` or `device-oat` repo -- all this is fresh and readers shouldn't be burdened by history or backwards compatibility
 
 Check: NOT YET BUILT: a lint for history words in specs and README
+
+## dec-60: Where are the device-query binaries released, and what does install put on the machine?
+
+2026-12-22 · scope: device · articles: art-permanent
+
+Decision: The device-query binary `device-pgdbp` is an asset of the same GitHub release of device-oat as `device-oat`. `device-oat install` downloads osquery, the OpenTelemetry collector, otel-tui (each by its pinned sha256) and `device-pgdbp` (by the digest GitHub publishes) into the home of the account s-device-oat and starts them as user units.
+
+Owner's words: store the `device-query` binaries in `device-oat` repo as releases same as `device-oat`. Then, update the README accordingly so that `device-oat` properly installs osQuery, OpenTelemetry, `device-query`, etc. into the service accounts.
+
+Check: NOT YET BUILT: a release workflow that builds device-oat and device-pgdbp and attaches both
