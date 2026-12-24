@@ -52,7 +52,7 @@ export interface DbAccess {
   readonly port: number;
   readonly ledgerContractVersion: number;
   readonly tls: TlsInfo;
-  readonly fromOtherMachines: { readonly host: string; readonly sslmode: string; readonly note: string; readonly fingerprintSha256: string; readonly certificate: string };
+  readonly fromOtherMachines: { readonly host: string; readonly sslmode: string; readonly note: string; readonly fingerprintSha256: string; readonly certificate: string; /** The certificate this one replaced, while a gatherer may still hold its fingerprint; empty otherwise. Public. */ readonly previousCertificate: string };
   readonly fromThisMachineOrThroughATunnel: { readonly host: string; readonly sslmode: string };
 }
 
@@ -64,9 +64,9 @@ export const readerLogin = (envText: string): Result<{ readonly user: string; re
 };
 
 // @satisfies 032-FR-005
-export const dbAccessOf = (login: { readonly user: string; readonly password: string }, host: string, certificate: string, tls: TlsInfo): DbAccess => ({
+export const dbAccessOf = (login: { readonly user: string; readonly password: string }, host: string, certificate: string, tls: TlsInfo, previousCertificate = ""): DbAccess => ({
   recordVersion: DEVICE_QUERY_RECORD_VERSION, role: "reader (read-only)", database: QUERY_DATABASE, user: login.user, password: login.password, port: QUERY_PORT, ledgerContractVersion: LEDGER_CONTRACT_VERSION, tls,
-  fromOtherMachines: { host, sslmode: "verify-full", note: "TLS is required; give the certificate below as sslrootcert (or accept its fingerprint), or use sslmode=require to encrypt without checking who answers", fingerprintSha256: tls.fingerprintSha256, certificate },
+  fromOtherMachines: { host, sslmode: "verify-full", note: "TLS is required; give the certificate below as sslrootcert (or accept its fingerprint), or use sslmode=require to encrypt without checking who answers", fingerprintSha256: tls.fingerprintSha256, certificate, previousCertificate },
   fromThisMachineOrThroughATunnel: { host: "127.0.0.1", sslmode: "disable or prefer" },
 });
 
@@ -100,7 +100,7 @@ export const parseDbAccess = (v: unknown): Result<DbAccess, string> => {
   if (!isObj(o) || !["host", "sslmode", "note", "fingerprintSha256", "certificate"].every((k) => isStr(o[k]))) return err("db-access.fromOtherMachines is wrong");
   if (!isObj(t) || !isStr(t["host"]) || !isStr(t["sslmode"])) return err("db-access.fromThisMachineOrThroughATunnel is wrong");
   const s = (x: Obj, k: string): string => { const y = x[k]; return isStr(y) ? y : ""; }, num = (k: string): number => { const y = v[k]; return isNum(y) ? y : 0; };
-  return ok({ recordVersion: DEVICE_QUERY_RECORD_VERSION, role: s(v, "role"), database: s(v, "database"), user: s(v, "user"), password: s(v, "password"), port: num("port"), ledgerContractVersion: num("ledgerContractVersion"), tls, fromOtherMachines: { host: s(o, "host"), sslmode: s(o, "sslmode"), note: s(o, "note"), fingerprintSha256: s(o, "fingerprintSha256"), certificate: s(o, "certificate") }, fromThisMachineOrThroughATunnel: { host: s(t, "host"), sslmode: s(t, "sslmode") } });
+  return ok({ recordVersion: DEVICE_QUERY_RECORD_VERSION, role: s(v, "role"), database: s(v, "database"), user: s(v, "user"), password: s(v, "password"), port: num("port"), ledgerContractVersion: num("ledgerContractVersion"), tls, fromOtherMachines: { host: s(o, "host"), sslmode: s(o, "sslmode"), note: s(o, "note"), fingerprintSha256: s(o, "fingerprintSha256"), certificate: s(o, "certificate"), previousCertificate: s(o, "previousCertificate") }, fromThisMachineOrThroughATunnel: { host: s(t, "host"), sslmode: s(t, "sslmode") } });
 };
 
 type Json = string | number | boolean | null | readonly Json[] | { readonly [k: string]: Json };

@@ -339,6 +339,98 @@
               "type": "string"
             }
           }
+        },
+        "complianceReport": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recordVersion",
+            "runId",
+            "pass",
+            "fail",
+            "unknown",
+            "failingControls",
+            "ledgerContractVersion"
+          ],
+          "properties": {
+            "recordVersion": {
+              "const": 1
+            },
+            "runId": {
+              "type": "string"
+            },
+            "pass": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "fail": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "unknown": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failingControls": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "ledgerContractVersion": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "certificateRotated": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recordVersion",
+            "host",
+            "machineId",
+            "tls",
+            "ledgerContractVersion"
+          ],
+          "properties": {
+            "recordVersion": {
+              "const": 1
+            },
+            "host": {
+              "type": "string"
+            },
+            "machineId": {
+              "type": "string"
+            },
+            "ledgerContractVersion": {
+              "type": "integer"
+            },
+            "tls": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "fingerprintSha256",
+                "notAfter",
+                "previousFingerprintSha256",
+                "rotatedAt"
+              ],
+              "properties": {
+                "fingerprintSha256": {
+                  "type": "string"
+                },
+                "notAfter": {
+                  "type": "string"
+                },
+                "previousFingerprintSha256": {
+                  "type": "string"
+                },
+                "rotatedAt": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       }
     }

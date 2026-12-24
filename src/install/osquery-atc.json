@@ -115,6 +115,19 @@
       ],
       "platform": "linux"
     },
+    "oat_views": {
+      "query": "select name, version, sha256, purpose, columns_json, sql from oat_views",
+      "path": "@LEDGER@",
+      "columns": [
+        "name",
+        "version",
+        "sha256",
+        "purpose",
+        "columns_json",
+        "sql"
+      ],
+      "platform": "linux"
+    },
     "oat_expected": {
       "query": "select kind, name, soc2 from oat_expected",
       "path": "@LEDGER@",

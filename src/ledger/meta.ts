@@ -8,13 +8,18 @@ import { baseline } from "../compliance/controls.ts";
 import { criteriaOfControl, queryCriteria } from "../compliance/soc2.ts";
 import { type TlsInfo, readTlsInfo } from "../install/tls.ts";
 import { VERSION } from "../version.ts";
+import { HOME } from "../update/sudoers.ts";
 import { LEDGER_CONTRACT_VERSION } from "./contract.ts";
+import { type DeviceView, loadViews } from "./views.ts";
+
+/** Where the account keeps the views its services contribute (spec 032 FR-016). */
+export const VIEWS_DIR: string = `${HOME}/.config/device-ops/views`;
 
 /** The part of a SQLite database that `writeMeta` uses (bun:sqlite's Database has it). */
 export interface MetaDb { query(sql: string): { run(...bindings: string[]): unknown }; transaction(body: () => void): () => void }
 
 /** What is known of the device itself when the meta is written. */
-export interface MetaFacts { readonly machineId: string; readonly deviceOpsVersion: string; readonly tls: TlsInfo }
+export interface MetaFacts { readonly machineId: string; readonly deviceOpsVersion: string; readonly tls: TlsInfo; /** The views this device contributes; none when absent. */ readonly views?: readonly DeviceView[] }
 
 /** The stable keys of `oat_meta`. */
 export const META_KEYS = ["ledger_contract_version", "device_ops_version", "machine_id", "tls_fingerprint_sha256", "tls_not_after", "tls_previous_fingerprint_sha256", "tls_rotated_at", "evidence_ingested_at"] as const;
@@ -22,7 +27,7 @@ export type MetaKey = (typeof META_KEYS)[number];
 
 export const systemMetaFacts = (): MetaFacts => {
   let machineId = ""; try { machineId = readFileSync("/etc/machine-id", "utf8").trim(); } catch { /* not a systemd machine */ }
-  return { machineId, deviceOpsVersion: VERSION, tls: readTlsInfo() };
+  return { machineId, deviceOpsVersion: VERSION, tls: readTlsInfo(), views: loadViews(VIEWS_DIR).views };
 };
 
 /** Pure: the rows of `oat_meta` for these facts. */
@@ -47,5 +52,8 @@ export const writeMeta = (db: MetaDb, facts: MetaFacts = systemMetaFacts(), now:
     for (const r of metaRows(facts, now)) meta.run(r.key, r.value, now);
     db.query("DELETE FROM oat_expected").run();
     for (const e of expectedRows()) exp.run(e.kind, e.name, e.soc2);
+    db.query("DELETE FROM oat_views").run();
+    const ins = db.query("INSERT INTO oat_views (name, version, sha256, purpose, columns_json, sql) VALUES (?, ?, ?, ?, ?, ?)");
+    for (const v of facts.views ?? []) ins.run(v.name, String(v.version), v.sha256, v.purpose, JSON.stringify(v.columns), v.sql);
   })();
 };

@@ -256,8 +256,8 @@ One compliance check as data: a probe, a pass rule, the framework control ids it
 - code: `Check` in `src/compliance/controls.ts`
 - requirements: 015-FR-001
 - decisions: dec-17
-- has-one Probe (property `probe`): A control reads one probe.
-- has-one Pass rule (property `rule`): A control passes by one rule.
+- has-many Probe (property `probes`): A control reads one or more probes and says how they combine (all or any).
+- has-many Pass rule (property `probes`): Each probe of a control passes by one rule.
 - maps-to NIST SP 800-53 Rev. 5 (property `nist80053`): A control lists the NIST SP 800-53 ids it evidences.
 - maps-to ISO/IEC 27001:2022 Annex A (property `iso27001`): A control lists the ISO 27001 Annex A ids it evidences.
 
@@ -268,7 +268,7 @@ What a control reads from the machine: an sshd setting, a file, a command, a sys
 - id: `concept-probe`
 - source: spec 015
 - code: `Probe` in `src/compliance/controls.ts`
-- cases: `sshd`, `file-exists`, `file-line`, `command`, `sysctl`, `unit-active`, `file-age-seconds`
+- cases: `sshd`, `file-exists`, `file-line`, `command`, `sysctl`, `unit-active`, `file-age-seconds`, `tls-days-left`
 
 ## Observation
 
@@ -286,7 +286,7 @@ The condition under which a control passes.
 - id: `concept-rule`
 - source: src/compliance/controls.ts
 - code: `Rule` in `src/compliance/controls.ts`
-- cases: `equals`, `matches`, `not-matches`, `present`, `absent`, `at-most`
+- cases: `equals`, `matches`, `not-matches`, `present`, `absent`, `at-most`, `at-least`
 
 ## Control result
 
@@ -511,3 +511,45 @@ The one JSON record `root db-access` prints for the one who may log in: the read
 - requirements: 032-FR-005
 - decisions: dec-74
 - has-one Certificate facts (property `tls`): A database access record carries the certificate facts.
+
+## Enrollment record
+
+What `device-ops enroll --json` prints so a device can be approved for the estate before any mail: host key, the certificate to pin, the ledger contract, the closed root verbs, and the views it contributes. No secret.
+
+- id: `concept-enrollment`
+- source: spec 032 FR-011; src/install/enroll.ts
+- code: `Enrollment` in `src/install/enroll.ts`
+- requirements: 032-FR-011
+- decisions: dec-76
+- has-one Device-query announcement (property `deviceQuery`): An enrollment carries the announcement a fleet mail would.
+- has-many Device view (property `views`): An enrollment lists the views the device contributes.
+
+## Device view
+
+A named, versioned, bounded read-only SELECT that a service on a device contributes, with the sha256 of its definition. The estate imports it only after a person approved that exact hash.
+
+- id: `concept-device-view`
+- source: spec 032 FR-016; src/ledger/views.ts
+- code: `DeviceView` in `src/ledger/views.ts`
+- requirements: 032-FR-016
+- decisions: dec-76
+
+## Compliance report
+
+The typed record a device pushes by mail after each comply run: counts of pass, fail and unknown, the ids of the controls that did not pass and the contract version.
+
+- id: `concept-compliance-report`
+- source: spec 032 FR-008; src/compliance/report.ts
+- code: `ComplianceReport` in `src/compliance/report.ts`
+- requirements: 032-FR-008
+- decisions: dec-76
+
+## Device status
+
+The typed health of a device: versions, last comply and acceptance runs, failing controls, certificate end, units, mail queue and a pending upgrade.
+
+- id: `concept-device-status`
+- source: spec 032 FR-010; src/install/status.ts
+- code: `DeviceStatus` in `src/install/status.ts`
+- requirements: 032-FR-010
+- decisions: dec-76

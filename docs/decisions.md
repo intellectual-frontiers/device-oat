@@ -803,3 +803,13 @@ Decision: ensure writes the differential pack device-ops-changes and a pack of i
 Owner's words: yes read lib/device-query and make the code changes
 
 Check: `bun test test/deploy.test.ts`
+
+## dec-76: What does device-ops give the estate as the thin aggregator of devices?
+
+2026-12-24 · scope: device, specs · articles: art-no-secrets
+
+Decision: The device side of the design "Estate as the thin aggregator", built fresh with no compatibility layer: every release publishes ledger-contract.json (spec 032 FR-015); `enroll --json` is first contact without mail (FR-011); each comply run pushes a typed `device.compliance.report` mail (FR-008); `status --json` carries a typed DeviceStatus (FR-010); the ledger opens when a newer device-ops added to it, and its generation changes only for a breaking change (FR-013); a device contributes `svc_` views that are guarded and hashed and held in `oat_views`, which the estate imports only by approved hash (FR-016); `root rotate-cert` rotates the certificate with an overlap and mails `device.certificate.rotated`, with a control that warns 30 days before it ends (FR-007); controls with several probes probe what their titles claim (FR-012). Windows and macOS follow later as ports of the same contract.
+
+Owner's words: proceed to completion with your recommendations and plan to incorporate Windows and MacOS after migration is completed.
+
+Check: `bun test test/estate-batch.test.ts`

@@ -2,8 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { TLS_CERT, readTlsInfo } from "../install/tls.ts";
-import { newReaderPassword, withReaderPassword } from "../install/rotate.ts";
+import { TLS_CERT, makeTlsCert, readPreviousCert, readTlsInfo } from "../install/tls.ts";
+import { CERTIFICATE_ROTATED_LABEL, certificateRotatedOf, newReaderPassword, withReaderPassword } from "../install/rotate.ts";
 import { dbAccessOf, readerLogin } from "../install/dbaccess.ts";
 import { type Paths } from "../core/paths.ts";
 import { ACCOUNT, BIN, GROUP, HOME, ROOT_BIN, isRootVerb, rootVerbs, type RootVerb } from "../update/sudoers.ts";
@@ -40,7 +40,7 @@ const dbAccess = (): number => {
   const login = readerLogin(text);
   if (login.tag === "err") { console.error(`device-ops root db-access: ${login.error}`); return 1; }
   let certificate = ""; try { certificate = readFileSync(TLS_CERT, "utf8"); } catch { /* no certificate yet: the loopback login still works */ }
-  console.log(JSON.stringify(dbAccessOf(login.value, hostname(), certificate, readTlsInfo()))); return 0;
+  console.log(JSON.stringify(dbAccessOf(login.value, hostname(), certificate, readTlsInfo(), readPreviousCert()))); return 0;
 };
 
 /** Gives the reader login of device-query a new password, restarts the service so it takes it, and prints the new typed login. Spec 032 FR-006. */
@@ -51,6 +51,15 @@ const rotateReader = (): number => {
   if (next.tag === "err") { console.error(`device-ops root rotate-reader: ${next.error}`); return 1; }
   writeFileSync(file, next.value, { mode: 0o600 }); spawnSync("chown", [`${ACCOUNT}:${GROUP}`, file]);
   userSystemctl(["try-restart", "device-ops-pgdbp.service"]);
+  return dbAccess();
+};
+
+/** Makes a new device-query certificate at once, keeps the old one beside it (previous.crt, named in the rotation record), restarts device-query, mails the typed `device.certificate.rotated` and prints the new `DbAccess`. A gatherer that holds the old fingerprint pins the new one on its own; anything else is a candidate for a person. Spec 032 FR-007. */
+const rotateCert = async (paths: Paths): Promise<number> => {
+  const code = makeTlsCert(true); if (code !== 0) return code;
+  userSystemctl(["try-restart", "device-ops-pgdbp.service"]);
+  const tls = readTlsInfo(), machineId = (() => { try { return readFileSync("/etc/machine-id", "utf8").trim(); } catch { return ""; } })();
+  await sendNotice(paths, CERTIFICATE_ROTATED_LABEL, `The device-query certificate of ${hostname()} was replaced.\n\nNew fingerprint (SHA-256): ${tls.fingerprintSha256}\nReplaced:              ${tls.previousFingerprintSha256 || "(none)"}\nValid until:           ${tls.notAfter}\n\nA gatherer that pinned the replaced fingerprint may pin the new one. Anything else needs a person to approve it.`, { certificateRotated: (() => { const r = certificateRotatedOf(hostname(), machineId, tls); return { ...r, tls: { ...r.tls } }; })() });
   return dbAccess();
 };
 
@@ -67,6 +76,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "smart-read": return smartRead();
     case "db-access": return dbAccess();
     case "rotate-reader": return rotateReader();
+    case "rotate-cert": return rotateCert(paths);
     case "status": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "status", "--json"], { stdio: "inherit" }).status ?? 1;
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["cat", "otelcol-contrib.service"]).status === 0 ? (spawnSync("/usr/bin/systemctl", ["restart", "otelcol-contrib.service"]).status ?? 1) : userSystemctl(["restart", "device-ops-otelcol.service"]);
     default: return assertNever(verb, "RootVerb");

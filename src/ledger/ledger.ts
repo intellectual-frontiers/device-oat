@@ -5,6 +5,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+/** The BREAKING generation of the ledger file (`PRAGMA user_version`). It is raised only for a change that would make an older reader wrong (a column removed or changed in meaning); every other change is additive (`IF NOT EXISTS`, a new relation or column) and leaves it alone, so a ledger written by a newer device-ops is still opened by an older one after a rollback (spec 032 FR-013). */
 export const SCHEMA_VERSION = 1;
 
 export type Severity = "fail" | "warn";
@@ -33,20 +34,23 @@ CREATE TABLE IF NOT EXISTS oat_snapshots_restricted (run_id TEXT NOT NULL, at TE
 CREATE TABLE IF NOT EXISTS oat_emails (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, subject TEXT NOT NULL, status TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS oat_flight (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run_id TEXT NOT NULL, step TEXT NOT NULL, load1 REAL NOT NULL, cpu_c REAL, mem_free_mib INTEGER NOT NULL, devices INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS oat_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oat_views (name TEXT NOT NULL, version INTEGER NOT NULL, sha256 TEXT NOT NULL, purpose TEXT NOT NULL, columns_json TEXT NOT NULL, sql TEXT NOT NULL, PRIMARY KEY (name, version));
 CREATE TABLE IF NOT EXISTS oat_expected (kind TEXT NOT NULL CHECK (kind IN ('control','snapshot')), name TEXT NOT NULL, soc2 TEXT NOT NULL, PRIMARY KEY (kind, name));
 CREATE VIEW IF NOT EXISTS oat_controls_latest AS SELECT c.run_id, c.at, c.control_id, c.title, c.result, c.evidence, c.nist80053, c.iso27001, c.soc2, c.remediation FROM oat_controls c WHERE c.rowid = (SELECT x.rowid FROM oat_controls x WHERE x.control_id = c.control_id ORDER BY x.at DESC, x.rowid DESC LIMIT 1);
 CREATE VIEW IF NOT EXISTS oat_failing AS SELECT run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation FROM oat_controls_latest WHERE result <> 'pass';
 CREATE VIEW IF NOT EXISTS oat_coverage AS SELECT e.kind AS kind, e.name AS name, e.soc2 AS soc2, l.at AS last_at, l.result AS last_result, l.n AS rows FROM oat_expected e LEFT JOIN (SELECT 'control' AS kind, control_id AS name, at, result, CAST(NULL AS INTEGER) AS n FROM oat_controls_latest UNION ALL SELECT 'snapshot', query_name, MAX(at), 'collected', row_count FROM oat_snapshots GROUP BY query_name UNION ALL SELECT 'snapshot', query_name, MAX(at), 'collected', row_count FROM oat_snapshots_restricted GROUP BY query_name) l ON l.kind = e.kind AND l.name = e.name;
 `;
 
+// @satisfies 032-FR-013
 export const openLedger = (path: string): Ledger => {
   mkdirSync(dirname(path), { recursive: true });
   const fresh = !existsSync(path);
   const db = new Database(path, { create: true });
   db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
   const v = (db.query("PRAGMA user_version").get() as { user_version: number }).user_version;
-  if (v > SCHEMA_VERSION) throw new Error(`ledger schema ${v} is newer than this device-ops (${SCHEMA_VERSION})`);
-  db.exec(DDL); db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
+  // A newer generation (a breaking change) is refused; anything else, including a ledger a newer device-ops added relations to, is opened as it is: the DDL is additive and never lowers the number.
+  if (v > SCHEMA_VERSION) throw new Error(`ledger generation ${v} is newer than this device-ops (${SCHEMA_VERSION}) and was written by a breaking change`);
+  db.exec(DDL); if (v < SCHEMA_VERSION) db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
   if (fresh) { try { chmodSync(path, 0o640); } catch { /* best effort */ } }
   const now = (): string => new Date().toISOString();
   return {

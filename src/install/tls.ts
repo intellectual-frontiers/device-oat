@@ -4,7 +4,7 @@
  * @module
  */
 import { X509Certificate } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, networkInterfaces } from "node:os";
 import { spawnSync } from "node:child_process";
 import { ACCOUNT, GROUP, HOME } from "../update/sudoers.ts";
@@ -14,6 +14,8 @@ export const TLS_CERT: string = `${TLS_DIR}/server.crt`;
 export const TLS_KEY: string = `${TLS_DIR}/server.key`;
 /** Public facts about the certificate that came before the current one (fingerprints only, never a key). */
 export const TLS_HISTORY: string = `${TLS_DIR}/rotation.json`;
+/** The public certificate that the current one replaced, kept so a gatherer that has not pinned the new fingerprint yet still has what it pinned (spec 032 FR-007). Public, never a key. */
+export const TLS_PREVIOUS_CERT: string = `${TLS_DIR}/previous.crt`;
 
 /** What a gatherer must know to keep trusting a device: the fingerprint it pinned, when that certificate ends, and, after a rotation, which fingerprint it replaced and when. Empty strings where unknown. */
 export interface TlsInfo {
@@ -57,20 +59,33 @@ export const certIsGood = (path: string, now: number = Date.now()): boolean => {
   try { const c = new X509Certificate(readFileSync(path, "utf8")); return new Date(c.validTo).getTime() - now > 30 * 86_400_000 && !/IP Address:[0-9A-Fa-f]*:/.test(c.subjectAltName ?? ""); } catch { return false; }
 };
 
-/** Makes the key and the certificate unless there are good ones; the key is readable by the account only. Returns 0 or the exit code of what failed. */
-export const ensureTlsCert = (): number => {
-  if (certIsGood(TLS_CERT) && existsSync(TLS_KEY)) return 0;
+/** Days until the certificate at `path` ends (negative when it has ended); null where it cannot be read. */
+export const tlsDaysLeft = (path: string = TLS_CERT, now: number = Date.now()): number | null => {
+  try { return Math.floor((new Date(new X509Certificate(readFileSync(path, "utf8")).validTo).getTime() - now) / 86_400_000); } catch { return null; }
+};
+
+/** The previous certificate, only while it is the one the rotation record names; empty otherwise. */
+export const readPreviousCert = (): string => {
+  try { const pem = readFileSync(TLS_PREVIOUS_CERT, "utf8"); return fingerprintOf(pem) === readTlsInfo().previousFingerprintSha256 ? pem : ""; } catch { return ""; }
+};
+
+/** Makes the key and the certificate unless there are good ones (or `force`, for `root rotate-cert`); the key is readable by the account only. The certificate it replaces is kept as previous.crt and named in the rotation record, so the new fingerprint can be pinned by a gatherer that holds the old one. Returns 0 or the exit code of what failed. */
+// @satisfies 032-FR-007
+export const makeTlsCert = (force: boolean): number => {
+  if (!force && certIsGood(TLS_CERT) && existsSync(TLS_KEY)) return 0;
   const host = hostname();
   mkdirSync(TLS_DIR, { recursive: true, mode: 0o750 });
   const key = `${TLS_KEY}.new`, cert = `${TLS_CERT}.new`;
   const made = spawnSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key, "-out", cert, "-days", "3650", "-subj", `/CN=${host}/O=device-ops`, "-addext", `subjectAltName=${certNames(host, addresses()).join(",")}`], { stdio: "ignore" });
   if (made.status !== 0) { rmSync(key, { force: true }); rmSync(cert, { force: true }); console.error("device-query TLS: openssl could not make the certificate (is openssl installed?)"); return made.status ?? 1; }
   chmodSync(key, 0o600); chmodSync(cert, 0o644);
-  const before = existsSync(TLS_CERT) ? readTlsInfo().fingerprintSha256 : "";
+  const hadOne = existsSync(TLS_CERT), before = hadOne ? readTlsInfo().fingerprintSha256 : "";
+  if (hadOne) { try { copyFileSync(TLS_CERT, TLS_PREVIOUS_CERT); chmodSync(TLS_PREVIOUS_CERT, 0o644); } catch { /* the fingerprint is still recorded */ } }
   renameSync(key, TLS_KEY); renameSync(cert, TLS_CERT);
   const now = fingerprintOf(readFileSync(TLS_CERT, "utf8"));
   try { writeFileSync(TLS_HISTORY, `${JSON.stringify({ currentFingerprintSha256: now, previousFingerprintSha256: before, rotatedAt: before === "" ? "" : new Date().toISOString() })}\n`, { mode: 0o644 }); } catch { /* the certificate still works without its history */ }
-  for (const p of [TLS_DIR, TLS_KEY, TLS_CERT, TLS_HISTORY]) spawnSync("chown", [`${ACCOUNT}:${GROUP}`, p]);
-  console.log(`device-query TLS: made a certificate for ${host} (SHA-256 ${fingerprintOf(readFileSync(TLS_CERT, "utf8"))})`);
+  for (const p of [TLS_DIR, TLS_KEY, TLS_CERT, TLS_HISTORY, TLS_PREVIOUS_CERT]) spawnSync("chown", [`${ACCOUNT}:${GROUP}`, p]);
+  console.log(`device-query TLS: made a certificate for ${host} (SHA-256 ${now})`);
   return 0;
 };
+export const ensureTlsCert = (): number => makeTlsCert(false);

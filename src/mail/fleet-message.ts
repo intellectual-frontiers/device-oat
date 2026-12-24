@@ -8,6 +8,8 @@ import type { Attachment } from "./mail.ts";
 import { VERSION } from "../version.ts";
 import { announcementOf, announcementSchema } from "../install/dbaccess.ts";
 import { noTlsInfo } from "../install/tls.ts";
+import { complianceReportSchema } from "../compliance/report.ts";
+import { certificateRotatedSchema } from "../install/rotate.ts";
 
 export const FLEET_MESSAGE_SCHEMA_VERSION = 2;
 export const FLEET_MESSAGE_FILENAME = "fleet-message.json";
@@ -49,6 +51,8 @@ export interface Correlation {
 interface Rule { readonly match: RegExp; readonly type: string; readonly category: Category; readonly purpose: string; readonly action: Action; readonly audience: Audience; readonly safeToIgnore: boolean }
 const R = (match: RegExp, type: string, category: Category, purpose: string, action: Action, audience: Audience, safeToIgnore: boolean): Rule => ({ match, type, category, purpose, action, audience, safeToIgnore });
 const CATALOG: readonly Rule[] = [
+  R(/^COMPLIANCE REPORT/, "device.compliance.report", "report", "Evidence pushed after a compliance run: how many controls pass, fail or are unknown and which are not passing.", "none", "any", false),
+  R(/^CERTIFICATE ROTATED/, "device.certificate.rotated", "announcement", "The device made a new device-query certificate; it names the one it replaced so a gatherer that holds the old fingerprint can pin the new one.", "review", "operator", false),
   R(/^INTERROGATION/, "device.interrogation.report", "report", "A read-only look at the machine: hardware, disks, network, findings. Nothing was stress-tested.", "none", "any", false),
   R(/^LOGIN/, "device.login.audit", "audit-event", "Someone logged in to this machine (user, source, method).", "review", "security", false),
   R(/^DEVICE-OPS ROOT ACTION/, "device-ops.root-action.audit", "audit-event", "The operations account ran a root action; the result may follow in its own message.", "none", "security", false),
@@ -64,7 +68,7 @@ const CATALOG: readonly Rule[] = [
 /** Pure: the nature of a message from its subject label and severity; unknown labels fall back to a generic type by severity. */
 export const natureOf = (label: string, severity: Severity): Nature => {
   const r = CATALOG.find((x) => x.match.test(label.toUpperCase()));
-  if (r !== undefined) return { type: r.type, category: r.category, purpose: r.purpose, action: r.action, audience: r.audience, safeToIgnore: r.safeToIgnore, safeToReprocess: true };
+  if (r !== undefined) { const failing = r.type === "device.compliance.report" && (severity === "warn" || severity === "bad"); return { type: r.type, category: r.category, purpose: r.purpose, action: failing ? "review" : r.action, audience: r.audience, safeToIgnore: r.safeToIgnore, safeToReprocess: true }; }
   const bad = severity === "bad", warn = severity === "warn";
   return { type: "device.message.status", category: bad || warn ? "alert" : "announcement", purpose: "A notice from the machine; the body says what it is.", action: bad ? "act" : warn ? "review" : "none", audience: "operator", safeToIgnore: !bad && !warn, safeToReprocess: true };
 };
@@ -150,7 +154,7 @@ export const fleetMessageSchema: { readonly [k: string]: Json } = {
     machine: { type: "object", additionalProperties: false, required: ["machineId", "name", "addresses", "model", "serial", "mac", "bios", "sshHostKeyFingerprint"], properties: { machineId: str, name: str, addresses: { type: "array", items: str }, model: str, serial: str, mac: str, bios: str, sshHostKeyFingerprint: str } },
     summary: { oneOf: [{ type: "null" }, { type: "object", additionalProperties: false, required: ["what", "steps"], properties: { what: str, steps: { type: "array", items: str } } }] },
     body: str,
-    data: { type: "object", description: "Typed facts attached by the sender; values are JSON.", properties: { deviceQuery: announcementSchema } },
+    data: { type: "object", description: "Typed facts attached by the sender; values are JSON.", properties: { deviceQuery: announcementSchema, complianceReport: complianceReportSchema, certificateRotated: certificateRotatedSchema } },
   },
 };
 

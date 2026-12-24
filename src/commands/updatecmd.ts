@@ -1,5 +1,5 @@
 /** CLI side of spec 024: upgrade (the latest release, or the one asked for), upgrade-packages, selfcheck. Everything it changes is mailed. */
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Paths } from "../core/paths.ts";
@@ -57,6 +57,7 @@ export const binaryFingerprint = (paths: Paths): string => { try { return sha256
 const realEnv = (paths: Paths): UpdateEnv => ({ current: VERSION, now: () => Date.now(), fetchBytes, busy: () => lockBusy(paths), selfCheck });
 const report = async (paths: Paths, r: UpdateResult): Promise<number> => {
   const line = describeResult(r); console.log(line);
+  try { const f = join(paths.var, "upgrade.pending"); if (r.tag === "available") writeFileSync(f, `${r.version}\n`, { mode: 0o644 }); else if (r.tag === "up-to-date" || r.tag === "updated") rmSync(f, { force: true }); } catch { /* status just shows no pending upgrade */ }   // read by `status --json` (spec 032 FR-010)
   if (r.tag === "updated" || r.tag === "rolled-back" || r.tag === "refused") await sendNotice(paths, r.tag === "updated" ? "UPGRADE DONE" : r.tag === "rolled-back" ? "UPGRADE ROLLED BACK" : "UPGRADE REFUSED", `${line}\n\nThe previous version is kept as ${BIN}.prev. Look with: device-ops oat status`);
   return r.tag === "busy" ? EXIT_NOT_NOW : r.tag === "refused" || r.tag === "failed" || r.tag === "rolled-back" ? 1 : 0;
 };

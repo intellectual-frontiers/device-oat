@@ -41,15 +41,30 @@ export const LEDGER_RELATIONS: readonly LedgerRelation[] = [
   { name: "oat_snapshots", kind: "table", grain: "one osquery pack query in one comply run", purpose: "What osquery saw, as JSON rows, with the SOC 2 criteria it evidences.", audience: "reader", columns: snapshotColumns },
   { name: "oat_snapshots_restricted", kind: "table", grain: "one restricted query in one comply run", purpose: "Snapshots whose rows only the elevated role may read (password ageing).", audience: "elevated", columns: snapshotColumns },
   { name: "oat_meta", kind: "table", grain: "one fact about this ledger or device", purpose: "Contract version, device-ops version, machine id, certificate fingerprint and expiry, when it rotated, when evidence was last ingested.", audience: "reader", columns: [t("key"), t("value"), t("at")] },
+  { name: "oat_views", kind: "table", grain: "one view this device contributes, by name and version", purpose: "The device's own SQL views (spec 032 FR-016): name, version, sha256 of the definition, purpose, columns and the one read-only SELECT. A gatherer imports one only after a person approved that exact sha256.", audience: "reader", columns: [t("name"), i("version"), t("sha256"), t("purpose"), t("columns_json"), t("sql")] },
   { name: "oat_expected", kind: "table", grain: "one control or snapshot query the device must evidence", purpose: "What evidence is expected, so a query can tell evidence that is missing from evidence that is fine.", audience: "reader", columns: [t("kind"), t("name"), t("soc2")] },
   { name: "oat_controls_latest", kind: "view", grain: "one control, its newest result", purpose: "The current state of every control, without a window function in the query.", audience: "reader", columns: controlColumns },
   { name: "oat_failing", kind: "view", grain: "one control whose newest result is not pass", purpose: "What is wrong now (fail or unknown).", audience: "reader", columns: controlColumns },
   { name: "oat_coverage", kind: "view", grain: "one expected control or snapshot query", purpose: "Expected evidence with the time and result of the newest one; last_at is null where none was ever collected.", audience: "reader", columns: [t("kind"), t("name"), t("soc2"), t("last_at"), t("last_result"), i("rows")] },
 ];
 
+/** The file `ledger-contract.json` that every release publishes beside the binaries (spec 032 FR-015): the contract version and every relation with its typed columns, so a gatherer generates its own typed copy from it and never reads this source. */
+export interface LedgerContractFile {
+  readonly schema: "ledger-contract";
+  readonly version: number;
+  readonly relations: readonly { readonly name: string; readonly kind: RelationKindOf; readonly grain: string; readonly purpose: string; readonly audience: RelationAudience; readonly columns: readonly LedgerColumn[] }[];
+}
+// @satisfies 032-FR-015
+export const contractFile = (): LedgerContractFile => ({ schema: "ledger-contract", version: LEDGER_CONTRACT_VERSION, relations: LEDGER_RELATIONS.map((r) => ({ name: r.name, kind: r.kind, grain: r.grain, purpose: r.purpose, audience: r.audience, columns: r.columns })) });
+export const CONTRACT_FILE_PATH = "schema/ledger-contract.json";
+
 /** The osquery ATC fragment of the catalog: every relation is exposed in place, read from the ledger file. */
 export const atcFragment = (): { readonly auto_table_construction: { readonly [name: string]: { readonly query: string; readonly path: string; readonly columns: readonly string[]; readonly platform: "linux" } } } => ({
   auto_table_construction: Object.fromEntries(LEDGER_RELATIONS.map((rel) => { const cols = rel.columns.map((c) => c.name); return [rel.name, { query: `select ${cols.join(", ")} from ${rel.name}`, path: "@LEDGER@", columns: cols, platform: "linux" as const }]; })),
 });
 
-if (import.meta.main) { writeFileSync(new URL("../install/osquery-atc.json", import.meta.url), `${JSON.stringify(atcFragment(), null, 2)}\n`); console.log(`${LEDGER_RELATIONS.length} relations written to src/install/osquery-atc.json`); }
+if (import.meta.main) {
+  writeFileSync(new URL("../install/osquery-atc.json", import.meta.url), `${JSON.stringify(atcFragment(), null, 2)}\n`);
+  writeFileSync(new URL(`../../${CONTRACT_FILE_PATH}`, import.meta.url), `${JSON.stringify(contractFile(), null, 2)}\n`);
+  console.log(`${LEDGER_RELATIONS.length} relations written to src/install/osquery-atc.json and ${CONTRACT_FILE_PATH}`);
+}

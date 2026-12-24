@@ -16,6 +16,11 @@ export const decoders: readonly DecoderEntry[] = [
   { name: "decodeRelease", module: "src/update/manifest.ts", properties: [{ id: "prop-release-total", kind: "total" }] },
   { name: "parseAnnouncement", module: "src/install/dbaccess.ts", properties: [{ id: "prop-device-query-record-round-trip", kind: "round-trip" }, { id: "prop-device-query-record-total", kind: "total" }] },
   { name: "parseDbAccess", module: "src/install/dbaccess.ts", properties: [{ id: "prop-device-query-record-round-trip", kind: "round-trip" }, { id: "prop-device-query-record-total", kind: "total" }] },
-  { name: "parseEstateStatus", module: "src/install/status.ts", properties: [{ id: "prop-estate-status-round-trip", kind: "round-trip" }, { id: "prop-estate-status-total", kind: "total" }] },
+  { name: "parseDeviceStatus", module: "src/install/status.ts", properties: [{ id: "prop-device-status-round-trip", kind: "round-trip" }, { id: "prop-device-status-total", kind: "total" }] },
+  { name: "parseComplianceReport", module: "src/compliance/report.ts", properties: [{ id: "prop-estate-records-round-trip", kind: "round-trip" }, { id: "prop-estate-records-total", kind: "total" }] },
+  { name: "parseCertificateRotated", module: "src/install/rotate.ts", properties: [{ id: "prop-estate-records-round-trip", kind: "round-trip" }, { id: "prop-estate-records-total", kind: "total" }] },
+  { name: "parseEnrollment", module: "src/install/enroll.ts", properties: [{ id: "prop-estate-records-round-trip", kind: "round-trip" }, { id: "prop-estate-records-total", kind: "total" }] },
+  { name: "parseDeviceView", module: "src/ledger/views.ts", properties: [{ id: "prop-estate-records-round-trip", kind: "round-trip" }, { id: "prop-estate-records-total", kind: "total" }] },
+  { name: "loadViews", module: "src/ledger/views.ts", properties: [{ id: "prop-estate-records-total", kind: "total" }] },
   { name: "parseAuthLine", module: "src/security/logins.ts", properties: [{ id: "prop-auth-line-total", kind: "total" }] },
 ];

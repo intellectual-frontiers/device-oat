@@ -1,0 +1,480 @@
+{
+  "schema": "ledger-contract",
+  "version": 1,
+  "relations": [
+    {
+      "name": "oat_runs",
+      "kind": "table",
+      "grain": "one acceptance run",
+      "purpose": "When a run started and finished, how deep it went and its verdict.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "started_at",
+          "type": "text"
+        },
+        {
+          "name": "finished_at",
+          "type": "text"
+        },
+        {
+          "name": "depth",
+          "type": "text"
+        },
+        {
+          "name": "machine_id",
+          "type": "text"
+        },
+        {
+          "name": "verdict",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_findings",
+      "kind": "table",
+      "grain": "one finding of a run",
+      "purpose": "What a run found wrong (fail) or doubtful (warn).",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "severity",
+          "type": "text"
+        },
+        {
+          "name": "code",
+          "type": "text"
+        },
+        {
+          "name": "subject",
+          "type": "text"
+        },
+        {
+          "name": "message",
+          "type": "text"
+        },
+        {
+          "name": "trace_id",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_components",
+      "kind": "table",
+      "grain": "one component seen in a phase of a run",
+      "purpose": "The parts of the machine before, during and after a run, to see a part that changed.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "phase",
+          "type": "text"
+        },
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "component_id",
+          "type": "text"
+        },
+        {
+          "name": "detail",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_emails",
+      "kind": "table",
+      "grain": "one mail the machine queued",
+      "purpose": "Which mails were queued, sent or rejected.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "at",
+          "type": "text"
+        },
+        {
+          "name": "subject",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_flight",
+      "kind": "table",
+      "grain": "one sample of the flight recorder (a ring of the newest)",
+      "purpose": "Load, temperature and free memory during a run.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "at",
+          "type": "text"
+        },
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "step",
+          "type": "text"
+        },
+        {
+          "name": "load1",
+          "type": "real"
+        },
+        {
+          "name": "cpu_c",
+          "type": "real"
+        },
+        {
+          "name": "mem_free_mib",
+          "type": "integer"
+        },
+        {
+          "name": "devices",
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "name": "oat_controls",
+      "kind": "table",
+      "grain": "one control result in one comply run",
+      "purpose": "The history of every compliance control: result, evidence, framework ids (NIST, ISO, SOC 2) and the fix.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "text"
+        },
+        {
+          "name": "control_id",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "result",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": "text"
+        },
+        {
+          "name": "nist80053",
+          "type": "text"
+        },
+        {
+          "name": "iso27001",
+          "type": "text"
+        },
+        {
+          "name": "soc2",
+          "type": "text"
+        },
+        {
+          "name": "remediation",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_snapshots",
+      "kind": "table",
+      "grain": "one osquery pack query in one comply run",
+      "purpose": "What osquery saw, as JSON rows, with the SOC 2 criteria it evidences.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "text"
+        },
+        {
+          "name": "query_name",
+          "type": "text"
+        },
+        {
+          "name": "soc2",
+          "type": "text"
+        },
+        {
+          "name": "row_count",
+          "type": "integer"
+        },
+        {
+          "name": "rows_json",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_snapshots_restricted",
+      "kind": "table",
+      "grain": "one restricted query in one comply run",
+      "purpose": "Snapshots whose rows only the elevated role may read (password ageing).",
+      "audience": "elevated",
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "text"
+        },
+        {
+          "name": "query_name",
+          "type": "text"
+        },
+        {
+          "name": "soc2",
+          "type": "text"
+        },
+        {
+          "name": "row_count",
+          "type": "integer"
+        },
+        {
+          "name": "rows_json",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_meta",
+      "kind": "table",
+      "grain": "one fact about this ledger or device",
+      "purpose": "Contract version, device-ops version, machine id, certificate fingerprint and expiry, when it rotated, when evidence was last ingested.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "key",
+          "type": "text"
+        },
+        {
+          "name": "value",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_views",
+      "kind": "table",
+      "grain": "one view this device contributes, by name and version",
+      "purpose": "The device's own SQL views (spec 032 FR-016): name, version, sha256 of the definition, purpose, columns and the one read-only SELECT. A gatherer imports one only after a person approved that exact sha256.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "version",
+          "type": "integer"
+        },
+        {
+          "name": "sha256",
+          "type": "text"
+        },
+        {
+          "name": "purpose",
+          "type": "text"
+        },
+        {
+          "name": "columns_json",
+          "type": "text"
+        },
+        {
+          "name": "sql",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_expected",
+      "kind": "table",
+      "grain": "one control or snapshot query the device must evidence",
+      "purpose": "What evidence is expected, so a query can tell evidence that is missing from evidence that is fine.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "soc2",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_controls_latest",
+      "kind": "view",
+      "grain": "one control, its newest result",
+      "purpose": "The current state of every control, without a window function in the query.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "text"
+        },
+        {
+          "name": "control_id",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "result",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": "text"
+        },
+        {
+          "name": "nist80053",
+          "type": "text"
+        },
+        {
+          "name": "iso27001",
+          "type": "text"
+        },
+        {
+          "name": "soc2",
+          "type": "text"
+        },
+        {
+          "name": "remediation",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_failing",
+      "kind": "view",
+      "grain": "one control whose newest result is not pass",
+      "purpose": "What is wrong now (fail or unknown).",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "run_id",
+          "type": "text"
+        },
+        {
+          "name": "at",
+          "type": "text"
+        },
+        {
+          "name": "control_id",
+          "type": "text"
+        },
+        {
+          "name": "title",
+          "type": "text"
+        },
+        {
+          "name": "result",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": "text"
+        },
+        {
+          "name": "nist80053",
+          "type": "text"
+        },
+        {
+          "name": "iso27001",
+          "type": "text"
+        },
+        {
+          "name": "soc2",
+          "type": "text"
+        },
+        {
+          "name": "remediation",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_coverage",
+      "kind": "view",
+      "grain": "one expected control or snapshot query",
+      "purpose": "Expected evidence with the time and result of the newest one; last_at is null where none was ever collected.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "kind",
+          "type": "text"
+        },
+        {
+          "name": "name",
+          "type": "text"
+        },
+        {
+          "name": "soc2",
+          "type": "text"
+        },
+        {
+          "name": "last_at",
+          "type": "text"
+        },
+        {
+          "name": "last_result",
+          "type": "text"
+        },
+        {
+          "name": "rows",
+          "type": "integer"
+        }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,8 @@ import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, 
 import { hostname } from "node:os";
 import { $ } from "bun";
 import { lsblkRows, machineFacts, sshdRows, writeMachineFacts, type Row } from "./extra.ts";
-import { baseline, evaluate, type Check, type Observation, type Probe, type Result } from "./controls.ts";
+import { baseline, evaluateCheck, type Check, type Observation, type Probe, type Result } from "./controls.ts";
+import { tlsDaysLeft } from "../install/tls.ts";
 
 export const evidenceDir = "/var/lib/device-ops-forensics";
 export const checksFile: string = `${evidenceDir}/compliance.jsonl`;
@@ -30,6 +31,7 @@ export const observe = async (p: Probe): Promise<Observation> => {
       case "sysctl": { const r = await text("sysctl", ["-n", p.key]); return r.code === 0 ? { kind: "value", text: r.out } : { kind: "missing" }; }
       case "unit-active": { const r = await text("systemctl", ["is-active", p.unit]); return { kind: "value", text: r.out === "" ? "unknown" : r.out }; }
       case "file-age-seconds": return existsSync(p.path) ? { kind: "value", text: String(Math.round((Date.now() - statSync(p.path).mtimeMs) / 1000)) } : { kind: "missing" };
+      case "tls-days-left": { const d = tlsDaysLeft(); return d === null ? { kind: "missing" } : { kind: "value", text: String(d) }; }
       default: return assertNever(p);
     }
   } catch (e: unknown) { return { kind: "error", why: e instanceof Error ? e.message : "unreadable" }; }
@@ -78,7 +80,11 @@ export interface CheckResult { readonly check: Check; readonly result: Result; r
 
 export const runBaseline = async (checks: readonly Check[] = baseline): Promise<readonly CheckResult[]> => {
   const out: CheckResult[] = [];
-  for (const check of checks) { const obs = await observe(check.probe); out.push({ check, result: evaluate(check.rule, obs), evidence: obs.kind === "value" ? obs.text.slice(0, 200) : obs.kind === "missing" ? "(not present)" : `(error: ${obs.why})` }); }
+  const show = (o: Observation): string => (o.kind === "value" ? o.text : o.kind === "missing" ? "(not present)" : `(error: ${o.why})`);
+  for (const check of checks) {
+    const obs: Observation[] = []; for (const p of check.probes) obs.push(await observe(p.probe));
+    out.push({ check, result: evaluateCheck(check, obs), evidence: obs.map(show).join(" | ").slice(0, 200) });
+  }
   return out;
 };
 

@@ -40,7 +40,13 @@ import { logsArgs } from "./commands/logs.ts";
 import { deliver } from "./mail/outbox.ts";
 import { checksFile, comply, evidenceReport, snapshotFile } from "./compliance/run.ts";
 import { ingestEvidence } from "./compliance/ingest.ts";
-import { estateStatus } from "./install/status.ts";
+import { deviceStatus } from "./install/status.ts";
+import { enrollmentOf, enrollmentText } from "./install/enroll.ts";
+import { VIEWS_DIR } from "./ledger/meta.ts";
+import { loadViews } from "./ledger/views.ts";
+import { readTlsInfo } from "./install/tls.ts";
+import { reportLabel, reportOf, reportText } from "./compliance/report.ts";
+import { sendNotice } from "./commands/notice.ts";
 import { forensicsMain } from "./forensics/main.ts";
 
 export type Command =
@@ -49,6 +55,7 @@ export type Command =
   | { readonly tag: "simtemp"; readonly value: string }
   | { readonly tag: "wipe-test"; readonly disk: string; readonly confirmSerial: string | null }
   | { readonly tag: "status"; readonly json: boolean }
+  | { readonly tag: "enroll"; readonly json: boolean }
   | { readonly tag: "bundle" }
   | { readonly tag: "acceptance-vm"; readonly json: boolean; readonly systemFaults: boolean; readonly force: boolean }
   | { readonly tag: "weekly" }
@@ -96,6 +103,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "simtemp": return { tag: "simtemp", value: rest[0] ?? "off" };
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status", json: rest.includes("--json") };
+    case "enroll": return { tag: "enroll", json: rest.includes("--json") };
     case "bundle": return { tag: "bundle" };
     case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
@@ -163,6 +171,7 @@ const HELP_OPS = `device-ops: set up, keep and test a machine (the acceptance te
   device-ops otel                       browse this machine's telemetry (traces, metrics, logs) in a terminal UI (otel-tui)
   device-ops upgrade [--check] [--version X]   replace this program with the latest release (or X): sha256 checked against the published digest, self-checked, rolled back on trouble; then ensure brings device-ops and device-query along
   device-ops upgrade-packages                Package upgrade with the distribution's package manager (no removals), says if a reboot is needed
+  device-ops enroll [--json]            first contact without mail: host key, certificate to pin, ledger contract, verbs and contributed views as one typed record (no secret)
   device-ops paths                      where configuration, code and state live
   device-ops logins                     the latest login events
   device-ops version                    the version of this program
@@ -181,7 +190,7 @@ const stateLine = (f: string): string => {
 const latestRun = (runs: string): string | null => { try { return readdirSync(runs).sort().at(-1) ?? null; } catch { return null; } };
 
 /** The commands that are top level `device-ops` commands; every other command is an acceptance test, run as `device-ops oat <command>`. `help`, `version` and `unknown` are both. */
-const OPS_TAGS: ReadonlySet<string> = new Set(["install", "uninstall", "ensure", "root", "upgrade", "upgrade-packages", "sudoers", "login-watch", "logins", "selfcheck", "otel", "otel-config", "paths"]);
+const OPS_TAGS: ReadonlySet<string> = new Set(["enroll", "install", "uninstall", "ensure", "root", "upgrade", "upgrade-packages", "sudoers", "login-watch", "logins", "selfcheck", "otel", "otel-config", "paths"]);
 const BOTH_TAGS: ReadonlySet<string> = new Set(["help", "version", "unknown"]);
 
 export const main = async (argv: readonly string[]): Promise<number> => {
@@ -196,6 +205,12 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "version": console.log(`${program} ${VERSION}`); return 0;
     case "unknown": console.error(`unknown command: ${cmd.given}\n\n${HELP_OPS}\n${HELP_OAT}`); return 2;
     case "paths": console.log(JSON.stringify(paths, null, 2)); return 0;
+    case "enroll": {   // no secret in it: the reader password stays behind `root db-access`
+      const ctx = captureCtx(), loaded = loadViews(VIEWS_DIR);
+      for (const x of loaded.refused) console.error(`view ${x.file} refused: ${x.why}`);
+      const e = enrollmentOf({ host: ctx.host, machineId: ctx.machineId ?? "", addresses: liveAddresses(), sshHostKeyFingerprint: ctx.fingerprint, tls: readTlsInfo(), views: loaded.views });
+      console.log(cmd.json ? JSON.stringify(e) : enrollmentText(e)); return 0;
+    }
     case "interrogate": {
       const res = await interrogate(paths, { telemetryEndpoint: "http://127.0.0.1:4318", tjmax: null });
       console.log(res.text);
@@ -237,6 +252,8 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       const r = await comply();
       console.log(`compliance run ${r.runId}: ${r.pass} pass, ${r.fail} fail, ${r.unknown} unknown; ${r.snapshotQueries} osquery snapshots`);
       for (const x of r.results.filter((y) => y.result !== "pass")) console.log(`  ${x.result.toUpperCase()} ${x.check.id}: ${x.check.title} -> ${x.check.remediation}`);
+      const rep = reportOf(r);   // @satisfies 032-FR-008
+      await sendNotice(paths, reportLabel(rep), reportText(rep), { complianceReport: { ...rep } });
       return 0;
     }
     case "evidence": console.log(evidenceReport()); return 0;
@@ -294,7 +311,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       const id = latestRun(paths.runs);
       if (cmd.json) {
         const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
-        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: st?.tag === "finished", verdict: st?.tag === "finished" ? st.verdict : null, run: id, state: st, services: { collector: sh("systemctl is-active otelcol-contrib"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, estate: estateStatus(join(paths.var, "ledger.db")), at: new Date().toISOString(), report: (() => { try { const rid = id === null ? null : existsSync(join(paths.runs, id, "report.txt")) ? id : readdirSync(paths.runs).sort().reverse().find((d) => existsSync(join(paths.runs, d, "report.txt"))) ?? null; return readFileSync(rid === null ? join(paths.var, "final.txt") : join(paths.runs, rid, "report.txt"), "utf8").slice(0, 12_000); } catch { return null; } })() }));
+        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: st?.tag === "finished", verdict: st?.tag === "finished" ? st.verdict : null, run: id, state: st, services: { collector: sh("systemctl is-active otelcol-contrib"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, deviceStatus: deviceStatus(join(paths.var, "ledger.db"), { units: { collector: sh("systemctl is-active otelcol-contrib"), ssh: sh("systemctl is-active ssh"), deviceQuery: sh(`XDG_RUNTIME_DIR=/run/user/$(id -u) systemctl --user is-active device-ops-pgdbp.service`) }, mailQueue: pending(paths.var).length, pendingUpgrade: (() => { try { return readFileSync(join(paths.var, "upgrade.pending"), "utf8").trim(); } catch { return ""; } })() }), at: new Date().toISOString(), report: (() => { try { const rid = id === null ? null : existsSync(join(paths.runs, id, "report.txt")) ? id : readdirSync(paths.runs).sort().reverse().find((d) => existsSync(join(paths.runs, d, "report.txt"))) ?? null; return readFileSync(rid === null ? join(paths.var, "final.txt") : join(paths.runs, rid, "report.txt"), "utf8").slice(0, 12_000); } catch { return null; } })() }));
         return 0;
       }
       const lines = [
