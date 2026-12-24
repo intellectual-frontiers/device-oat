@@ -1,6 +1,7 @@
 /** `device-ops root <verb>`: the one root entry point of the s-device-ops account. Logs to the journal, mails, then runs. */
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { hostname } from "node:os";
 import { TLS_CERT, makeTlsCert, publishTlsInfo, readPreviousCert, readTlsInfo } from "../install/tls.ts";
 import { CERTIFICATE_ROTATED_LABEL, certificateRotatedOf, newReaderPassword, withReaderPassword } from "../install/rotate.ts";
@@ -10,6 +11,7 @@ import { ACCOUNT, BIN, GROUP, HOME, ROOT_BIN, isRootVerb, rootVerbs, type RootVe
 import { upgradeCommand, upgradePackagesCommand } from "./updatecmd.ts";
 import { ensureCommand, upgradeToolsCommand, userSystemctl } from "./install.ts";
 import { sendNotice } from "./notice.ts";
+import { parseDeviceView } from "../ledger/views.ts";
 import { assertNever } from "../core/result.ts";
 
 // @satisfies 024-FR-010
@@ -64,6 +66,20 @@ const rotateCert = async (paths: Paths): Promise<number> => {
   return dbAccess();
 };
 
+/** `root install-view`: one view definition (JSON) on standard input becomes a file in the views folder of the account. The definition goes through the same checks a device applies when it loads one (one read-only SELECT with a LIMIT, no denied table, the hash); nothing else is written, and the file name is the view's name, so the verb takes no argument and cannot write anywhere else. The next collection announces it. */
+const installView = (): number => {
+  let text = ""; try { text = readFileSync(0, "utf8"); } catch { console.error("install-view: nothing on standard input"); return 1; }
+  let j: unknown; try { j = JSON.parse(text); } catch { console.error("install-view: the input is not JSON"); return 1; }
+  const r = parseDeviceView(j); if (r.tag === "err") { console.error(`install-view: ${r.error}`); return 1; }
+  const dir = join(HOME, ".config", "device-ops", "views"), file = join(dir, `${r.value.name}.json`);
+  mkdirSync(dir, { recursive: true, mode: 0o755 });
+  writeFileSync(file, `${JSON.stringify({ ...r.value }, null, 2)}\n`, { mode: 0o644 }); chmodSync(file, 0o644);
+  for (const p of [dir, file]) spawnSync("chown", [`${ACCOUNT}:${GROUP}`, p]);
+  spawnSync("systemctl", ["start", "--no-block", "device-ops-comply-root.service"]);
+  console.log(JSON.stringify({ installed: r.value.name, version: r.value.version, sha256: r.value.sha256 }));
+  return 0;
+};
+
 const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<number>): Promise<number> => {
   switch (verb) {
     case "ensure": return ensureCommand(process.execPath);
@@ -78,6 +94,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "db-access": return dbAccess();
     case "rotate-reader": return rotateReader();
     case "rotate-cert": return rotateCert(paths);
+    case "install-view": return installView();
     case "status": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "status", "--json"], { stdio: "inherit" }).status ?? 1;
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["cat", "otelcol-contrib.service"]).status === 0 ? (spawnSync("/usr/bin/systemctl", ["restart", "otelcol-contrib.service"]).status ?? 1) : userSystemctl(["restart", "device-ops-otelcol.service"]);
     default: return assertNever(verb, "RootVerb");
