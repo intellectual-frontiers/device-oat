@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { baseline, evaluateCheck, type Check } from "../src/compliance/controls.ts";
 import { COMPLIANCE_REPORT_LABEL, parseComplianceReport, reportLabel, reportOf, reportText } from "../src/compliance/report.ts";
 import { ingestEvidence } from "../src/compliance/ingest.ts";
+import { parseAnnouncement } from "../src/install/dbaccess.ts";
 import { enrollmentOf, enrollmentText, parseEnrollment } from "../src/install/enroll.ts";
 import { CERTIFICATE_ROTATED_LABEL, certificateRotatedOf, parseCertificateRotated } from "../src/install/rotate.ts";
 import { deviceStatus, noLiveFacts, parseDeviceStatus } from "../src/install/status.ts";
@@ -137,4 +138,13 @@ test("the typed status carries the last acceptance run, the units, the queue and
   expect(st).toMatchObject({ mailQueue: 2, pendingUpgrade: "0.40.0", units: { deviceQuery: "active" } });
   expect(parseDeviceStatus(JSON.parse(JSON.stringify(st)))).toEqual({ tag: "ok", value: st });
   expect(deviceStatus(join(d, "none.db"), noLiveFacts).lastAcceptance.runId).toBe("");
+});
+
+test("the announcement and the enrollment say the catalog and views schemas are served, and an old mail says none", () => {
+  const e = enrollmentOf({ host: "box", machineId: "m", addresses: ["10.0.0.5"], sshHostKeyFingerprint: "x", tls: noTlsInfo, views: [] });
+  expect(e.deviceQuery.catalog).toEqual({ available: true, schemas: ["device", "views"], contractVersion: LEDGER_CONTRACT_VERSION });
+  expect(JSON.stringify(fleetMessageSchema)).toContain("schemas");
+  const { catalog: _drop, ...old } = JSON.parse(JSON.stringify(e.deviceQuery));
+  expect(must(parseAnnouncement(old)).catalog).toEqual({ available: false, schemas: [], contractVersion: 0 });
+  expect(parseAnnouncement({ ...old, catalog: { available: "yes" } }).tag).toBe("err");
 });

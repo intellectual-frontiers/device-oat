@@ -11,6 +11,14 @@ export const DEVICE_QUERY_RECORD_VERSION = 1;
 export const QUERY_PORT = 5433;
 export const QUERY_DATABASE = "device";
 
+/** What the device-query of this release serves beyond the ledger: the schema `device` (catalog, oat_facts) and the schema `views` (the views this device contributes, matched by hash). A gatherer turns them on when `available` and the contract version is one it knows. */
+export type CatalogFlag = {
+  readonly available: boolean;
+  readonly schemas: readonly string[];
+  readonly contractVersion: number;
+};
+export const CATALOG_SCHEMAS: readonly string[] = ["device", "views"];
+
 /** `data.deviceQuery` of a fleet mail. Holds no secret: where the database is, which certificate to pin, which contract it speaks and which relations it has. */
 export interface DeviceQueryAnnouncement {
   readonly recordVersion: typeof DEVICE_QUERY_RECORD_VERSION;
@@ -28,6 +36,7 @@ export interface DeviceQueryAnnouncement {
   readonly ledgerRelations: readonly string[];
   /** Relations that exist but only the elevated role may read; a reader must not expect them. */
   readonly ledgerRestrictedRelations: readonly string[];
+  readonly catalog: CatalogFlag;
   readonly accessCommand: string;
   readonly clients: string;
   readonly readme: string;
@@ -38,6 +47,7 @@ export const announcementOf = (host: string, address: string, tls: TlsInfo): Dev
   recordVersion: DEVICE_QUERY_RECORD_VERSION, host, address, port: QUERY_PORT, database: QUERY_DATABASE, user: "device",
   tlsFingerprintSha256: tls.fingerprintSha256, tlsNotAfter: tls.notAfter, tlsPreviousFingerprintSha256: tls.previousFingerprintSha256, tlsRotatedAt: tls.rotatedAt,
   ledgerContractVersion: LEDGER_CONTRACT_VERSION, ledgerRelations: LEDGER_RELATIONS.filter((r) => r.audience === "reader").map((r) => r.name), ledgerRestrictedRelations: LEDGER_RELATIONS.filter((r) => r.audience === "elevated").map((r) => r.name),
+  catalog: { available: true, schemas: CATALOG_SCHEMAS, contractVersion: LEDGER_CONTRACT_VERSION },
   accessCommand: "ssh <fleet login>@<host> sudo device-ops root db-access",
   clients: "DBeaver or psql with sslmode=verify-full and that certificate, or an SSH tunnel to 127.0.0.1:5433", readme: "Open it in DBeaver (or psql) from another machine",
 });
@@ -84,9 +94,12 @@ export const parseAnnouncement = (v: unknown): Result<DeviceQueryAnnouncement, s
   const rel = v["ledgerRelations"]; if (!Array.isArray(rel) || !rel.every(isStr)) return err("deviceQuery.ledgerRelations must be a list of names");
   const restricted = v["ledgerRestrictedRelations"] ?? [];   // absent in the first mails of this record version
   if (!Array.isArray(restricted) || !restricted.every(isStr)) return err("deviceQuery.ledgerRestrictedRelations must be a list of names");
+  const cat = v["catalog"] ?? { available: false, schemas: [], contractVersion: 0 };   // absent in mails of releases before 0.40.1: no catalog
+  if (!isObj(cat) || typeof cat["available"] !== "boolean" || !Array.isArray(cat["schemas"]) || !cat["schemas"].every(isStr) || !isNum(cat["contractVersion"])) return err("deviceQuery.catalog must hold available, schemas and contractVersion");
+  const catalog: CatalogFlag = { available: cat["available"], schemas: cat["schemas"], contractVersion: cat["contractVersion"] };
   if (v["recordVersion"] !== DEVICE_QUERY_RECORD_VERSION) return err(`deviceQuery.recordVersion ${String(v["recordVersion"])} is not understood`);
   const s = (k: string): string => { const x = v[k]; return isStr(x) ? x : ""; }, n = (k: string): number => { const x = v[k]; return isNum(x) ? x : 0; };
-  return ok({ recordVersion: DEVICE_QUERY_RECORD_VERSION, host: s("host"), address: s("address"), port: n("port"), database: s("database"), user: s("user"), tlsFingerprintSha256: s("tlsFingerprintSha256"), tlsNotAfter: s("tlsNotAfter"), tlsPreviousFingerprintSha256: s("tlsPreviousFingerprintSha256"), tlsRotatedAt: s("tlsRotatedAt"), ledgerContractVersion: n("ledgerContractVersion"), ledgerRelations: rel, ledgerRestrictedRelations: restricted, accessCommand: s("accessCommand"), clients: s("clients"), readme: s("readme") });
+  return ok({ recordVersion: DEVICE_QUERY_RECORD_VERSION, host: s("host"), address: s("address"), port: n("port"), database: s("database"), user: s("user"), tlsFingerprintSha256: s("tlsFingerprintSha256"), tlsNotAfter: s("tlsNotAfter"), tlsPreviousFingerprintSha256: s("tlsPreviousFingerprintSha256"), tlsRotatedAt: s("tlsRotatedAt"), ledgerContractVersion: n("ledgerContractVersion"), ledgerRelations: rel, ledgerRestrictedRelations: restricted, catalog, accessCommand: s("accessCommand"), clients: s("clients"), readme: s("readme") });
 };
 
 /** Parses the line `root db-access` printed. */
@@ -113,5 +126,6 @@ export const announcementSchema: J = obj(["recordVersion", "host", "address", "p
   tlsFingerprintSha256: { ...str, description: "SHA-256 of the device's self-signed certificate; pin it." }, tlsNotAfter: { ...str, description: "ISO time the certificate ends." },
   tlsPreviousFingerprintSha256: { ...str, description: "The fingerprint this certificate replaced; empty for the first." }, tlsRotatedAt: str,
   ledgerContractVersion: { ...num, description: "Version of the ledger relations (src/ledger/contract.ts); a reader that knows a lower version must not mount." },
-  ledgerRelations: { type: "array", items: str, description: "Relations the reader login may ask for." }, ledgerRestrictedRelations: { type: "array", items: str, description: "Relations only the elevated role may read." }, accessCommand: str, clients: str, readme: str,
+  ledgerRelations: { type: "array", items: str, description: "Relations the reader login may ask for." }, ledgerRestrictedRelations: { type: "array", items: str, description: "Relations only the elevated role may read." },
+  catalog: obj(["available", "schemas", "contractVersion"], { available: { type: "boolean", description: "True when device-query serves the schemas listed." }, schemas: { type: "array", items: str, description: "Schemas beyond the ledger: device (catalog, oat_facts) and views (contributed views by hash)." }, contractVersion: num }), accessCommand: str, clients: str, readme: str,
 });

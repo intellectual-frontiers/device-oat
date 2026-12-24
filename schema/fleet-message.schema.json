@@ -329,6 +329,31 @@
               },
               "description": "Relations only the elevated role may read."
             },
+            "catalog": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "available",
+                "schemas",
+                "contractVersion"
+              ],
+              "properties": {
+                "available": {
+                  "type": "boolean",
+                  "description": "True when device-query serves the schemas listed."
+                },
+                "schemas": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Schemas beyond the ledger: device (catalog, oat_facts) and views (contributed views by hash)."
+                },
+                "contractVersion": {
+                  "type": "number"
+                }
+              }
+            },
             "accessCommand": {
               "type": "string"
             },
