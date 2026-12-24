@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { $ } from "bun";
+import { lsblkRows, machineFacts, sshdRows, writeMachineFacts, type Row } from "./extra.ts";
 import { baseline, evaluate, type Check, type Observation, type Probe, type Result } from "./controls.ts";
 
 export const evidenceDir = "/var/lib/device-ops-forensics";
@@ -82,7 +83,7 @@ export const runBaseline = async (checks: readonly Check[] = baseline): Promise<
 };
 
 /** osquery snapshots for the compliance areas; skipped (and said so) when osqueryi is absent. */
-const snapshots = async (runId: string, atS: number, host: string, boot: string): Promise<{ readonly queries: number; readonly digest: string }> => {
+const osquerySnapshots = async (runId: string, atS: number, host: string, boot: string): Promise<{ readonly queries: number; readonly digest: string }> => {
   if (Bun.which("osqueryi") === null) return { queries: 0, digest: "none" };
   const qs: [string, unknown][] = [];
   for (const file of packFiles.filter((f) => existsSync(f))) {
@@ -104,6 +105,24 @@ const snapshots = async (runId: string, atS: number, host: string, boot: string)
     append(snapshotFile, line); acc += line; n += 1;
   }
   return { queries: n, digest: sha(acc) };
+};
+
+/** The evidence osquery cannot give: the layering of the disks, the SSH daemon's effective settings, the machine's identity. */
+const extraSnapshots = async (runId: string, atS: number, host: string, boot: string): Promise<{ readonly queries: number; readonly digest: string }> => {
+  writeMachineFacts();
+  const lsblk = await text("lsblk", ["--json", "-b", "-o", "NAME,TYPE,FSTYPE,SIZE,MOUNTPOINT"]);
+  const sshd = await text("sshd", ["-T"]);
+  const sets: readonly (readonly [string, readonly Row[]])[] = [["block_device_layout", lsblk.code === 0 ? lsblkRows(lsblk.out) : []], ["sshd_effective_config", sshd.code === 0 ? sshdRows(sshd.out) : []], ["machine_facts", [machineFacts()]]];
+  let acc = "";
+  for (const [name, rows] of sets) {
+    const line = JSON.stringify({ timeUnixNano: `${Math.floor(atS)}000000000`, severityText: "INFO", body: "snapshot", resource: { "host.name": host, "boot.id": boot }, attributes: { event: "osquery.snapshot", query: name, "run.id": runId, rows: rows.length, data: JSON.stringify(rows) } });
+    append(snapshotFile, line); acc += line;
+  }
+  return { queries: sets.length, digest: sha(acc) };
+};
+const snapshots = async (runId: string, atS: number, host: string, boot: string): Promise<{ readonly queries: number; readonly digest: string }> => {
+  const o = await osquerySnapshots(runId, atS, host, boot); const e = await extraSnapshots(runId, atS, host, boot);
+  return { queries: o.queries + e.queries, digest: sha(o.digest + e.digest) };
 };
 
 export interface Summary { readonly runId: string; readonly pass: number; readonly fail: number; readonly unknown: number; readonly results: readonly CheckResult[]; readonly snapshotQueries: number }

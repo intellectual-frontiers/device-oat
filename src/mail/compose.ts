@@ -2,6 +2,7 @@ import { biosLine, readFirmwareFacts } from "../collect/firmware-facts.ts";
 /** Email composition: every device-ops mail is a simple, table-based HTML message (Gmail and Outlook safe: inline styles, no scripts, no external images, no flex/grid)
  *  with a plain-text fallback, and every mail carries the machine's identity and how to reach it, so an alert makes sense on its own. Pure except `captureCtx`. */
 import { ACCOUNT } from "../update/sudoers.ts";
+import { factFromFile } from "../compliance/extra.ts";
 import { TLS_CERT, fingerprintOf } from "../install/tls.ts";
 import { networkInterfaces, hostname } from "node:os";
 import { readFileSync } from "node:fs";
@@ -12,7 +13,7 @@ const dbTlsFingerprint = (): string => { try { return fingerprintOf(readFileSync
 export interface Ctx { readonly machineId?: string; readonly host: string; readonly model: string; readonly serial: string; readonly mac: string; readonly fingerprint: string; readonly dbTlsFingerprint?: string; readonly bios: string; readonly at: string }
 export type Tone = "ok" | "warn" | "bad" | "info";
 
-const dmi = (f: string): string => { try { return readFileSync(`/sys/class/dmi/id/${f}`, "utf8").trim(); } catch { return ""; } };
+const dmi = (f: string): string => { try { const v = readFileSync(`/sys/class/dmi/id/${f}`, "utf8").trim(); if (v !== "") return v; } catch { /* root only */ } return factFromFile(f); };   // the account cannot read the serial: root leaves it in machine-facts.json
 let cached: Ctx | null = null;
 /** Who this machine is. Captured when a message is queued (the network may not be up yet); the address is filled in when it is sent. */
 export const captureCtx = (): Ctx => {

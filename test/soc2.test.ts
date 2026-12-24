@@ -40,3 +40,14 @@ test("the certificate answers for the name, localhost and every IPv4 address, on
   expect(certNames("nuc-01", ["192.168.1.111", "192.168.1.111"])).toEqual(["DNS:nuc-01", "DNS:localhost", "IP:127.0.0.1", "IP:192.168.1.111"]);
   expect(certNames("nuc-01", ["fe80::1", "2001:db8::5"])).toEqual(["DNS:nuc-01", "DNS:localhost", "IP:127.0.0.1"]);
 });
+
+import { lsblkRows, sshdRows } from "../src/compliance/extra.ts";
+test("disks are rows, and only LUKS and crypt devices are encrypted", () => {
+  const rows = lsblkRows(JSON.stringify({ blockdevices: [{ name: "nvme0n1", type: "disk", fstype: null, size: 100, mountpoint: null, children: [{ name: "p1", type: "part", fstype: "vfat", size: 1, mountpoint: "/boot/efi" }, { name: "p3", type: "part", fstype: "crypto_LUKS", size: 9, mountpoint: null, children: [{ name: "root", type: "crypt", fstype: "ext4", size: 9, mountpoint: "/" }] }] }] }));
+  expect(rows.map((r) => `${r["name"]}:${r["encrypted"]}`)).toEqual(["nvme0n1:no", "p1:no", "p3:yes", "root:yes"]);
+  expect(rows[2]?.["parent"]).toBe("nvme0n1");
+  expect(lsblkRows("not json")).toEqual([]);
+});
+test("only the security settings of sshd -T are kept", () => {
+  expect(sshdRows("port 22\npermitrootlogin without-password\nx11forwarding no\nsubsystem sftp /usr/lib/openssh/sftp-server")).toEqual([{ key: "permitrootlogin", value: "without-password" }, { key: "x11forwarding", value: "no" }]);
+});
