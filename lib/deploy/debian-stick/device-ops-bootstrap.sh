@@ -8,13 +8,14 @@ set -eu
 REPO="intellectual-frontiers/device-ops"
 URL="https://github.com/$REPO/releases/latest/download"
 RELAY=""
-KEYS=""; MAIL_TO=""; MAIL_FROM=""; INSTALL_ARGS=""; HOSTNAME_WANTED=""
+OPERATOR=""; KEYS=""; MAIL_TO=""; MAIL_FROM=""; INSTALL_ARGS=""; HOSTNAME_WANTED=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --account|--group|--home) INSTALL_ARGS="$INSTALL_ARGS $1 $2"; shift 2 ;;
     --authorize-key) KEYS="$KEYS$2
 "; shift 2 ;;
     --relay) RELAY="$2"; shift 2 ;;
+    --operator) OPERATOR="$2"; shift 2 ;;
     --mail-to) MAIL_TO="$2"; shift 2 ;;
     --mail-from) MAIL_FROM="$2"; shift 2 ;;
     --hostname) HOSTNAME_WANTED="$2"; shift 2 ;;
@@ -47,6 +48,17 @@ chmod +x "$work/$bin" "$work/$pgdbp"
 sudo "$work/$bin" install --from "$work" $INSTALL_ARGS
 # A box that trusts a fleet key lets that login upgrade device-ops without a password (this one command only).
 [ ! -s "$HOME/.ssh/authorized_keys" ] || sudo "$work/$bin" sudoers --allow-upgrade "$(id -un)"
+# An operator login the stick carries (~/operator is its name, ~/operator.keys its public keys): key-only SSH, any command as root without a password.
+[ -n "$OPERATOR" ] || { [ -f "$HOME/operator" ] && OPERATOR="$(tr -d '\r\n ' < "$HOME/operator")"; } || true
+if [ -n "$OPERATOR" ] && [ -f "$HOME/operator.keys" ]; then
+  case "$OPERATOR" in s-[a-z0-9_-]*) ;; *) echo "the operator login must start with s-" >&2; exit 64 ;; esac
+  id -u "$OPERATOR" >/dev/null 2>&1 || sudo useradd --create-home --shell /bin/bash "$OPERATOR"
+  sudo install -d -m 700 -o "$OPERATOR" -g "$OPERATOR" "/home/$OPERATOR/.ssh"
+  sudo install -m 600 -o "$OPERATOR" -g "$OPERATOR" "$HOME/operator.keys" "/home/$OPERATOR/.ssh/authorized_keys"
+  sudo passwd -l "$OPERATOR" >/dev/null
+  printf '%s ALL=(ALL) NOPASSWD: ALL\n' "$OPERATOR" | sudo tee "/etc/sudoers.d/$OPERATOR-operator" >/dev/null
+  sudo chmod 440 "/etc/sudoers.d/$OPERATOR-operator"; sudo visudo -cf "/etc/sudoers.d/$OPERATOR-operator" >/dev/null
+fi
 # Mail: the machine's own sendmail relays to the mail relay given by --relay or carried on the stick (~/relay); device-ops only calls sendmail.
 [ -n "$RELAY" ] || { [ -f "$HOME/relay" ] && RELAY="$(tr -d '\r\n ' < "$HOME/relay")"; } || true
 [ -n "$RELAY" ] || echo "no mail relay given (--relay HOST:PORT, or build the stick with --relay): device-ops mail waits in its outbox" >&2
