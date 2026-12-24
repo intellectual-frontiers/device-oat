@@ -117,3 +117,17 @@ test("the text and HTML carry the message type and id of the JSON", () => {
   expect(j.tag).toBe("ok");
   if (j.tag === "ok") { expect(m.text).toContain(`Message type ${j.value.nature.type}, id ${j.value.messageId}`); expect(m.html).toContain(j.value.nature.type); }
 });
+
+import { assessRemote, type RemoteFacts } from "../src/collect/remote.ts";
+const facts: RemoteFacts = { sshListening: true, hasAddress: true, hasRoute: true, dnsWorks: true, firewallActive: false, firewallAllowsSsh: false, mailDelivered: true, clockSynced: true, collectorUp: true, metricsUp: true, watchAccount: true, remoteLoginSeen: true, hardwareWatchdog: true };
+test("no firewall is a warning, not a reason to retire the machine; an active firewall that blocks SSH still fails", () => {
+  const none = assessRemote(facts);
+  expect(none.some((f) => f.severity === "fail")).toBe(false); expect(none.some((f) => /no firewall is active/.test(f.message))).toBe(true);
+  expect(assessRemote({ ...facts, firewallActive: true, firewallAllowsSsh: false }).some((f) => f.severity === "fail")).toBe(true);
+  expect(assessRemote({ ...facts, firewallActive: true, firewallAllowsSsh: true }).length).toBe(0);
+});
+test("the root verb list holds the read-only smart-read and the fleet verbs stay a subset", async () => {
+  const { rootVerbs, fleetVerbs } = await import("../src/update/sudoers.ts");
+  expect(rootVerbs).toContain("smart-read");
+  for (const v of fleetVerbs) expect(["upgrade", "test-now", "status"]).toContain(v);
+});

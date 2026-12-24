@@ -157,11 +157,15 @@ const parseFio = (text: string): FioRead | null => {
   } catch { return null; }
 };
 
+/** The last non-empty line of a log, for a failure message ("" when there is none). */
+const tailOf = (path: string): string => { try { const l = readFileSync(path, "utf8").trimEnd().split("\n").at(-1) ?? ""; return l === "" ? "" : ` (${l.slice(0, 160)})`; } catch { return ""; } };
+
 /** Installed machines only: one that cannot be managed over the network fails triage. */
 const remoteFindings = async (paths: Paths): Promise<readonly Finding[]> => {
   if (!existsSync(join(paths.etc, "installed"))) return [];
   let sent = false;
   try { sent = Number(querySql(join(paths.var, "ledger.db"), "select count(*) as n from oat_emails where status='sent'")[0]?.["n"] ?? 0) > 0; } catch { /* no ledger */ }
+  if (existsSync(join(paths.var, "mail.last-sent"))) sent = true;   // the outbox records its last accepted mail
   return assessRemote(await gatherRemote(sent));
 };
 
@@ -198,7 +202,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
     if (!o.email || /^(START|MIDDLE):/.test(subject)) return;   // a manual or weekly run sends the verdict and any heat alerts, not a mail per step
     const label = subject.startsWith("DONE: ") ? subject.slice(6).replaceAll("-", " ").toUpperCase() : subject;
     const subj = subjectFor(label, hostname(), []);
-    const d = await deliver(paths.var, mailCfg, subj, body, () => undefined, 0, 30_000, { ephemeral: !subject.startsWith("DONE"), expand: (x) => x.replace("{ip}", liveAddresses()[0] ?? "no network") });
+    const d = await deliver(paths.var, mailCfg, subj, body, () => undefined, 0, 30_000, { ephemeral: !subject.startsWith("DONE"), data: { runId: String(runId), depth: o.depth }, expand: (x) => x.replace("{ip}", liveAddresses()[0] ?? "no network") });
     const say = d === "sent" ? "sent" : d === "no-mail-config" ? "NOT sent: no usable mail.conf in ~/.config/device-ops (kept in the outbox)" : d === "rejected" ? "REJECTED by the mail service" : "queued: the mail service is unreachable, it will be retried";
     await t.log(d === "sent" ? "INFO" : "WARN", `email ${label}: ${say}`);
     if (subject.startsWith("DONE")) { endTick(); (d === "sent" ? sayOk : sayAsk)(`email: ${say}`); }
@@ -297,7 +301,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       if (prof.fast === null) await memDone;
       setStep("cpu");
       let memDoneFlag = false; void disksDone.then(() => { memDoneFlag = true; });
-      const t0 = Date.now(); let failed = false; let missingTool = false; let chunk = 0;
+      const t0 = Date.now(); let failed = false; let failWhy = ""; let missingTool = false; let chunk = 0;
       const fastP = prof.fast;
       const stillNeeded = (): boolean => {
         const el = Date.now() - t0;
@@ -312,14 +316,14 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
         if (Bun.which("stressapptest") !== null) jobs.push(startJob("stressapptest", "stressapptest", ["-s", String(secs), "-M", String(vm), "-m", String(inventory.cpu.threads), "-W"], join(logs, `stressapptest-${chunk}.log`)));
         const codes = await Promise.all(jobs.map((j) => j.exited));
         if (!wd.aborted && codes[0] === 127) missingTool = true;   // stress-ng could not start: not a verdict on the CPU
-        else if (!wd.aborted && codes.some((c) => c !== 0 && c !== 127)) failed = true;
+        else if (!wd.aborted && codes.some((c) => c !== 0 && c !== 127)) { failed = true; failWhy = jobs.map((j, i) => `${j.name} exit ${String(codes[i])}${tailOf(join(logs, j.name === "stress-ng" ? `stress-ng-${chunk}.log` : `stressapptest-${chunk}.log`))}`).join("; "); }
         chunk++;
       }
       const secs = seconds((Date.now() - t0) / 1000);
       if (wd.aborted) return { tag: "aborted", why: "overheated" };
       if (missingTool) return { tag: "not-run", why: "stress-ng could not be started (not installed or not found)" };
       const data: CpuResult = { seconds: secs, peakCpu: celsius(wd.current.peak), minMHz: null, throttleEvents: throttleCount() };
-      return failed ? { tag: "failed", data, why: "stress run exited with an error" } : { tag: "passed", data };
+      return failed ? { tag: "failed", data, why: `stress run exited with an error: ${failWhy}` } : { tag: "passed", data };
     };
 
     // ---- progress screen: one updating line every second, a block every 20 s ----

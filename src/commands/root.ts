@@ -13,8 +13,20 @@ export const rootCommand = async (paths: Paths, verb: string, runSoak: () => Pro
   const who = process.env["SUDO_USER"] ?? "unknown"; const from = process.env["SSH_CLIENT"]?.split(" ")[0] ?? "no ssh client";
   const line = `${who} ran "root ${verb}" from ${from}`;
   spawnSync("logger", ["-t", "device-ops-root", line]);                                  // journald: the audit trail on the machine
-  await sendNotice(paths, "DEVICE-OPS ROOT ACTION", `${line}.\n\nOnly the commands in /etc/sudoers.d/device-ops can be run this way; the result follows in its own mail where the action sends one.`);   // and one mail per action
+  if (verb !== "status" && verb !== "smart-read") await sendNotice(paths, "DEVICE-OPS ROOT ACTION", `${line}.\n\nOnly the commands in /etc/sudoers.d/device-ops can be run this way; the result follows in its own mail where the action sends one.`);   // and one mail per action
   return runVerb(paths, verb, runSoak);
+};
+
+/** Read-only: SMART of every whole disk, as one JSON object { "/dev/x": smartctl json }, for the account whose own run cannot talk to a disk's admin interface. */
+const smartRead = (): number => {
+  const l = spawnSync("lsblk", ["-dnpo", "NAME,TYPE"], { encoding: "utf8" });
+  const out: Record<string, unknown> = {};
+  for (const line of (l.stdout ?? "").split("\n")) {
+    const [name, type] = line.trim().split(/\s+/); if (name === undefined || type !== "disk") continue;
+    const r = spawnSync("smartctl", ["-a", "-j", name], { encoding: "utf8", timeout: 30_000 });
+    try { out[name] = JSON.parse(r.stdout ?? ""); } catch { /* no JSON for this disk */ }
+  }
+  console.log(JSON.stringify(out)); return 0;
 };
 
 const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<number>): Promise<number> => {
@@ -27,6 +39,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "soak-now": return runSoak();
     // The acceptance test belongs to the account (its state, ledger and reports): start it as that account in a detached unit, and read its status the same way. The unit runs the root-owned copy of the program (never an account-owned file with extra rights) and gets only what raw disk reads and SMART need: the `disk` group and CAP_SYS_RAWIO.
     case "test-now": { const r = spawnSync("/usr/bin/systemd-run", ["--unit=device-ops-acceptance", "--collect", `--uid=${ACCOUNT}`, `--gid=${GROUP}`, "-p", "SupplementaryGroups=disk", "-p", "AmbientCapabilities=CAP_SYS_RAWIO", `--setenv=HOME=${HOME}`, ROOT_BIN, "oat", "test", "--depth", "standard"], { stdio: "inherit" }); if (r.status === 0) console.log("the acceptance test runs as a unit named device-ops-acceptance; read it with `sudo device-ops root status`"); return r.status ?? 1; }
+    case "smart-read": return smartRead();
     case "status": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "status", "--json"], { stdio: "inherit" }).status ?? 1;
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["cat", "otelcol-contrib.service"]).status === 0 ? (spawnSync("/usr/bin/systemctl", ["restart", "otelcol-contrib.service"]).status ?? 1) : userSystemctl(["restart", "device-ops-otelcol.service"]);
     default: return assertNever(verb, "RootVerb");

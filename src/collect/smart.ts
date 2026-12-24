@@ -2,6 +2,7 @@
 import { bytes, celsius, percent } from "../core/brand.ts";
 import { dig, digNum } from "../core/decode.ts";
 import { describeExecError, run } from "../core/exec.ts";
+import { BIN } from "../update/sudoers.ts";
 import type { DiskIdentity, DiskKind, SmartReading } from "../domain/types.ts";
 
 const attr = (json: unknown, id: number): { readonly value: number | null; readonly raw: number } | null => {
@@ -42,10 +43,20 @@ export const decodeSmart = (j: unknown): SmartReading => {
   };
 };
 
+/** What a root run of smartctl says about every disk, fetched once through the account's own pinned sudo rule (`device-ops root smart-read`), for runs that are not root. */
+let viaRoot: Promise<Readonly<Record<string, unknown>> | null> | null = null;
+const smartViaRoot = (): Promise<Readonly<Record<string, unknown>> | null> => {
+  viaRoot ??= run("sudo", ["-n", BIN, "root", "smart-read"], { timeoutMs: 120_000 }).then((r) => { if (r.tag === "err") return null; try { const j: unknown = JSON.parse(r.value.stdout); return typeof j === "object" && j !== null && !Array.isArray(j) ? Object.fromEntries(Object.entries(j)) : null; } catch { return null; } });
+  return viaRoot;
+};
+
 export const readSmart = async (path: string): Promise<SmartReading> => {
   const r = await run("smartctl", ["-a", "-j", path], { timeoutMs: 30_000 });
-  if (r.tag === "err") return { tag: "unavailable", why: describeExecError(r.error) };
-  try { return decodeSmart(JSON.parse(r.value.stdout)); } catch { return { tag: "unavailable", why: "smartctl output was not JSON" }; }
+  const direct = ((): SmartReading => { if (r.tag === "err") return { tag: "unavailable", why: describeExecError(r.error) }; try { return decodeSmart(JSON.parse(r.value.stdout)); } catch { return { tag: "unavailable", why: "smartctl output was not JSON" }; } })();
+  if (direct.tag === "available" || process.getuid?.() === 0) return direct;
+  const all = await smartViaRoot();   // not root and no reading: ask root, read-only
+  const j = all?.[path];
+  return j === undefined ? direct : decodeSmart(j);
 };
 
 export const kindOf = (name: string, tran: string, rota: boolean): DiskKind =>

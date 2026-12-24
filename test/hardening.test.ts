@@ -72,7 +72,7 @@ test("every SQL string sent to osquery runs on the real osqueryi (skipped where 
 
 import { assessRemote, type RemoteFacts } from "../src/collect/remote.ts";
 describe("remote manageability gate", () => {
-  const good: RemoteFacts = { sshListening: true, hasAddress: true, hasRoute: true, dnsWorks: true, firewallAllowsSsh: true, mailDelivered: true, clockSynced: true, collectorUp: true, metricsUp: true, watchAccount: true, remoteLoginSeen: true, hardwareWatchdog: true };
+  const good: RemoteFacts = { sshListening: true, hasAddress: true, hasRoute: true, dnsWorks: true, firewallActive: true, firewallAllowsSsh: true, mailDelivered: true, clockSynced: true, collectorUp: true, metricsUp: true, watchAccount: true, remoteLoginSeen: true, hardwareWatchdog: true };
   test("a fully reachable machine has no findings", () => expect(assessRemote(good)).toEqual([]));
   test("no ssh, no mail or no address fails", () => {
     for (const bad of [{ sshListening: false }, { mailDelivered: false }, { hasAddress: false }, { dnsWorks: false }]) expect(assessRemote({ ...good, ...bad }).some((f) => f.severity === "fail" && f.code === "not-remotely-manageable")).toBe(true);

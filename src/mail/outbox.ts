@@ -1,6 +1,6 @@
 /** Durable mail delivery. A message is written (fsynced) to the outbox before the first attempt and removed only after the
  *  service accepted it, so a power cut, a missing network or a crash never loses a verdict. */
-import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeSync } from "node:fs";
+import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { send, type MailConfig } from "./mail.ts";
 import { captureCtx, liveAddresses, type Ctx } from "./compose.ts";
@@ -53,7 +53,7 @@ export const flush = async (varDir: string, mail: MailConfig, log: (m: string) =
     const ctx = q.ctx ?? captureCtx(), addrs = liveAddresses();   // the address is the one the machine has NOW
     const m = fleetMail({ messageId: q.id, subject, body: q.body, queuedAt: q.queuedAt, ctx, addresses: addrs, ...(q.data === undefined ? {} : { data: q.data }) }, new Date().toISOString());   // text, HTML and JSON from one source
     const r = await send(mail, subject, m.text, m.attachments, m.html);
-    if (r.tag === "ok") { rmSync(path, { force: true }); log(`email sent: ${subject}`); }
+    if (r.tag === "ok") { rmSync(path, { force: true }); try { writeFileSync(join(varDir, "mail.last-sent"), `${new Date().toISOString()}\n`); } catch { /* the marker is a convenience */ } log(`email sent: ${subject}`); }
     else if (r.error.tag === "send-failed" && r.error.permanent) { rejected.push(r.error.why); log(`email REJECTED (retrying cannot help): ${subject}: ${r.error.why}`); }
     else { waiting++; log(`email not sent (will retry): ${subject}: ${r.error.why}`); }
   }
