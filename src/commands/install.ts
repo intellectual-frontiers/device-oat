@@ -235,7 +235,8 @@ export const ensureCommand = async (binary: string, from: string | null = null):
   if (code === 0) userSystemctl(["daemon-reload"]);
   if (code === 0) for (const unit of ["device-ops-pgdbp.service", "device-ops-login-watch.service"]) userSystemctl(["try-restart", unit]);   // services that stay up run the program they started with: a new program or new tables need a restart
   if (code === 0) code = await forensicsMain("apply");   // crash evidence: persistent journal, heartbeat, boot ledger, clean-stop marker, watchdog
-  if (code === 0) writeMachineFacts();   // the serial and board are root-only: leave them where the account's mails can read them
+  if (code === 0) writeMachineFacts();
+  if (code === 0 && existsSync("/run/systemd/system")) quiet("systemctl", ["start", "--no-block", "device-ops-comply-root.service"]);   // every install, upgrade and ensure collects fresh compliance evidence now, so a change shows in the data at once   // the serial and board are root-only: leave them where the account's mails can read them
   return code;
 };
 
