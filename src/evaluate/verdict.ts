@@ -77,7 +77,7 @@ const machineFindings = (e: Evidence): { readonly findings: readonly Finding[]; 
     if (L !== undefined) {
       if (L.simulated) out.push(f("warn", "simulated-temperature", "a SIMULATED temperature was used: this was not a real heat test", m));
       if (L.noSensor && !L.fullRequested) out.push(f("warn", "load-reduced", "no temperature sensor: the CPU was tested at a fixed moderate load (50%), not full load", m));
-      else if (L.eased && L.avgLevel < 75 && !heatStop) out.push(f("warn", "load-reduced", `passed at reduced load: the CPU had to be eased to ${L.minLevel}% and averaged ${L.avgLevel}% of full load (comfort limit ${L.softCeiling} C). Cooling is weak: check dust, fan, heatsink and paste`, m));
+      else if (L.eased && L.avgLevel < 75 && !heatStop) out.push(f("warn", "load-reduced", `passed at reduced load: the CPU had to be eased to ${L.minLevel}% and averaged ${L.avgLevel}% of full load (comfort limit ${L.softCeiling} C). ${Number(t.peak) >= L.softCeiling + 3 ? "Cooling is weak: check dust, fan, heatsink and paste" : "The chip stayed well inside its own limit; the test simply ran gentler than designed. Clean the fan and vents if you want a full-load result"}`, m));
       else if (L.cap < 100) out.push(f("warn", "load-reduced", `the previous run lost power during the burn-in, so this run was capped at ${L.cap}% load`, m));
     }
     if (!heatStop && (t.throttleEvents ?? 0) > 0) out.push(f("warn", "throttling", `CPU thermal throttling ${t.throttleEvents} times`, m));

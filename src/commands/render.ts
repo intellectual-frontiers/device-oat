@@ -1,7 +1,7 @@
 /** Plain-text rendering of a Report, for the terminal and email. */
 import { toGiB } from "../core/brand.ts";
 import { assertNever } from "../core/result.ts";
-import type { Finding, Outcome, Report } from "../domain/types.ts";
+import type { Finding, Outcome, Report, SmartReading } from "../domain/types.ts";
 import { verdictLabel } from "../domain/types.ts";
 
 const lines = (title: string, fs: readonly Finding[]): string[] => fs.map((x) => `  - ${title}: ${x.message}`);
@@ -13,6 +13,14 @@ const outcome = <T>(label: string, o: Outcome<T>): string => {
     case "aborted": return o.why === "overheated" ? `  ${label}: NOT TESTED (stopped for heat)` : `  ${label}: aborted (${o.why})`;
     default: return assertNever(o, "Outcome");
   }
+};
+
+/** One line of SMART facts so a PASS can be audited: overall result, wear, spare, media errors, hours, temperature, unsafe shutdowns. */
+const smartLine = (sm: SmartReading | undefined): string => {
+  if (sm === undefined) return "not read";
+  if (sm.tag === "unavailable") return `not read: ${sm.why}`;
+  const n = sm.nvme;
+  return [`overall ${sm.overallPassed === null ? "unknown" : sm.overallPassed ? "PASSED" : "FAILED"}`, sm.wearPercent === null ? null : `wear ${sm.wearPercent}%`, n.availableSpare === null ? null : `spare ${n.availableSpare}% (threshold ${n.spareThreshold}%)`, `media errors ${n.mediaErrors}`, `critical warning ${n.criticalWarning}`, sm.powerOnHours === null ? null : `${sm.powerOnHours} h powered on`, sm.temperature === null ? null : `${sm.temperature} C`, n.unsafeShutdowns === null ? null : `${n.unsafeShutdowns} unsafe shutdowns`, `reallocated ${sm.reallocated}, pending ${sm.pending}, uncorrectable ${sm.uncorrectable}`].filter((x): x is string => x !== null).join(", ");
 };
 
 export const renderReport = (r: Report): string => {
@@ -37,6 +45,7 @@ export const renderReport = (r: Report): string => {
     `  kernel log: ${e.kernel.errorLines} hardware/storage error lines, ${e.kernel.machineChecks} machine checks`, "", "DISKS",
     ...r.disks.flatMap((d) => [
       `  ${d.disk.name}  ${d.verdict.toUpperCase()}  ${d.disk.kind.toUpperCase()}  ${toGiB(d.disk.sizeBytes).toFixed(1)} GiB  ${d.disk.model} ${d.disk.serial}  role ${d.disk.role.tag}`,
+      `    SMART ${smartLine(e.disks.find((x) => x.identity.name === d.disk.name)?.smart)}`,
     ]),
     ...(r.disks.length === 0 ? ["  (no disks found)"] : []),
   ];

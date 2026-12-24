@@ -288,7 +288,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       const id = latestRun(paths.runs);
       if (cmd.json) {
         const st = id === null ? null : loadState(join(paths.runs, id, "state.json"));
-        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: st?.tag === "finished", verdict: st?.tag === "finished" ? st.verdict : null, run: id, state: st, services: { collector: sh("systemctl is-active otelcol-contrib"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, at: new Date().toISOString(), report: (() => { try { return readFileSync(join(paths.var, "final.txt"), "utf8").slice(0, 12_000); } catch { return null; } })() }));
+        console.log(JSON.stringify({ host: sh("hostname"), addresses: sh("hostname -I").split(" ").filter((a) => a !== ""), uptime: sh("uptime -p"), finished: st?.tag === "finished", verdict: st?.tag === "finished" ? st.verdict : null, run: id, state: st, services: { collector: sh("systemctl is-active otelcol-contrib"), ssh: sh("systemctl is-active ssh") }, unsentEmails: pending(paths.var).length, at: new Date().toISOString(), report: (() => { try { const rid = id === null ? null : existsSync(join(paths.runs, id, "report.txt")) ? id : readdirSync(paths.runs).sort().reverse().find((d) => existsSync(join(paths.runs, d, "report.txt"))) ?? null; return readFileSync(rid === null ? join(paths.var, "final.txt") : join(paths.runs, rid, "report.txt"), "utf8").slice(0, 12_000); } catch { return null; } })() }));
         return 0;
       }
       const lines = [
