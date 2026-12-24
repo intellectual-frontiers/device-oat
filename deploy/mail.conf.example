@@ -3,7 +3,7 @@ MAIL_TO=you@your-domain.invalid
 MAIL_FROM=Device OAT Service <s-device-oat@your-domain.invalid>
 MAIL_SUBJECT_PREFIX=[Device OAT]
 # Default: a plain, unauthenticated SMTP relay on your private network (no secret on the machine). TLS is required automatically if you set SMTP_USER.
-#SMTP_URL=smtp://smtp.fcr.erga.fyi:25
+#SMTP_URL=smtp://smtp.your-domain.invalid:25
 # Authenticated SMTP (TLS is then required):
 #SMTP_URL=smtp://smtp.your-domain.invalid:587
 #SMTP_USER=

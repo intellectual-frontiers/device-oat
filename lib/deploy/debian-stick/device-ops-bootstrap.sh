@@ -1,13 +1,13 @@
 #!/bin/sh
 # device-ops-bootstrap.sh: run once as s-prime on a freshly installed machine.
 # Installs device-ops from the public GitHub release (sha256 checked), then `install` and `ensure`,
-# points the machine's own sendmail at the fleet mail relay, and runs a first interrogation.
+# points the machine's own sendmail at the mail relay the stick carries (or --relay), and runs a first interrogation.
 # Safe to run again. Options: --account NAME --group G --home DIR (passed to install), --relay HOST:PORT,
 # --authorize-key "ssh-ed25519 AAAA... comment" (a PUBLIC key allowed to log in as s-prime; repeatable), --mail-to ADDRESS, --mail-from ADDRESS, --hostname NAME (default: proposed-hostname in this folder), --release-url URL.
 set -eu
 REPO="intellectual-frontiers/device-ops"
 URL="https://github.com/$REPO/releases/latest/download"
-RELAY="smtp.fcr.erga.fyi:25"
+RELAY=""
 KEYS=""; MAIL_TO=""; MAIL_FROM=""; INSTALL_ARGS=""; HOSTNAME_WANTED=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -47,8 +47,10 @@ chmod +x "$work/$bin" "$work/$pgdbp"
 sudo "$work/$bin" install --from "$work" $INSTALL_ARGS
 # A box that trusts a fleet key lets that login upgrade device-ops without a password (this one command only).
 [ ! -s "$HOME/.ssh/authorized_keys" ] || sudo "$work/$bin" sudoers --allow-upgrade "$(id -un)"
-# Mail: the machine's own sendmail relays to the fleet mail server; device-ops only calls sendmail.
-if [ ! -x /usr/sbin/sendmail ]; then
+# Mail: the machine's own sendmail relays to the mail relay given by --relay or carried on the stick (~/relay); device-ops only calls sendmail.
+[ -n "$RELAY" ] || { [ -f "$HOME/relay" ] && RELAY="$(tr -d '\r\n ' < "$HOME/relay")"; } || true
+[ -n "$RELAY" ] || echo "no mail relay given (--relay HOST:PORT, or build the stick with --relay): device-ops mail waits in its outbox" >&2
+if [ ! -x /usr/sbin/sendmail ] && [ -n "$RELAY" ]; then
   host="${RELAY%:*}"
   sudo debconf-set-selections <<DEB
 postfix postfix/main_mailer_type select Satellite system

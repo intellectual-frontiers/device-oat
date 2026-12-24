@@ -45,7 +45,7 @@ export const stopService: string = lines("[Unit]", "Description=device-ops clean
 export const sshd: string = lines("# device-ops forensics F9", `Match User ${paths.account}`, "  PasswordAuthentication no", "  AuthenticationMethods publickey", `  ForceCommand ${run("shell")}`, "  AllowTcpForwarding no", "  X11Forwarding no", "  PermitTTY no");
 
 /** Opt-in: process starts, power settings and identity files, under keys. */
-export const auditRules: string = lines("# device-ops forensics F10: process starts, power settings and identity files", "-a always,exit -F arch=b64 -S execve -k fcr_exec", "-w /etc/systemd/logind.conf -p wa -k fcr_power", "-w /run/systemd/shutdown -p wa -k fcr_power", "-w /etc/passwd -p wa -k fcr_identity", "-w /etc/sudoers -p wa -k fcr_identity", "-w /etc/ssh/sshd_config -p wa -k fcr_identity");
+export const auditRules: string = lines("# device-ops forensics F10: process starts, power settings and identity files", "-a always,exit -F arch=b64 -S execve -k device_ops_exec", "-w /etc/systemd/logind.conf -p wa -k device_ops_power", "-w /run/systemd/shutdown -p wa -k device_ops_power", "-w /etc/passwd -p wa -k device_ops_identity", "-w /etc/sudoers -p wa -k device_ops_identity", "-w /etc/ssh/sshd_config -p wa -k device_ops_identity");
 
 /** Opt-in: kernel messages over UDP, to `target` as netconsole writes it. */
 export const netconsole = (target: string): string => lines("# device-ops forensics F10: kernel messages over UDP at a panic", `options netconsole netconsole=${target}`);

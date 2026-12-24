@@ -1,5 +1,5 @@
-// Builds the fleet installer image: an official Debian 13 netinst ISO plus the preseed and device-ops-bootstrap.sh.
-// Usage: bun make-iso.ts --iso debian-13-netinst.iso --sha512 <hex> --out device-ops-debian-13.iso [--mail-conf FILE] [--authorized-keys FILE]
+// Builds the installer image: an official Debian 13 netinst ISO plus the preseed and device-ops-bootstrap.sh.
+// Usage: bun make-iso.ts --iso debian-13-netinst.iso --sha512 <hex> --out device-ops-debian-13.iso [--mail-conf FILE] [--authorized-keys FILE] [--relay HOST:PORT]
 // Writing the result to a USB stick is a separate, deliberate step (`sudo dd`, Rufus or balenaEtcher).
 import { $ } from "bun";
 import { mkdtemp, readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
@@ -14,8 +14,8 @@ const arg = (name: string): string | null => {
   return i < 0 ? null : (process.argv[i + 1] ?? null);
 };
 
-const iso = arg("iso"), sha = arg("sha512"), out = arg("out"), mailConf = arg("mail-conf"), authorizedKeys = arg("authorized-keys");
-if (iso === null || sha === null || out === null) { console.error("usage: bun make-iso.ts --iso FILE --sha512 HEX --out FILE [--mail-conf FILE] [--authorized-keys FILE]"); process.exit(64); }
+const iso = arg("iso"), sha = arg("sha512"), out = arg("out"), mailConf = arg("mail-conf"), authorizedKeys = arg("authorized-keys"), relay = arg("relay");
+if (iso === null || sha === null || out === null) { console.error("usage: bun make-iso.ts --iso FILE --sha512 HEX --out FILE [--mail-conf FILE] [--authorized-keys FILE] [--relay HOST:PORT]"); process.exit(64); }
 
 const digest = createHash("sha512").update(new Uint8Array(await readFile(iso))).digest("hex");
 if (digest !== sha.toLowerCase()) { console.error("the ISO does not match the given sha512"); process.exit(1); }
@@ -29,6 +29,7 @@ await $`chmod -R u+w ${tree}`;
 await mkdir(join(tree, "device-ops"), { recursive: true });
 await writeFile(join(tree, "device-ops", "device-ops-bootstrap.sh"), (await readFile(join(here, "device-ops-bootstrap.sh"), "utf8")).replaceAll("\r", ""));   // LF only, whatever the checkout did
 if (mailConf !== null) await copyFile(mailConf, join(tree, "device-ops", "mail.conf"));
+if (relay !== null) await writeFile(join(tree, "device-ops", "relay"), `${relay}\n`);   // the mail relay of the site that builds the stick
 if (authorizedKeys !== null) await writeFile(join(tree, "device-ops", "authorized_keys"), (await readFile(authorizedKeys, "utf8")).replaceAll("\r", ""));   // public keys only
 
 // The preseed goes into the installer's initrd (a gzip'd cpio archive appended to the original).

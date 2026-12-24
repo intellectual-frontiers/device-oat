@@ -8,7 +8,7 @@ This repository releases two programs in one GitHub release: **`device-ops`** do
 
 ![Who owns what: s-prime, root, s-device-ops, the sudoers pin and the software on the machine](docs/diagrams/accounts.svg)
 
-The fleet installer stick (Debian 13, user `s-prime`, `device-ops-bootstrap.sh`) is built from [`lib/deploy/debian-slim-fcr`](lib/deploy/debian-slim-fcr/README.md).
+The installer stick (Debian 13, user `s-prime`, `device-ops-bootstrap.sh`) is built from [`lib/deploy/debian-stick`](lib/deploy/debian-stick/README.md).
 
 ## Install
 

@@ -1,10 +1,10 @@
-# debian-slim-fcr: the fleet installer stick
+# debian-stick: the installer stick
 
 A plain Debian 13 installer image that leaves one sudo user, `s-prime`, and `device-ops-bootstrap.sh` in its home.
 
 - `s-prime` and `root` start with the password `changeme`, expired: both must be changed at first login. `root` works on the console only (sshd refuses it).
 - The installer asks which disk to use when there are several and always shows its own "write the changes to disks?" question (default No); it never answers it for you. Choose the first menu entry (Enter): it installs unattended apart from that question. Ethernet with DHCP, UTC.
-- `./device-ops-bootstrap.sh` installs `device-ops` from the public GitHub release (sha256 checked), runs `install` and `ensure`, points the machine's own `sendmail` (postfix satellite) at the fleet relay `smtp.fcr.erga.fyi:25`, writes `mail.conf` and runs a first `device-ops oat interrogate`. It is safe to run again. Options: `--authorize-key "ssh-ed25519 ..."` (a public key allowed to log in as `s-prime`; the image can carry keys with `--authorized-keys FILE`), `--mail-to`, `--mail-from`, `--relay`, `--account/--group/--home`.
+- `./device-ops-bootstrap.sh` installs `device-ops` from the public GitHub release (sha256 checked), runs `install` and `ensure`, points the machine's own `sendmail` (postfix satellite) at the mail relay the image carries (`make-iso.ts --relay HOST:PORT`) or `--relay`, writes `mail.conf` and runs a first `device-ops oat interrogate`. It is safe to run again. Options: `--authorize-key "ssh-ed25519 ..."` (a public key allowed to log in as `s-prime`; the image can carry keys with `--authorized-keys FILE`), `--mail-to`, `--mail-from`, `--relay`, `--account/--group/--home`.
 
 Build the image (needs `xorriso`, `cpio`, `isolinux`, `openssl`, Bun):
 
