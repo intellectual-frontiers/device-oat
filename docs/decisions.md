@@ -783,3 +783,13 @@ Decision: Its exact purpose and nature, by itself. fleet-message.json (schemaVer
 Owner's words: the problem with the JSON attachments I'm seeing in the emails right now is that there's no "nature" key which describes the purpose of the email, have you creatively prepared the JSON so that just looking at the JSON tells an agent in the future the exact purpose and nature of the message? remember, we're treating email as a message queue (MQ) and it has three formats: text backup for non-HTML email clients, HTML primary for humans which is beautiful and easy to read and JSON attachment which serves as the MQ payload
 
 Check: NOT YET BUILT: a VM test where the mail in the fleet inbox carries fleet-message.json whose nature.type matches the message and validates against the shipped schema
+
+## dec-74: What should device-ops and device-query give the estate queries and the operators that they have to guess today?
+
+2026-12-24 · scope: device, specs · articles: art-no-secrets
+
+Decision: Spec 032 records the findings. Built now: a ledger catalog with a contract version, views for the newest result, what fails and what evidence is missing, `oat_meta` and `oat_expected`, a certificate rotation record, and typed records for the mail's database announcement and for `root db-access`. Open, each a requirement of spec 032: reader password and certificate rotation verbs, a pushed evidence mail, evidence retention policy, a typed status, an enrolment record, controls that probe what they claim, rollback-safe ledger versions, and the estate library's contract check, pinning rule and accepted-risk list.
+
+Owner's words: Do an adversarial review of device-ops and device-query to see what else should be put into those libraries to make it easier for the estate queries and fleet operators to do their jobs. Be sure everything is strongly typed and in ontology, specs and code not your working memory.
+
+Check: `bun test test/estate-contract.test.ts`

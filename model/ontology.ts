@@ -482,6 +482,46 @@ export const concepts: readonly Concept[] = [
     requirements: [],
     decisions: ["dec-18"],
   },
+  {
+    id: "concept-ledger-relation",
+    name: "Ledger relation",
+    definition: "One table or view of the ledger that a reader on another machine may ask for: its grain, purpose, audience and typed columns. The catalog carries a contract version that is raised only when a column goes or changes meaning.",
+    source: "spec 032 FR-001; src/ledger/contract.ts",
+    code: { module: "src/ledger/contract.ts", type: "LedgerRelation" },
+    variants: null,
+    requirements: ["032-FR-001"],
+    decisions: ["dec-74"],
+  },
+  {
+    id: "concept-tls-info",
+    name: "Certificate facts",
+    definition: "What a gatherer needs to keep trusting a device: the fingerprint of its self-signed certificate, when it ends, and, after a rotation, the fingerprint it replaced and when.",
+    source: "spec 032 FR-003; src/install/tls.ts",
+    code: { module: "src/install/tls.ts", type: "TlsInfo" },
+    variants: null,
+    requirements: ["032-FR-003"],
+    decisions: ["dec-74"],
+  },
+  {
+    id: "concept-device-query-announcement",
+    name: "Device-query announcement",
+    definition: "The record in a fleet mail's data that says where a device's database is, which certificate to pin and which ledger contract it speaks. It holds no secret.",
+    source: "spec 032 FR-004; src/install/dbaccess.ts",
+    code: { module: "src/install/dbaccess.ts", type: "DeviceQueryAnnouncement" },
+    variants: null,
+    requirements: ["032-FR-004"],
+    decisions: ["dec-74"],
+  },
+  {
+    id: "concept-db-access",
+    name: "Database access record",
+    definition: "The one JSON record `root db-access` prints for the one who may log in: the reader login, the ledger contract version and the certificate. The only record that holds a secret.",
+    source: "spec 032 FR-005; src/install/dbaccess.ts",
+    code: { module: "src/install/dbaccess.ts", type: "DbAccess" },
+    variants: null,
+    requirements: ["032-FR-005"],
+    decisions: ["dec-74"],
+  },
 ];
 
 export const relations: readonly Relation[] = [
@@ -523,6 +563,8 @@ export const relations: readonly Relation[] = [
   { id: "rel-soc2-view", from: "concept-soc2-report-view", kind: "refers-to", to: "concept-control-run-result", words: "SOC 2 is a report view over the same control results (planned).", codeField: null },
   { id: "rel-decision-article", from: "concept-decision", kind: "refers-to", to: "concept-article", words: "A decision cites the articles it bears on.", codeField: "articles" },
   { id: "rel-requirement-spec", from: "concept-requirement", kind: "refers-to", to: "concept-spec", words: "A requirement belongs to a spec (the number in its id).", codeField: null },
+  { id: "rel-announcement-tls", from: "concept-device-query-announcement", kind: "refers-to", to: "concept-tls-info", words: "An announcement carries the certificate facts of the device (flattened into its tls fields).", codeField: null },
+  { id: "rel-db-access-tls", from: "concept-db-access", kind: "has-one", to: "concept-tls-info", words: "A database access record carries the certificate facts.", codeField: "tls" },
 ];
 
 export const coverage: readonly Coverage[] = [

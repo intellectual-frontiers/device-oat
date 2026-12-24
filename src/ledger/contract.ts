@@ -1,0 +1,55 @@
+/**
+ * What the ledger offers to a reader on another machine (spec 032): every relation by name, kind, columns and purpose, as typed data. The estate library mounts a device through device-query and must know which relations exist, which are tables and which are views, and which are kept for the elevated role only, without guessing from a sample. The ledger's DDL, the osquery ATC fragment and this catalog are held in step by a test, so none can change alone. `bun src/ledger/contract.ts` rewrites src/install/osquery-atc.json from the catalog.
+ *
+ * @module
+ */
+import { writeFileSync } from "node:fs";
+
+/** Raised only when a column is removed or changes meaning; adding a relation or a column does not raise it. A reader checks it before it mounts. */
+export const LEDGER_CONTRACT_VERSION = 1;
+
+export type ColumnType = "text" | "integer" | "real";
+export interface LedgerColumn { readonly name: string; readonly type: ColumnType }
+export type RelationKindOf = "table" | "view";
+/** Who may read the rows: `reader` is the read-only login, `elevated` only the elevated role (device-query refuses the rest). */
+export type RelationAudience = "reader" | "elevated";
+export interface LedgerRelation {
+  readonly name: `oat_${string}`;
+  readonly kind: RelationKindOf;
+  /** One row per what, in words. */
+  readonly grain: string;
+  readonly purpose: string;
+  readonly audience: RelationAudience;
+  readonly columns: readonly LedgerColumn[];
+}
+
+const t = (name: string): LedgerColumn => ({ name, type: "text" });
+const i = (name: string): LedgerColumn => ({ name, type: "integer" });
+const r = (name: string): LedgerColumn => ({ name, type: "real" });
+
+const controlColumns: readonly LedgerColumn[] = [t("run_id"), t("at"), t("control_id"), t("title"), t("result"), t("evidence"), t("nist80053"), t("iso27001"), t("soc2"), t("remediation")];
+const snapshotColumns: readonly LedgerColumn[] = [t("run_id"), t("at"), t("query_name"), t("soc2"), i("row_count"), t("rows_json")];
+
+// @satisfies 032-FR-001
+export const LEDGER_RELATIONS: readonly LedgerRelation[] = [
+  { name: "oat_runs", kind: "table", grain: "one acceptance run", purpose: "When a run started and finished, how deep it went and its verdict.", audience: "reader", columns: [t("run_id"), t("started_at"), t("finished_at"), t("depth"), t("machine_id"), t("verdict")] },
+  { name: "oat_findings", kind: "table", grain: "one finding of a run", purpose: "What a run found wrong (fail) or doubtful (warn).", audience: "reader", columns: [t("run_id"), t("severity"), t("code"), t("subject"), t("message"), t("trace_id")] },
+  { name: "oat_components", kind: "table", grain: "one component seen in a phase of a run", purpose: "The parts of the machine before, during and after a run, to see a part that changed.", audience: "reader", columns: [t("run_id"), t("phase"), t("kind"), t("component_id"), t("detail")] },
+  { name: "oat_emails", kind: "table", grain: "one mail the machine queued", purpose: "Which mails were queued, sent or rejected.", audience: "reader", columns: [t("at"), t("subject"), t("status")] },
+  { name: "oat_flight", kind: "table", grain: "one sample of the flight recorder (a ring of the newest)", purpose: "Load, temperature and free memory during a run.", audience: "reader", columns: [t("at"), t("run_id"), t("step"), r("load1"), r("cpu_c"), i("mem_free_mib"), i("devices")] },
+  { name: "oat_controls", kind: "table", grain: "one control result in one comply run", purpose: "The history of every compliance control: result, evidence, framework ids (NIST, ISO, SOC 2) and the fix.", audience: "reader", columns: controlColumns },
+  { name: "oat_snapshots", kind: "table", grain: "one osquery pack query in one comply run", purpose: "What osquery saw, as JSON rows, with the SOC 2 criteria it evidences.", audience: "reader", columns: snapshotColumns },
+  { name: "oat_snapshots_restricted", kind: "table", grain: "one restricted query in one comply run", purpose: "Snapshots whose rows only the elevated role may read (password ageing).", audience: "elevated", columns: snapshotColumns },
+  { name: "oat_meta", kind: "table", grain: "one fact about this ledger or device", purpose: "Contract version, device-ops version, machine id, certificate fingerprint and expiry, when it rotated, when evidence was last ingested.", audience: "reader", columns: [t("key"), t("value"), t("at")] },
+  { name: "oat_expected", kind: "table", grain: "one control or snapshot query the device must evidence", purpose: "What evidence is expected, so a query can tell evidence that is missing from evidence that is fine.", audience: "reader", columns: [t("kind"), t("name"), t("soc2")] },
+  { name: "oat_controls_latest", kind: "view", grain: "one control, its newest result", purpose: "The current state of every control, without a window function in the query.", audience: "reader", columns: controlColumns },
+  { name: "oat_failing", kind: "view", grain: "one control whose newest result is not pass", purpose: "What is wrong now (fail or unknown).", audience: "reader", columns: controlColumns },
+  { name: "oat_coverage", kind: "view", grain: "one expected control or snapshot query", purpose: "Expected evidence with the time and result of the newest one; last_at is null where none was ever collected.", audience: "reader", columns: [t("kind"), t("name"), t("soc2"), t("last_at"), t("last_result"), i("rows")] },
+];
+
+/** The osquery ATC fragment of the catalog: every relation is exposed in place, read from the ledger file. */
+export const atcFragment = (): { readonly auto_table_construction: { readonly [name: string]: { readonly query: string; readonly path: string; readonly columns: readonly string[]; readonly platform: "linux" } } } => ({
+  auto_table_construction: Object.fromEntries(LEDGER_RELATIONS.map((rel) => { const cols = rel.columns.map((c) => c.name); return [rel.name, { query: `select ${cols.join(", ")} from ${rel.name}`, path: "@LEDGER@", columns: cols, platform: "linux" as const }]; })),
+});
+
+if (import.meta.main) { writeFileSync(new URL("../install/osquery-atc.json", import.meta.url), `${JSON.stringify(atcFragment(), null, 2)}\n`); console.log(`${LEDGER_RELATIONS.length} relations written to src/install/osquery-atc.json`); }

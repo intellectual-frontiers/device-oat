@@ -104,6 +104,73 @@
         "rows_json"
       ],
       "platform": "linux"
+    },
+    "oat_meta": {
+      "query": "select key, value, at from oat_meta",
+      "path": "@LEDGER@",
+      "columns": [
+        "key",
+        "value",
+        "at"
+      ],
+      "platform": "linux"
+    },
+    "oat_expected": {
+      "query": "select kind, name, soc2 from oat_expected",
+      "path": "@LEDGER@",
+      "columns": [
+        "kind",
+        "name",
+        "soc2"
+      ],
+      "platform": "linux"
+    },
+    "oat_controls_latest": {
+      "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from oat_controls_latest",
+      "path": "@LEDGER@",
+      "columns": [
+        "run_id",
+        "at",
+        "control_id",
+        "title",
+        "result",
+        "evidence",
+        "nist80053",
+        "iso27001",
+        "soc2",
+        "remediation"
+      ],
+      "platform": "linux"
+    },
+    "oat_failing": {
+      "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from oat_failing",
+      "path": "@LEDGER@",
+      "columns": [
+        "run_id",
+        "at",
+        "control_id",
+        "title",
+        "result",
+        "evidence",
+        "nist80053",
+        "iso27001",
+        "soc2",
+        "remediation"
+      ],
+      "platform": "linux"
+    },
+    "oat_coverage": {
+      "query": "select kind, name, soc2, last_at, last_result, rows from oat_coverage",
+      "path": "@LEDGER@",
+      "columns": [
+        "kind",
+        "name",
+        "soc2",
+        "last_at",
+        "last_result",
+        "rows"
+      ],
+      "platform": "linux"
     }
   }
 }

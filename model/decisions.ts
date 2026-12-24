@@ -731,4 +731,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-no-secrets"],
     check: { kind: "unbuilt", what: "a VM test where the mail in the fleet inbox carries fleet-message.json whose nature.type matches the message and validates against the shipped schema" },
   },
+  {
+    id: "dec-74",
+    date: "2026-12-24",
+    question: "What should device-ops and device-query give the estate queries and the operators that they have to guess today?",
+    answer: "Spec 032 records the findings. Built now: a ledger catalog with a contract version, views for the newest result, what fails and what evidence is missing, `oat_meta` and `oat_expected`, a certificate rotation record, and typed records for the mail's database announcement and for `root db-access`. Open, each a requirement of spec 032: reader password and certificate rotation verbs, a pushed evidence mail, evidence retention policy, a typed status, an enrolment record, controls that probe what they claim, rollback-safe ledger versions, and the estate library's contract check, pinning rule and accepted-risk list.",
+    ownersWords: "Do an adversarial review of device-ops and device-query to see what else should be put into those libraries to make it easier for the estate queries and fleet operators to do their jobs. Be sure everything is strongly typed and in ontology, specs and code not your working memory.",
+    scope: ["device", "specs"],
+    articles: ["art-no-secrets"],
+    check: { kind: "command", run: "bun test test/estate-contract.test.ts" },
+  },
 ];

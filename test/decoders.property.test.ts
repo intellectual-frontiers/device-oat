@@ -12,6 +12,7 @@ import { parseFwupd } from "../src/commands/firmware.ts";
 import { array, bool, nullable, num, object, orElse, str } from "../src/core/decode.ts";
 import { loadConfig, type Config } from "../src/core/config.ts";
 import { parseMailConf } from "../src/mail/mail.ts";
+import { announcementOf, dbAccessOf, parseAnnouncement, parseDbAccess } from "../src/install/dbaccess.ts";
 import { parseFleetMessage, toFleetMessage } from "../src/mail/fleet-message.ts";
 import { decodeRows } from "../src/osq/query.ts";
 import { loadState } from "../src/run/state.ts";
@@ -56,6 +57,17 @@ describe("decoder properties", () => {
   });
   test("prop-fleet-message-total", async () => {
     await property("prop-fleet-message-total", fc.jsonValue(), (j) => { const r = parseFleetMessage(j); return r.tag === "ok" || r.tag === "err"; });
+  });
+  test("prop-device-query-record-round-trip", async () => {
+    await property("prop-device-query-record-round-trip", fc.record({ host: word, fp: word, user: word }), (v) => {
+      const tls = { fingerprintSha256: v.fp, notAfter: "2030-01-01T00:00:00.000Z", previousFingerprintSha256: "", rotatedAt: "" };
+      const a = announcementOf(v.host, "10.0.0.1", tls), d = dbAccessOf({ user: v.user, password: "p" }, v.host, "PEM", tls);
+      const ra = parseAnnouncement(JSON.parse(JSON.stringify(a))), rd = parseDbAccess(JSON.parse(JSON.stringify(d)));
+      return ra.tag === "ok" && JSON.stringify(ra.value) === JSON.stringify(a) && rd.tag === "ok" && JSON.stringify(rd.value) === JSON.stringify(d);
+    });
+  });
+  test("prop-device-query-record-total", async () => {
+    await property("prop-device-query-record-total", fc.jsonValue(), (j) => { const a = parseAnnouncement(j), d = parseDbAccess(j); return (a.tag === "ok" || a.tag === "err") && (d.tag === "ok" || d.tag === "err"); });
   });
   test("prop-smart-total", async () => {
     await property("prop-smart-total", fc.jsonValue(), (j) => { const r = decodeSmart(j); return r.tag === "available" || r.tag === "unavailable"; });

@@ -6,6 +6,8 @@ import { err, ok, type Result } from "../core/result.ts";
 import { toneOf, leadFor, renderMail, type Ctx, type Tone } from "./compose.ts";
 import type { Attachment } from "./mail.ts";
 import { VERSION } from "../version.ts";
+import { announcementOf, announcementSchema } from "../install/dbaccess.ts";
+import { noTlsInfo } from "../install/tls.ts";
 
 export const FLEET_MESSAGE_SCHEMA_VERSION = 2;
 export const FLEET_MESSAGE_FILENAME = "fleet-message.json";
@@ -103,6 +105,7 @@ export interface Source { readonly relatesTo?: string; readonly messageId: strin
 export const toFleetMessage = (s: Source, sentAt: string): FleetMessage => {
   const label = s.subject.split(" | ")[0] ?? s.subject;
   const lead = leadFor(s.subject), severity = toneOf(s.subject), kind = kindOf(label);
+  const tls = s.ctx.dbTls ?? { ...noTlsInfo, fingerprintSha256: s.ctx.dbTlsFingerprint ?? "" };
   const runId = typeof s.data?.["runId"] === "string" ? s.data["runId"] : null, machineId = s.ctx.machineId ?? "";
   return {
     schema: "fleet-message", schemaVersion: FLEET_MESSAGE_SCHEMA_VERSION, messageId: s.messageId, kind, label, severity, nature: natureOf(label, severity),
@@ -110,7 +113,7 @@ export const toFleetMessage = (s: Source, sentAt: string): FleetMessage => {
     source: { program: "device-ops", version: VERSION },
     machine: { machineId, name: s.ctx.host, addresses: s.addresses, model: s.ctx.model, serial: s.ctx.serial, mac: s.ctx.mac, bios: s.ctx.bios, sshHostKeyFingerprint: s.ctx.fingerprint },
     summary: lead === null ? null : { what: lead.what, steps: lead.steps },
-    body: s.body.trim(), data: { ...(s.data ?? {}), ...((s.ctx.dbTlsFingerprint ?? "") === "" ? {} : { deviceQuery: { host: s.ctx.host, address: s.addresses[0] ?? "", port: 5433, database: "device", user: "device", tlsFingerprintSha256: s.ctx.dbTlsFingerprint ?? "", passwordAndCertificate: "ssh <fleet login>@<host> sudo device-ops root db-access", clients: "DBeaver or psql with sslmode=verify-full and that certificate, or an SSH tunnel to 127.0.0.1:5433", readme: "Open it in DBeaver (or psql) from another machine" } }) },
+    body: s.body.trim(), data: { ...(s.data ?? {}), ...(tls.fingerprintSha256 === "" ? {} : { deviceQuery: { ...announcementOf(s.ctx.host, s.addresses[0] ?? "", tls) } }) },
   };
 };
 
@@ -147,7 +150,7 @@ export const fleetMessageSchema: { readonly [k: string]: Json } = {
     machine: { type: "object", additionalProperties: false, required: ["machineId", "name", "addresses", "model", "serial", "mac", "bios", "sshHostKeyFingerprint"], properties: { machineId: str, name: str, addresses: { type: "array", items: str }, model: str, serial: str, mac: str, bios: str, sshHostKeyFingerprint: str } },
     summary: { oneOf: [{ type: "null" }, { type: "object", additionalProperties: false, required: ["what", "steps"], properties: { what: str, steps: { type: "array", items: str } } }] },
     body: str,
-    data: { type: "object", description: "Typed facts attached by the sender; values are JSON." },
+    data: { type: "object", description: "Typed facts attached by the sender; values are JSON.", properties: { deviceQuery: announcementSchema } },
   },
 };
 

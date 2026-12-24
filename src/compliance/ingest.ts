@@ -5,6 +5,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { openLedger } from "../ledger/ledger.ts";
+import { type MetaFacts, systemMetaFacts, writeMeta } from "../ledger/meta.ts";
 import { criteriaOfControl, criteriaOfQuery, restrictedQueries } from "./soc2.ts";
 
 type Obj = { readonly [k: string]: unknown };
@@ -24,7 +25,7 @@ const records = (file: string): readonly { readonly at: string; readonly a: Obj 
 };
 
 /** Reads the two evidence files and inserts what the ledger does not hold yet. */
-export const ingestEvidence = (ledgerPath: string, checksFile: string, snapshotFile: string): Ingested => {
+export const ingestEvidence = (ledgerPath: string, checksFile: string, snapshotFile: string, facts: MetaFacts = systemMetaFacts()): Ingested => {
   const led = openLedger(ledgerPath);
   try {
     let controls = 0, snapshots = 0;
@@ -44,6 +45,7 @@ export const ingestEvidence = (ledgerPath: string, checksFile: string, snapshotF
         snapshots += Number(insert.run(str(a["run.id"]), at, name, criteriaOfQuery(name).join(","), Number(a["rows"] ?? 0), str(a["data"])).changes);
       }
     })();
+    writeMeta(led.db, facts);
     return { controls, snapshots };
   } finally { led.close(); }
 };

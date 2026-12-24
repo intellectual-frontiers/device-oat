@@ -4,7 +4,7 @@
  * @module
  */
 import { X509Certificate } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, networkInterfaces } from "node:os";
 import { spawnSync } from "node:child_process";
 import { ACCOUNT, GROUP, HOME } from "../update/sudoers.ts";
@@ -12,6 +12,36 @@ import { ACCOUNT, GROUP, HOME } from "../update/sudoers.ts";
 export const TLS_DIR: string = `${HOME}/.config/device-ops/tls`;
 export const TLS_CERT: string = `${TLS_DIR}/server.crt`;
 export const TLS_KEY: string = `${TLS_DIR}/server.key`;
+/** Public facts about the certificate that came before the current one (fingerprints only, never a key). */
+export const TLS_HISTORY: string = `${TLS_DIR}/rotation.json`;
+
+/** What a gatherer must know to keep trusting a device: the fingerprint it pinned, when that certificate ends, and, after a rotation, which fingerprint it replaced and when. Empty strings where unknown. */
+export interface TlsInfo {
+  readonly fingerprintSha256: string;
+  /** ISO time the certificate stops being valid. */
+  readonly notAfter: string;
+  readonly previousFingerprintSha256: string;
+  /** ISO time the current certificate was made in place of the previous one; empty if it is the first. */
+  readonly rotatedAt: string;
+}
+export const noTlsInfo: TlsInfo = { fingerprintSha256: "", notAfter: "", previousFingerprintSha256: "", rotatedAt: "" };
+
+const isObj = (v: unknown): v is { readonly [k: string]: unknown } => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Pure: the certificate's own facts joined with what the rotation file recorded (a rotation record counts only when the certificate it names as current is this one). */
+// @satisfies 032-FR-003
+export const tlsInfoOf = (pem: string, history: unknown): TlsInfo => {
+  const c = new X509Certificate(pem), fp = c.fingerprint256;
+  const h = isObj(history) && history["currentFingerprintSha256"] === fp ? history : null;
+  return { fingerprintSha256: fp, notAfter: new Date(c.validTo).toISOString(), previousFingerprintSha256: typeof h?.["previousFingerprintSha256"] === "string" ? h["previousFingerprintSha256"] : "", rotatedAt: typeof h?.["rotatedAt"] === "string" ? h["rotatedAt"] : "" };
+};
+
+/** Reads the certificate and the rotation file; the empty info where there is no certificate. */
+export const readTlsInfo = (cert: string = TLS_CERT, history: string = TLS_HISTORY): TlsInfo => {
+  let pem = ""; try { pem = readFileSync(cert, "utf8"); } catch { return noTlsInfo; }
+  let h: unknown = null; try { h = JSON.parse(readFileSync(history, "utf8")); } catch { /* no rotation yet */ }
+  try { return tlsInfoOf(pem, h); } catch { return noTlsInfo; }
+};
 
 /** The names and addresses the certificate answers for: the machine's name, `localhost`, and every IPv4 address it has. No IPv6 address is listed: libpq 17 refuses a certificate with an IPv16 entry under verify-full ("IP address with invalid length 16"), and the name or an IPv4 address reaches the device. */
 export const certNames = (host: string, addresses: readonly string[]): readonly string[] => [...new Set([`DNS:${host}`, "DNS:localhost", "IP:127.0.0.1", ...addresses.filter((a) => !a.includes(":")).map((a) => `IP:${a}`)])];
@@ -36,8 +66,11 @@ export const ensureTlsCert = (): number => {
   const made = spawnSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key, "-out", cert, "-days", "3650", "-subj", `/CN=${host}/O=device-ops`, "-addext", `subjectAltName=${certNames(host, addresses()).join(",")}`], { stdio: "ignore" });
   if (made.status !== 0) { rmSync(key, { force: true }); rmSync(cert, { force: true }); console.error("device-query TLS: openssl could not make the certificate (is openssl installed?)"); return made.status ?? 1; }
   chmodSync(key, 0o600); chmodSync(cert, 0o644);
+  const before = existsSync(TLS_CERT) ? readTlsInfo().fingerprintSha256 : "";
   renameSync(key, TLS_KEY); renameSync(cert, TLS_CERT);
-  for (const p of [TLS_DIR, TLS_KEY, TLS_CERT]) spawnSync("chown", [`${ACCOUNT}:${GROUP}`, p]);
+  const now = fingerprintOf(readFileSync(TLS_CERT, "utf8"));
+  try { writeFileSync(TLS_HISTORY, `${JSON.stringify({ currentFingerprintSha256: now, previousFingerprintSha256: before, rotatedAt: before === "" ? "" : new Date().toISOString() })}\n`, { mode: 0o644 }); } catch { /* the certificate still works without its history */ }
+  for (const p of [TLS_DIR, TLS_KEY, TLS_CERT, TLS_HISTORY]) spawnSync("chown", [`${ACCOUNT}:${GROUP}`, p]);
   console.log(`device-query TLS: made a certificate for ${host} (SHA-256 ${fingerprintOf(readFileSync(TLS_CERT, "utf8"))})`);
   return 0;
 };

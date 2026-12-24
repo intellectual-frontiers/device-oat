@@ -2,7 +2,8 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { TLS_CERT, fingerprintOf } from "../install/tls.ts";
+import { TLS_CERT, readTlsInfo } from "../install/tls.ts";
+import { dbAccessOf, readerLogin } from "../install/dbaccess.ts";
 import { type Paths } from "../core/paths.ts";
 import { ACCOUNT, BIN, GROUP, HOME, ROOT_BIN, isRootVerb, rootVerbs, type RootVerb } from "../update/sudoers.ts";
 import { upgradeCommand, upgradePackagesCommand } from "./updatecmd.ts";
@@ -35,15 +36,10 @@ const smartRead = (): number => {
 /** How to log in to device-query as its READ-ONLY role: loopback address, port, database, user and password, as one JSON line. The elevated role is never printed. This is the only verb that shows a secret; its use is mailed. */
 const dbAccess = (): number => {
   let text = ""; try { text = readFileSync(`${HOME}/.config/device-ops/pgdbp.env`, "utf8"); } catch { console.error("device-ops root db-access: pgdbp.env not found (run `ensure`)"); return 1; }
-  const kv = Object.fromEntries(text.split("\n").flatMap((l) => { const m = /^([A-Z_]+)=(.*)$/.exec(l); return m?.[1] === undefined || m[2] === undefined ? [] : [[m[1], m[2]] as const]; }));
-  const user = kv["DEVICE_PGDBP_USER"], password = kv["DEVICE_PGDBP_PASSWORD"];
-  if (user === undefined || password === undefined) { console.error("device-ops root db-access: no reader login in pgdbp.env"); return 1; }
+  const login = readerLogin(text);
+  if (login.tag === "err") { console.error(`device-ops root db-access: ${login.error}`); return 1; }
   let certificate = ""; try { certificate = readFileSync(TLS_CERT, "utf8"); } catch { /* no certificate yet: the loopback login still works */ }
-  console.log(JSON.stringify({
-    role: "reader (read-only)", database: "device", user, password, port: 5433,
-    fromOtherMachines: { host: hostname(), sslmode: "verify-full", note: "TLS is required; give the certificate below as sslrootcert (or accept its fingerprint), or use sslmode=require to encrypt without checking who answers", fingerprintSha256: certificate === "" ? "" : fingerprintOf(certificate), certificate },
-    fromThisMachineOrThroughATunnel: { host: "127.0.0.1", sslmode: "disable or prefer" },
-  })); return 0;
+  console.log(JSON.stringify(dbAccessOf(login.value, hostname(), certificate, readTlsInfo()))); return 0;
 };
 
 const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<number>): Promise<number> => {

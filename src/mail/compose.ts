@@ -3,14 +3,14 @@ import { biosLine, readFirmwareFacts } from "../collect/firmware-facts.ts";
  *  with a plain-text fallback, and every mail carries the machine's identity and how to reach it, so an alert makes sense on its own. Pure except `captureCtx`. */
 import { ACCOUNT } from "../update/sudoers.ts";
 import { factFromFile } from "../compliance/extra.ts";
-import { TLS_CERT, fingerprintOf } from "../install/tls.ts";
+import { TLS_CERT, type TlsInfo, fingerprintOf, readTlsInfo } from "../install/tls.ts";
 import { networkInterfaces, hostname } from "node:os";
 import { readFileSync } from "node:fs";
 
 /** The SHA-256 fingerprint of the certificate device-query answers TLS with, empty where there is none or it cannot be read. */
 const dbTlsFingerprint = (): string => { try { return fingerprintOf(readFileSync(TLS_CERT, "utf8")); } catch { return ""; } };
 
-export interface Ctx { readonly machineId?: string; readonly host: string; readonly model: string; readonly serial: string; readonly mac: string; readonly fingerprint: string; readonly dbTlsFingerprint?: string; readonly bios: string; readonly at: string }
+export interface Ctx { readonly machineId?: string; readonly host: string; readonly model: string; readonly serial: string; readonly mac: string; readonly fingerprint: string; readonly dbTlsFingerprint?: string; readonly dbTls?: TlsInfo; readonly bios: string; readonly at: string }
 export type Tone = "ok" | "warn" | "bad" | "info";
 
 const dmi = (f: string): string => { try { const v = readFileSync(`/sys/class/dmi/id/${f}`, "utf8").trim(); if (v !== "") return v; } catch { /* root only */ } return factFromFile(f); };   // the account cannot read the serial: root leaves it in machine-facts.json
@@ -20,7 +20,7 @@ export const captureCtx = (): Ctx => {
   if (cached !== null) return { ...cached, at: new Date().toISOString() };
   const nic = Object.values(networkInterfaces()).flatMap((l) => l ?? []).find((a) => !a.internal && a.mac !== "00:00:00:00:00:00");
   const fp = (() => { try { const r = Bun.spawnSync(["ssh-keygen", "-lf", "/etc/ssh/ssh_host_ed25519_key.pub"], { stdout: "pipe", stderr: "ignore", timeout: 3000 }); return r.stdout.toString().trim().split(" ")[1] ?? ""; } catch { return ""; } })();
-  cached = { machineId: (() => { try { return readFileSync("/etc/machine-id", "utf8").trim(); } catch { return ""; } })(), host: process.env["OAT_HOST"] ?? hostname(), model: `${dmi("sys_vendor")} ${dmi("product_name")}`.trim(), serial: /^(none|default|tobefilled|systemserial|notspecified|unknown|0+$|123456789)/.test(dmi("product_serial").toLowerCase().replace(/[^a-z0-9]/g, "")) ? "" : dmi("product_serial"), mac: nic?.mac ?? "", fingerprint: fp, dbTlsFingerprint: dbTlsFingerprint(), bios: biosLine(readFirmwareFacts()), at: "" };
+  cached = { machineId: (() => { try { return readFileSync("/etc/machine-id", "utf8").trim(); } catch { return ""; } })(), host: process.env["OAT_HOST"] ?? hostname(), model: `${dmi("sys_vendor")} ${dmi("product_name")}`.trim(), serial: /^(none|default|tobefilled|systemserial|notspecified|unknown|0+$|123456789)/.test(dmi("product_serial").toLowerCase().replace(/[^a-z0-9]/g, "")) ? "" : dmi("product_serial"), mac: nic?.mac ?? "", fingerprint: fp, dbTlsFingerprint: dbTlsFingerprint(), dbTls: readTlsInfo(), bios: biosLine(readFirmwareFacts()), at: "" };
   return { ...cached, at: new Date().toISOString() };
 };
 /** Address of the interface that carries the default route, or "" when there is none (read from /proc/net/route). */

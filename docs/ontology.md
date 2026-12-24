@@ -469,3 +469,45 @@ A feature specification as typed data.
 - source: model/specs
 - code: `Spec` in `model/schema.ts`
 - decisions: dec-18
+
+## Ledger relation
+
+One table or view of the ledger that a reader on another machine may ask for: its grain, purpose, audience and typed columns. The catalog carries a contract version that is raised only when a column goes or changes meaning.
+
+- id: `concept-ledger-relation`
+- source: spec 032 FR-001; src/ledger/contract.ts
+- code: `LedgerRelation` in `src/ledger/contract.ts`
+- requirements: 032-FR-001
+- decisions: dec-74
+
+## Certificate facts
+
+What a gatherer needs to keep trusting a device: the fingerprint of its self-signed certificate, when it ends, and, after a rotation, the fingerprint it replaced and when.
+
+- id: `concept-tls-info`
+- source: spec 032 FR-003; src/install/tls.ts
+- code: `TlsInfo` in `src/install/tls.ts`
+- requirements: 032-FR-003
+- decisions: dec-74
+
+## Device-query announcement
+
+The record in a fleet mail's data that says where a device's database is, which certificate to pin and which ledger contract it speaks. It holds no secret.
+
+- id: `concept-device-query-announcement`
+- source: spec 032 FR-004; src/install/dbaccess.ts
+- code: `DeviceQueryAnnouncement` in `src/install/dbaccess.ts`
+- requirements: 032-FR-004
+- decisions: dec-74
+- refers-to Certificate facts: An announcement carries the certificate facts of the device (flattened into its tls fields).
+
+## Database access record
+
+The one JSON record `root db-access` prints for the one who may log in: the reader login, the ledger contract version and the certificate. The only record that holds a secret.
+
+- id: `concept-db-access`
+- source: spec 032 FR-005; src/install/dbaccess.ts
+- code: `DbAccess` in `src/install/dbaccess.ts`
+- requirements: 032-FR-005
+- decisions: dec-74
+- has-one Certificate facts (property `tls`): A database access record carries the certificate facts.

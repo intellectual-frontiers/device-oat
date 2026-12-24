@@ -255,7 +255,84 @@
     },
     "data": {
       "type": "object",
-      "description": "Typed facts attached by the sender; values are JSON."
+      "description": "Typed facts attached by the sender; values are JSON.",
+      "properties": {
+        "deviceQuery": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recordVersion",
+            "host",
+            "address",
+            "port",
+            "database",
+            "user",
+            "tlsFingerprintSha256",
+            "tlsNotAfter",
+            "tlsPreviousFingerprintSha256",
+            "tlsRotatedAt",
+            "ledgerContractVersion",
+            "ledgerRelations",
+            "accessCommand",
+            "clients",
+            "readme"
+          ],
+          "properties": {
+            "recordVersion": {
+              "const": 1
+            },
+            "host": {
+              "type": "string"
+            },
+            "address": {
+              "type": "string"
+            },
+            "port": {
+              "type": "number"
+            },
+            "database": {
+              "type": "string"
+            },
+            "user": {
+              "type": "string"
+            },
+            "tlsFingerprintSha256": {
+              "type": "string",
+              "description": "SHA-256 of the device's self-signed certificate; pin it."
+            },
+            "tlsNotAfter": {
+              "type": "string",
+              "description": "ISO time the certificate ends."
+            },
+            "tlsPreviousFingerprintSha256": {
+              "type": "string",
+              "description": "The fingerprint this certificate replaced; empty for the first."
+            },
+            "tlsRotatedAt": {
+              "type": "string"
+            },
+            "ledgerContractVersion": {
+              "type": "number",
+              "description": "Version of the ledger relations (src/ledger/contract.ts); a reader that knows a lower version must not mount."
+            },
+            "ledgerRelations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "accessCommand": {
+              "type": "string"
+            },
+            "clients": {
+              "type": "string"
+            },
+            "readme": {
+              "type": "string"
+            }
+          }
+        }
+      }
     }
   }
 }
