@@ -131,3 +131,8 @@ test("the root verb list holds the read-only smart-read and the fleet verbs stay
   expect(rootVerbs).toContain("smart-read");
   for (const v of fleetVerbs) expect(["upgrade", "test-now", "status", "db-access"]).toContain(v);
 });
+
+test("an existing fleet rule names its user in a form the refresh can read back", () => {
+  const m = /^([a-z_][a-z0-9_-]{0,31}) ALL=\(root\) NOPASSWD:/m.exec(upgradeRuleText("s-prime"));
+  expect(m?.[1]).toBe("s-prime");
+});

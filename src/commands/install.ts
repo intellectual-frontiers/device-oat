@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
 import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
-import { ACCOUNT, GROUP, BIN, HOME, ROOT_BIN, sudoersText } from "../update/sudoers.ts";
+import { ACCOUNT, GROUP, BIN, HOME, ROOT_BIN, UPGRADE_SUDOERS_PATH, isLoginName, sudoersText, upgradeRuleText } from "../update/sudoers.ts";
 import { forensicsMain } from "../forensics/main.ts";
 import { ACCOUNT_FILE, account, accountText, checkAccount, type Account } from "../core/account.ts";
 import { compareVersions, decodeRelease, expectedSha256, sha256Hex } from "../update/manifest.ts";
@@ -155,6 +155,17 @@ export const repinSudoers = (sha256: string): number => {
   renameSync(`${path}.new`, path); return 0;
 };
 
+/** If an operator granted the fleet login its passwordless verbs (`sudoers --allow-upgrade USER`), the rule file is rewritten with the verbs of this program, for the same user and nothing wider; `visudo` must accept it first. Without that file nothing is created. */
+export const refreshFleetRule = (): number => {
+  if (!existsSync(UPGRADE_SUDOERS_PATH)) return 0;
+  const user = /^([a-z_][a-z0-9_-]{0,31}) ALL=\(root\) NOPASSWD:/m.exec(readFileSync(UPGRADE_SUDOERS_PATH, "utf8"))?.[1];
+  if (user === undefined || !isLoginName(user)) return 0;
+  const text = upgradeRuleText(user); if (readFileSync(UPGRADE_SUDOERS_PATH, "utf8") === text) return 0;
+  writeFileSync(`${UPGRADE_SUDOERS_PATH}.new`, text, { mode: 0o440 });
+  if (sh("visudo", ["-cf", `${UPGRADE_SUDOERS_PATH}.new`]) !== 0) { rmSync(`${UPGRADE_SUDOERS_PATH}.new`); return 1; }
+  renameSync(`${UPGRADE_SUDOERS_PATH}.new`, UPGRADE_SUDOERS_PATH); return 0;
+};
+
 const run = async (s: Step, binary: string): Promise<number> => {
   switch (s.tag) {
     case "packages": return installPackages(s.names);
@@ -198,6 +209,7 @@ export const ensureCommand = async (binary: string, from: string | null = null):
   const first = upgrading ? await runAll(installPlan(createHash("sha256").update(readFileSync(binary)).digest("hex")), binary) : await runAll([{ tag: "rootbinary", to: ROOT_BIN }], binary);
   if (first !== 0) return first;
   if (existsSync(BIN) && repinSudoers(createHash("sha256").update(readFileSync(BIN)).digest("hex")) !== 0) return 1;   // the account's sudo rule always lists the verbs of the program that runs ensure
+  if (refreshFleetRule() !== 0) return 1;   // a granted fleet login gets the verbs of this program too, never more users and never more than fleetVerbs
   if (existsSync("/etc/device-ops/events") && readFileSync("/etc/device-ops/events", "utf8").trim() === "on" && quiet("systemctl", ["is-active", "-q", "auditd"]) === 0) console.log("events: auditd is running and owns the kernel audit socket, so osquery file and process events are not started (stop auditd, or leave the switch off)");
   const before = discover();
   for (const t of tools()) console.log(`${t.name}: ${before[t.name] !== null && before[t.name] !== undefined ? `using ${before[t.name]}` : `not found, installing${packageFamily() === null ? " from its archive" : ` with ${packageFamily()}`}`}`);
