@@ -81,7 +81,7 @@ test("the account is the default, or the one the install recorded, and only plai
 test("osquery fragment: the packs, decorators and an opt-in events fragment are valid configuration", async () => {
   const { osqueryFragment, eventsFragment } = await import("../src/install/deploy.ts");
   const f = JSON.parse(osqueryFragment("/x/ledger.db"));
-  expect(Object.keys(f.packs)).toEqual(["device-ops-compliance", "device-ops-packages-deb", "device-ops-packages-rpm", "device-ops-soc2"]);
+  expect(Object.keys(f.packs)).toEqual(["device-ops-compliance", "device-ops-packages-deb", "device-ops-packages-rpm", "device-ops-packages-pacman", "device-ops-changes", "device-ops-soc2"]);
   expect(f.decorators.load[0]).toContain("system_info");
   expect(f.auto_table_construction.oat_runs.path).toBe("/x/ledger.db");
   const e = JSON.parse(eventsFragment());
@@ -89,4 +89,18 @@ test("osquery fragment: the packs, decorators and an opt-in events fragment are 
   expect(Object.keys(e.file_paths)).toContain("identity");
   const deb = JSON.parse(readFileSync(new URL("../src/install/compliance-pack-deb.json", import.meta.url).pathname, "utf8"));
   expect(deb.discovery[0]).toContain("deb_packages");
+});
+
+test("osquery results: the changes pack is differential, pacman has its own discovery, and device-query is given the results log", async () => {
+  const { osqueryFragment, units, OSQUERY_RESULTS_LOG } = await import("../src/install/deploy.ts");
+  const f = JSON.parse(osqueryFragment("/x/ledger.db"));
+  expect(Object.keys(f.packs)).toContain("device-ops-changes");
+  expect(Object.keys(f.packs)).toContain("device-ops-packages-pacman");
+  const changes = JSON.parse(readFileSync(new URL("../src/install/changes-pack.json", import.meta.url).pathname, "utf8"));
+  expect(Object.values<{ snapshot: boolean }>(changes.queries).map((q) => q.snapshot)).toEqual([false, false, false, false, false]);
+  expect(Object.keys(changes.queries)).toEqual(["accounts_changed", "ssh_keys_changed", "listening_ports_changed", "kernel_modules_changed", "sudoers_changed"]);
+  const pacman = JSON.parse(readFileSync(new URL("../src/install/compliance-pack-pacman.json", import.meta.url).pathname, "utf8"));
+  expect(pacman.discovery[0]).toContain("pacman_packages");
+  const pg = units({ osquery: "/o", "otelcol-contrib": "/c" }, "user").find((u) => u.name === "device-ops-pgdbp.service");
+  expect(pg?.text).toContain(`--results-log ${OSQUERY_RESULTS_LOG}`);
 });

@@ -741,4 +741,14 @@ export const decisions: readonly Decision[] = [
     articles: ["art-no-secrets"],
     check: { kind: "command", run: "bun test test/estate-contract.test.ts" },
   },
+  {
+    id: "dec-75",
+    date: "2026-12-24",
+    question: "How does what osqueryd scheduled reach the people and estates that query a device?",
+    answer: "ensure writes the differential pack device-ops-changes and a pack of installed software for pacman (deb and rpm exist), and starts device-pgdbp with --results-log, so that the elevated role reads the log as the relation results.scheduled of device-query (agora decision D176). The reader is not served it, because the queries of a pack read tables a reader is refused.",
+    ownersWords: "yes read lib/device-query and make the code changes",
+    scope: ["device"],
+    articles: ["art-no-secrets"],
+    check: { kind: "command", run: "bun test test/deploy.test.ts" },
+  },
 ];

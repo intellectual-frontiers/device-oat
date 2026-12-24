@@ -7,6 +7,8 @@ import atc from "./osquery-atc.json";
 import compliancePack from "./compliance-pack.json";
 import packDeb from "./compliance-pack-deb.json";
 import packRpm from "./compliance-pack-rpm.json";
+import packPacman from "./compliance-pack-pacman.json";
+import packChanges from "./changes-pack.json";
 import packSoc2 from "./soc2-pack.json";
 import { otelcolConfig, PGDBP, PGDBP_VERSION_FILE, QUERY_DIR, releaseAsset, tools, type Found, type Tool } from "./tools.ts";
 import { compareVersions } from "../update/manifest.ts";
@@ -46,7 +48,7 @@ const timer = (description: string, calendar: string): string => ["[Unit]", `Des
 /** The user units, written with the paths that discovery found. They run as the account, never as root. Services stay up; each timer starts its oneshot service. */
 export const units = (found: Found, collector: "system" | "user"): readonly { readonly name: string; readonly text: string; readonly enable: boolean }[] => [
   ...(collector === "user" ? [{ name: "device-ops-otelcol.service", text: unit("OpenTelemetry collector (local, durable)", `${found["otelcol-contrib"] ?? ""} --config=${OTELCOL_CONFIG}`), enable: true }] : []),
-  { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --secrets-file ${PGDBP_ENV} --port ${PGDBP_PORT} --tls-cert ${CONFIG_DIR}/tls/server.crt --tls-key ${CONFIG_DIR}/tls/server.key --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S`, []), enable: true },
+  { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --secrets-file ${PGDBP_ENV} --port ${PGDBP_PORT} --tls-cert ${CONFIG_DIR}/tls/server.crt --tls-key ${CONFIG_DIR}/tls/server.key --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S --results-log ${OSQUERY_RESULTS_LOG}`, []), enable: true },
   { name: "device-ops-login-watch.service", text: unit("mail every login", `${BIN} login-watch`), enable: true },
   { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${BIN} oat weekly`), enable: false },
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
@@ -84,6 +86,9 @@ export const COLLECTOR_SERVICE = "otelcol-contrib.service";
 export const COLLECTOR_CONFIG = "/etc/otelcol-contrib/config.yaml";
 export const COLLECTOR_DROPIN = "/etc/systemd/system/otelcol-contrib.service.d/device-ops.conf";
 export const COLLECTOR_STATE = "/var/lib/otelcol-contrib";
+/** Where osqueryd writes what its scheduled queries found; device-query serves it to the elevated role as `results.scheduled` (spec 030 FR-007). */
+export const OSQUERY_RESULTS_LOG = "/var/log/osquery/osqueryd.results.log";
+// @satisfies 030-FR-007
 export const OSQUERY_FRAGMENT = "/etc/osquery/osquery.conf.d/device-ops.conf";
 
 /** What the device says about itself until the owner writes more: its own name as a device, so `identity.device` is not empty. Organizations, people and boundaries are the owner's to add; the file is kept once it exists. */
@@ -92,7 +97,7 @@ export const identityText = (name: string = hostname()): string => `// This devi
 /** The ledger tables of device-ops as osquery auto-table-construction, in a fragment that osquery merges with its own configuration. */
 export const osqueryFragment = (ledger: string): string => `${JSON.stringify({
   ...JSON.parse(JSON.stringify(atc).replaceAll("@LEDGER@", ledger)),
-  packs: { "device-ops-compliance": "/opt/device-ops/osquery-compliance.pack.json", "device-ops-packages-deb": "/opt/device-ops/osquery-packages-deb.pack.json", "device-ops-packages-rpm": "/opt/device-ops/osquery-packages-rpm.pack.json", "device-ops-soc2": "/opt/device-ops/osquery-soc2.pack.json" },
+  packs: { "device-ops-compliance": "/opt/device-ops/osquery-compliance.pack.json", "device-ops-packages-deb": "/opt/device-ops/osquery-packages-deb.pack.json", "device-ops-packages-rpm": "/opt/device-ops/osquery-packages-rpm.pack.json", "device-ops-packages-pacman": "/opt/device-ops/osquery-packages-pacman.pack.json", "device-ops-changes": "/opt/device-ops/osquery-changes.pack.json", "device-ops-soc2": "/opt/device-ops/osquery-soc2.pack.json" },
   decorators: { load: ["SELECT uuid AS host_uuid, hostname AS host_name FROM system_info"] },   // every scheduled result carries the machine it is from
 }, null, 2)}\n`;
 
@@ -123,6 +128,8 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
   { tag: "file", path: "/opt/device-ops/osquery-packages-deb.pack.json", text: `${JSON.stringify(packDeb, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: "/opt/device-ops/osquery-soc2.pack.json", text: `${JSON.stringify(packSoc2, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: "/opt/device-ops/osquery-packages-rpm.pack.json", text: `${JSON.stringify(packRpm, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
+  { tag: "file", path: "/opt/device-ops/osquery-packages-pacman.pack.json", text: `${JSON.stringify(packPacman, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
+  { tag: "file", path: "/opt/device-ops/osquery-changes.pack.json", text: `${JSON.stringify(packChanges, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   ...(existsSync(EVENTS_SWITCH) && readFileSync(EVENTS_SWITCH, "utf8").trim() === "on" && spawnSync("systemctl", ["is-active", "-q", "auditd"]).status !== 0 ? [{ tag: "file", path: EVENTS_FRAGMENT, text: eventsFragment(), mode: 0o644, keep: false, owner: "root" }] satisfies readonly Step[] : [{ tag: "absent", path: EVENTS_FRAGMENT }] satisfies readonly Step[]),
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n${elevatedPassword === "" ? "" : `DEVICE_PGDBP_ELEVATED_PASSWORD=${elevatedPassword}\nDEVICE_PGDBP_ELEVATED_USER=device_admin\n`}DEVICE_PGDBP_HOST=0.0.0.0\n`, mode: 0o600, keep: true, owner: "account" },

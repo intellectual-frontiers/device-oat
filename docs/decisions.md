@@ -793,3 +793,13 @@ Decision: Spec 032 records the findings. Built now: a ledger catalog with a cont
 Owner's words: Do an adversarial review of device-ops and device-query to see what else should be put into those libraries to make it easier for the estate queries and fleet operators to do their jobs. Be sure everything is strongly typed and in ontology, specs and code not your working memory.
 
 Check: `bun test test/estate-contract.test.ts`
+
+## dec-75: How does what osqueryd scheduled reach the people and estates that query a device?
+
+2026-12-24 · scope: device · articles: art-no-secrets
+
+Decision: ensure writes the differential pack device-ops-changes and a pack of installed software for pacman (deb and rpm exist), and starts device-pgdbp with --results-log, so that the elevated role reads the log as the relation results.scheduled of device-query (agora decision D176). The reader is not served it, because the queries of a pack read tables a reader is refused.
+
+Owner's words: yes read lib/device-query and make the code changes
+
+Check: `bun test test/deploy.test.ts`
