@@ -39,6 +39,7 @@ jobs:
       - name: Build the two programs
         run: |
           version="${{ inputs.version || github.ref_name }}"; version="${version#v}"
+          grep -q "VERSION = \"${version}\"" src/version.ts || { echo "src/version.ts does not say ${version}: bump it before releasing" >&2; exit 1; }
           mkdir -p out
           bun build --compile --target=bun-linux-x64-baseline src/main.ts --outfile "out/device-ops-${version}-linux-x64"
           (cd agora && bun install --frozen-lockfile)
