@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { hostname } from "node:os";
 /** `device-ops install`, `ensure` and `uninstall` as data: lists of steps that are the same on any Linux with sshd and systemd (spec 031). Nothing here touches the machine; src/commands/install.ts runs the steps. */
 import { ACCOUNT, BIN, HOME, ROOT_BIN, sudoersText } from "../update/sudoers.ts";
 import atc from "./osquery-atc.json";
@@ -85,6 +86,9 @@ export const COLLECTOR_DROPIN = "/etc/systemd/system/otelcol-contrib.service.d/d
 export const COLLECTOR_STATE = "/var/lib/otelcol-contrib";
 export const OSQUERY_FRAGMENT = "/etc/osquery/osquery.conf.d/device-ops.conf";
 
+/** What the device says about itself until the owner writes more: its own name as a device, so `identity.device` is not empty. Organizations, people and boundaries are the owner's to add; the file is kept once it exists. */
+export const identityText = (name: string = hostname()): string => `// This device, as device-query serves it in the schema identity. Add organizations, people and boundaries here; \`ensure\` never overwrites this file.\nexport default { devices: [{ id: ${JSON.stringify(name.toLowerCase().replace(/[^a-z0-9._-]/g, "-").replace(/^[^a-z0-9]+/, "").slice(0, 63) || "this-device")}, hostname: ${JSON.stringify(name)} }] };\n`;
+
 /** The ledger tables of device-ops as osquery auto-table-construction, in a fragment that osquery merges with its own configuration. */
 export const osqueryFragment = (ledger: string): string => `${JSON.stringify({
   ...JSON.parse(JSON.stringify(atc).replaceAll("@LEDGER@", ledger)),
@@ -122,6 +126,7 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
   ...(existsSync(EVENTS_SWITCH) && readFileSync(EVENTS_SWITCH, "utf8").trim() === "on" && spawnSync("systemctl", ["is-active", "-q", "auditd"]).status !== 0 ? [{ tag: "file", path: EVENTS_FRAGMENT, text: eventsFragment(), mode: 0o644, keep: false, owner: "root" }] satisfies readonly Step[] : [{ tag: "absent", path: EVENTS_FRAGMENT }] satisfies readonly Step[]),
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n${elevatedPassword === "" ? "" : `DEVICE_PGDBP_ELEVATED_PASSWORD=${elevatedPassword}\nDEVICE_PGDBP_ELEVATED_USER=device_admin\n`}DEVICE_PGDBP_HOST=127.0.0.1\n`, mode: 0o600, keep: true, owner: "account" },
+  { tag: "file", path: `${HOME}/.config/device-ops/identity.ts`, text: identityText(), mode: 0o600, keep: true, owner: "account" },
   { tag: "file", path: `${HOME}/.config/device-ops/mail.conf`, text: "# Who gets the mail of this machine. It is handed to the machine's own sendmail; relaying is that program's configuration.\n# MAIL_TO=operations@your-domain\n# MAIL_FROM=device-ops@this-host\n# MAIL_SUBJECT_PREFIX=[Device OAT]\n", mode: 0o600, keep: true, owner: "account" },
   ...units(used, collector).map((u): Step => ({ tag: "unit", path: `${UNIT_DIR}/${u.name}`, text: u.text, enable: u.enable })),
 ];

@@ -90,6 +90,11 @@
       "query": "SELECT * FROM system_controls WHERE name LIKE 'net.ipv4.conf.all.%' OR name IN ('kernel.randomize_va_space','kernel.kptr_restrict','net.ipv4.ip_forward','fs.suid_dumpable')",
       "interval": 86400,
       "description": "CC7.1 kernel hardening settings"
+    },
+    "patch_automation": {
+      "query": "SELECT id, active_state, sub_state, unit_file_state FROM systemd_units WHERE id IN ('unattended-upgrades.service','apt-daily-upgrade.timer','apt-daily.timer','dnf-automatic.timer','dnf-automatic-install.timer')",
+      "interval": 86400,
+      "description": "CC8.1 automatic patching is on"
     }
   }
 }
