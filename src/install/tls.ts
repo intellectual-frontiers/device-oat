@@ -13,18 +13,18 @@ export const TLS_DIR: string = `${HOME}/.config/device-ops/tls`;
 export const TLS_CERT: string = `${TLS_DIR}/server.crt`;
 export const TLS_KEY: string = `${TLS_DIR}/server.key`;
 
-/** The names and addresses the certificate answers for: the machine's name, `localhost`, and every address it has. */
-export const certNames = (host: string, addresses: readonly string[]): readonly string[] => [...new Set([`DNS:${host}`, "DNS:localhost", "IP:127.0.0.1", "IP:::1", ...addresses.map((a) => `IP:${a}`)])];
+/** The names and addresses the certificate answers for: the machine's name, `localhost`, and every IPv4 address it has. No IPv6 address is listed: libpq 17 refuses a certificate with an IPv16 entry under verify-full ("IP address with invalid length 16"), and the name or an IPv4 address reaches the device. */
+export const certNames = (host: string, addresses: readonly string[]): readonly string[] => [...new Set([`DNS:${host}`, "DNS:localhost", "IP:127.0.0.1", ...addresses.filter((a) => !a.includes(":")).map((a) => `IP:${a}`)])];
 
 const addresses = (): readonly string[] => Object.values(networkInterfaces()).flatMap((l) => (l ?? []).filter((i) => !i.internal && !i.address.startsWith("fe80:")).map((i) => i.address));
 
 /** The SHA-256 fingerprint of a certificate as clients show it: pairs of capital hex digits with colons. */
 export const fingerprintOf = (pem: string): string => new X509Certificate(pem).fingerprint256;
 
-/** Whether the certificate file exists, can be read and is good for 30 more days. */
+/** Whether the certificate file exists, can be read, is good for 30 more days and lists no IPv6 address (an older certificate that does is made again). */
 export const certIsGood = (path: string, now: number = Date.now()): boolean => {
   if (!existsSync(path)) return false;
-  try { return new Date(new X509Certificate(readFileSync(path, "utf8")).validTo).getTime() - now > 30 * 86_400_000; } catch { return false; }
+  try { const c = new X509Certificate(readFileSync(path, "utf8")); return new Date(c.validTo).getTime() - now > 30 * 86_400_000 && !/IP Address:[0-9A-Fa-f]*:/.test(c.subjectAltName ?? ""); } catch { return false; }
 };
 
 /** Makes the key and the certificate unless there are good ones; the key is readable by the account only. Returns 0 or the exit code of what failed. */
