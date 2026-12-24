@@ -12,6 +12,7 @@ import { parseFwupd } from "../src/commands/firmware.ts";
 import { array, bool, nullable, num, object, orElse, str } from "../src/core/decode.ts";
 import { loadConfig, type Config } from "../src/core/config.ts";
 import { parseMailConf } from "../src/mail/mail.ts";
+import { estateStatus, parseEstateStatus } from "../src/install/status.ts";
 import { announcementOf, dbAccessOf, parseAnnouncement, parseDbAccess } from "../src/install/dbaccess.ts";
 import { parseFleetMessage, toFleetMessage } from "../src/mail/fleet-message.ts";
 import { decodeRows } from "../src/osq/query.ts";
@@ -68,6 +69,12 @@ describe("decoder properties", () => {
   });
   test("prop-device-query-record-total", async () => {
     await property("prop-device-query-record-total", fc.jsonValue(), (j) => { const a = parseAnnouncement(j), d = parseDbAccess(j); return (a.tag === "ok" || a.tag === "err") && (d.tag === "ok" || d.tag === "err"); });
+  });
+  test("prop-estate-status-round-trip", async () => {
+    await property("prop-estate-status-round-trip", fc.constant(0), () => { const st = estateStatus("/nonexistent/ledger.db"), r = parseEstateStatus(JSON.parse(JSON.stringify(st))); return r.tag === "ok" && JSON.stringify(r.value) === JSON.stringify(st); });
+  });
+  test("prop-estate-status-total", async () => {
+    await property("prop-estate-status-total", fc.jsonValue(), (j) => { const r = parseEstateStatus(j); return r.tag === "ok" || r.tag === "err"; });
   });
   test("prop-smart-total", async () => {
     await property("prop-smart-total", fc.jsonValue(), (j) => { const r = decodeSmart(j); return r.tag === "available" || r.tag === "unavailable"; });

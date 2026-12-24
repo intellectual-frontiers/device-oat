@@ -16,5 +16,6 @@ export const decoders: readonly DecoderEntry[] = [
   { name: "decodeRelease", module: "src/update/manifest.ts", properties: [{ id: "prop-release-total", kind: "total" }] },
   { name: "parseAnnouncement", module: "src/install/dbaccess.ts", properties: [{ id: "prop-device-query-record-round-trip", kind: "round-trip" }, { id: "prop-device-query-record-total", kind: "total" }] },
   { name: "parseDbAccess", module: "src/install/dbaccess.ts", properties: [{ id: "prop-device-query-record-round-trip", kind: "round-trip" }, { id: "prop-device-query-record-total", kind: "total" }] },
+  { name: "parseEstateStatus", module: "src/install/status.ts", properties: [{ id: "prop-estate-status-round-trip", kind: "round-trip" }, { id: "prop-estate-status-total", kind: "total" }] },
   { name: "parseAuthLine", module: "src/security/logins.ts", properties: [{ id: "prop-auth-line-total", kind: "total" }] },
 ];

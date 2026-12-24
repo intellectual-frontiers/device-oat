@@ -5,6 +5,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { openLedger } from "../ledger/ledger.ts";
+import { compactEvidence } from "../ledger/retention.ts";
 import { type MetaFacts, systemMetaFacts, writeMeta } from "../ledger/meta.ts";
 import { criteriaOfControl, criteriaOfQuery, restrictedQueries } from "./soc2.ts";
 
@@ -45,7 +46,7 @@ export const ingestEvidence = (ledgerPath: string, checksFile: string, snapshotF
         snapshots += Number(insert.run(str(a["run.id"]), at, name, criteriaOfQuery(name).join(","), Number(a["rows"] ?? 0), str(a["data"])).changes);
       }
     })();
-    writeMeta(led.db, facts);
+    writeMeta(led.db, facts); compactEvidence(led.db);
     return { controls, snapshots };
   } finally { led.close(); }
 };

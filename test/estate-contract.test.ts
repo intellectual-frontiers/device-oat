@@ -12,6 +12,9 @@ import { LEDGER_CONTRACT_VERSION, LEDGER_RELATIONS, atcFragment } from "../src/l
 import { openLedger, querySql } from "../src/ledger/ledger.ts";
 import { expectedRows, metaRows } from "../src/ledger/meta.ts";
 import { fleetMessageSchema, parseFleetMessage, toFleetMessage } from "../src/mail/fleet-message.ts";
+import { newReaderPassword, withReaderPassword } from "../src/install/rotate.ts";
+import { estateStatus, parseEstateStatus } from "../src/install/status.ts";
+import { compactEvidence } from "../src/ledger/retention.ts";
 import { recordEmail } from "../src/mail/outbox.ts";
 import type { Ctx } from "../src/mail/compose.ts";
 
@@ -55,7 +58,7 @@ test("meta is written with the evidence, replaced rather than doubled, and says 
   ingestEvidence(db, none, none, facts(tls)); ingestEvidence(db, none, none, facts(tls));
   const m = Object.fromEntries(querySql(db, "select key, value from oat_meta").map((r) => [String(r["key"]), String(r["value"])]));
   expect(m["ledger_contract_version"]).toBe(String(LEDGER_CONTRACT_VERSION)); expect(m["machine_id"]).toBe("m-1"); expect(m["tls_fingerprint_sha256"]).toBe(tls.fingerprintSha256);
-  expect(Object.keys(m).length).toBe(metaRows(facts(), "t").length);
+  expect(Object.keys(m).length).toBe(metaRows(facts(), "t").length + 3);   // plus the three keys of the last compaction
   expect(querySql(db, "select count(*) as n from oat_expected")).toEqual([{ n: expectedRows().length }]);
 });
 
@@ -104,4 +107,38 @@ test("a sent or refused mail is written to oat_emails, so the ledger and the acc
   const d = dir(); openLedger(join(d, "ledger.db")).close();
   expect(recordEmail(d, "READY | box", "sent")).toBe(true); expect(recordEmail(d, "BAD | box", "rejected")).toBe(true);
   expect(querySql(join(d, "ledger.db"), "select subject, status from oat_emails order by id")).toEqual([{ subject: "READY | box", status: "sent" }, { subject: "BAD | box", status: "rejected" }]);
+});
+
+test("the reader password is replaced and nothing else in pgdbp.env changes", () => {
+  const env = "DEVICE_PGDBP_PASSWORD=old\nDEVICE_PGDBP_USER=device\nDEVICE_PGDBP_ELEVATED_PASSWORD=keep\nDEVICE_PGDBP_HOST=0.0.0.0\n";
+  const pw = newReaderPassword();
+  expect(pw).toMatch(/^[0-9a-f]{48}$/);
+  expect(withReaderPassword(env, pw)).toEqual({ tag: "ok", value: `DEVICE_PGDBP_PASSWORD=${pw}\nDEVICE_PGDBP_USER=device\nDEVICE_PGDBP_ELEVATED_PASSWORD=keep\nDEVICE_PGDBP_HOST=0.0.0.0\n` });
+  expect(withReaderPassword("DEVICE_PGDBP_USER=device\n", pw).tag).toBe("err");
+  expect(withReaderPassword(env, "short").tag).toBe("err");
+});
+
+test("old evidence is thinned to one row a day and never to nothing, newer evidence stays whole, and a second pass removes nothing", () => {
+  const p = join(dir(), "ledger.db"), l = openLedger(p), now = new Date("2026-12-24T00:00:00Z");
+  const ins = l.db.query("INSERT INTO oat_snapshots (run_id, at, query_name, soc2, row_count, rows_json) VALUES (?, ?, ?, '', 1, '[]')");
+  ins.run("a", "2025-01-01T01:00:00Z", "accounts"); ins.run("b", "2025-01-01T09:00:00Z", "accounts"); ins.run("c", "2025-01-02T09:00:00Z", "accounts");
+  ins.run("d", "2026-12-01T01:00:00Z", "accounts"); ins.run("e", "2026-12-01T09:00:00Z", "accounts");
+  expect(compactEvidence(l.db, now)).toBe(1);
+  expect(compactEvidence(l.db, now)).toBe(0);
+  l.close();
+  expect(querySql(p, "select run_id from oat_snapshots order by at").map((r) => r["run_id"])).toEqual(["a", "c", "d", "e"]);
+  expect(querySql(p, "select value from oat_meta where key = 'evidence_full_days'")).toEqual([{ value: "400" }]);
+});
+
+test("the estate block of status counts what fails now and parses back", () => {
+  const d = dir(), db = join(d, "ledger.db"), checks = join(d, "c.jsonl"), none = join(d, "none.jsonl");
+  const ctl = (id: string, result: string): string => rec({ event: "compliance.check", "control.id": id, title: id, "control.nist80053": ["AC-17"], "control.iso27001": [], result, evidence: "e", remediation: "r", "run.id": "r1" });
+  writeFileSync(checks, [ctl("a", "pass"), ctl("b", "fail"), ctl("c", "unknown")].join("\n") + "\n");
+  ingestEvidence(db, checks, none, facts());
+  const st = estateStatus(db);
+  expect(st).toMatchObject({ recordVersion: 1, ledgerContractVersion: LEDGER_CONTRACT_VERSION, failingControls: 1, unknownControls: 1 });
+  expect(st.evidenceIngestedAt).not.toBe("");
+  expect(parseEstateStatus(JSON.parse(JSON.stringify(st)))).toEqual({ tag: "ok", value: st });
+  expect(estateStatus(join(d, "missing.db")).failingControls).toBe(0);
+  expect(parseEstateStatus({ ...st, recordVersion: 7 }).tag).toBe("err");
 });

@@ -1,8 +1,9 @@
 /** `device-ops root <verb>`: the one root entry point of the s-device-ops account. Logs to the journal, mails, then runs. */
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { TLS_CERT, readTlsInfo } from "../install/tls.ts";
+import { newReaderPassword, withReaderPassword } from "../install/rotate.ts";
 import { dbAccessOf, readerLogin } from "../install/dbaccess.ts";
 import { type Paths } from "../core/paths.ts";
 import { ACCOUNT, BIN, GROUP, HOME, ROOT_BIN, isRootVerb, rootVerbs, type RootVerb } from "../update/sudoers.ts";
@@ -42,6 +43,17 @@ const dbAccess = (): number => {
   console.log(JSON.stringify(dbAccessOf(login.value, hostname(), certificate, readTlsInfo()))); return 0;
 };
 
+/** Gives the reader login of device-query a new password, restarts the service so it takes it, and prints the new typed login. Spec 032 FR-006. */
+const rotateReader = (): number => {
+  const file = `${HOME}/.config/device-ops/pgdbp.env`;
+  let text = ""; try { text = readFileSync(file, "utf8"); } catch { console.error("device-ops root rotate-reader: pgdbp.env not found (run `ensure`)"); return 1; }
+  const next = withReaderPassword(text, newReaderPassword());
+  if (next.tag === "err") { console.error(`device-ops root rotate-reader: ${next.error}`); return 1; }
+  writeFileSync(file, next.value, { mode: 0o600 }); spawnSync("chown", [`${ACCOUNT}:${GROUP}`, file]);
+  userSystemctl(["try-restart", "device-ops-pgdbp.service"]);
+  return dbAccess();
+};
+
 const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<number>): Promise<number> => {
   switch (verb) {
     case "ensure": return ensureCommand(process.execPath);
@@ -54,6 +66,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "test-now": { const r = spawnSync("/usr/bin/systemd-run", ["--unit=device-ops-acceptance", "--collect", `--uid=${ACCOUNT}`, `--gid=${GROUP}`, "-p", "SupplementaryGroups=disk", "-p", "AmbientCapabilities=CAP_SYS_RAWIO", `--setenv=HOME=${HOME}`, `--working-directory=${HOME}`, ROOT_BIN, "oat", "test", "--depth", "standard"], { stdio: "inherit" }); if (r.status === 0) console.log("the acceptance test runs as a unit named device-ops-acceptance; read it with `sudo device-ops root status`"); return r.status ?? 1; }
     case "smart-read": return smartRead();
     case "db-access": return dbAccess();
+    case "rotate-reader": return rotateReader();
     case "status": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "status", "--json"], { stdio: "inherit" }).status ?? 1;
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["cat", "otelcol-contrib.service"]).status === 0 ? (spawnSync("/usr/bin/systemctl", ["restart", "otelcol-contrib.service"]).status ?? 1) : userSystemctl(["restart", "device-ops-otelcol.service"]);
     default: return assertNever(verb, "RootVerb");
