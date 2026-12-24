@@ -18,7 +18,7 @@ export const rootCommand = async (paths: Paths, verb: string, runSoak: () => Pro
   const who = process.env["SUDO_USER"] ?? "unknown"; const from = process.env["SSH_CLIENT"]?.split(" ")[0] ?? "no ssh client";
   const line = `${who} ran "root ${verb}" from ${from}`;
   spawnSync("logger", ["-t", "device-ops-root", line]);                                  // journald: the audit trail on the machine
-  if (verb !== "status" && verb !== "smart-read") await sendNotice(paths, "DEVICE-OPS ROOT ACTION", `${line}.\n\nOnly the commands in /etc/sudoers.d/device-ops can be run this way; the result follows in its own mail where the action sends one.`);   // and one mail per action
+  if (verb !== "status" && verb !== "smart-read") await sendNotice(paths, "DEVICE-OPS ROOT ACTION", `${line}.\n\nOnly the commands in /etc/sudoers.d/device-ops can be run this way; the result follows in its own mail where the action sends one.${verb === "rotate-reader" ? "\n\nThe password of the read-only device-query login was replaced: whatever holds the old one (a PostgreSQL user mapping, a saved DBeaver connection) must be given the new one from `sudo device-ops root db-access`." : ""}`);   // and one mail per action
   return runVerb(paths, verb, runSoak);
 };
 

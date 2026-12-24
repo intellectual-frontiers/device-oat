@@ -91,7 +91,7 @@ import { isLoginName, upgradeRuleText } from "../src/update/sudoers.ts";
 test("the upgrade rule names one user and one command, nothing wider", () => {
   const t = upgradeRuleText("s-prime");
   expect(t).toContain("s-prime ALL=(root) NOPASSWD: /usr/local/bin/device-ops root upgrade, /usr/local/bin/device-ops root test-now, /usr/local/bin/device-ops root status, /usr/local/bin/device-ops root db-access, /usr/local/bin/device-ops root rotate-reader\n");
-  expect(t.split("\n").filter((l) => !l.startsWith("#") && l !== "").length).toBe(1);
+  expect(t.split("\n").filter((l) => !l.startsWith("#") && l !== "").length).toBe(2);
   expect(isLoginName("s-prime")).toBe(true); expect(isLoginName("a b")).toBe(false); expect(isLoginName("x\nALL")).toBe(false); expect(isLoginName("")).toBe(false);
 });
 

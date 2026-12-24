@@ -31,6 +31,7 @@ export const fleetVerbs = ["upgrade", "test-now", "status", "db-access", "rotate
 export const isLoginName = (s: string): boolean => /^[a-z_][a-z0-9_-]{0,31}$/.test(s);
 export const upgradeRuleText = (user: string): string => [
   `# device-ops: ${user} may run ${fleetVerbs.map((v) => `\`root ${v}\``).join(", ")} without a password, and nothing else this way. Written by \`device-ops sudoers --allow-upgrade ${user}\`.`,
+  `Defaults:${user} env_keep += "SSH_CLIENT"`,   // so the mail of each action can say where it came from
   `${user} ALL=(root) NOPASSWD: ${fleetVerbs.map((v) => `${ROOT_BIN} root ${v}`).join(", ")}`,
   "",
 ].join("\n");
