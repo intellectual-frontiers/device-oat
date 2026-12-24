@@ -312,7 +312,7 @@ export const runTests = async (paths: Paths, o: TestOptions): Promise<{ readonly
       while (!wd.aborted && stillNeeded()) {
         const secs = fastP !== null ? 30 : Math.max(30, Math.min(300, prof.burnSecs - Math.floor((Date.now() - t0) / 1000)));
         const vm = Math.max(64, Math.floor(memAvailMiB() * 0.4));
-        const jobs: Job[] = [startJob("stress-ng", "stress-ng", ["--cpu", "0", "--cpu-method", "matrixprod", "--cache", "2", "--timeout", `${secs}s`, "--verify", "--metrics-brief"], join(logs, `stress-ng-${chunk}.log`), (secs + 120) * 1000)];
+        const jobs: Job[] = [startJob("stress-ng", "stress-ng", ["--cpu", "0", "--cpu-method", "matrixprod", "--cache", "2", "--timeout", `${secs}s`, "--verify", "--metrics-brief", "--temp-path", logs], join(logs, `stress-ng-${chunk}.log`), (secs + 120) * 1000)];
         if (Bun.which("stressapptest") !== null) jobs.push(startJob("stressapptest", "stressapptest", ["-s", String(secs), "-M", String(vm), "-m", String(inventory.cpu.threads), "-W"], join(logs, `stressapptest-${chunk}.log`)));
         const codes = await Promise.all(jobs.map((j) => j.exited));
         if (!wd.aborted && codes[0] === 127) missingTool = true;   // stress-ng could not start: not a verdict on the CPU

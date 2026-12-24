@@ -197,6 +197,7 @@ export const ensureCommand = async (binary: string, from: string | null = null):
   const upgrading = resolve(binary) !== BIN && existsSync(BIN);
   const first = upgrading ? await runAll(installPlan(createHash("sha256").update(readFileSync(binary)).digest("hex")), binary) : await runAll([{ tag: "rootbinary", to: ROOT_BIN }], binary);
   if (first !== 0) return first;
+  if (existsSync(BIN) && repinSudoers(createHash("sha256").update(readFileSync(BIN)).digest("hex")) !== 0) return 1;   // the account's sudo rule always lists the verbs of the program that runs ensure
   if (existsSync("/etc/device-ops/events") && readFileSync("/etc/device-ops/events", "utf8").trim() === "on" && quiet("systemctl", ["is-active", "-q", "auditd"]) === 0) console.log("events: auditd is running and owns the kernel audit socket, so osquery file and process events are not started (stop auditd, or leave the switch off)");
   const before = discover();
   for (const t of tools()) console.log(`${t.name}: ${before[t.name] !== null && before[t.name] !== undefined ? `using ${before[t.name]}` : `not found, installing${packageFamily() === null ? " from its archive" : ` with ${packageFamily()}`}`}`);

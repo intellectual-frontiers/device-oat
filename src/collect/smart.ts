@@ -56,7 +56,8 @@ export const readSmart = async (path: string): Promise<SmartReading> => {
   if (direct.tag === "available" || process.getuid?.() === 0) return direct;
   const all = await smartViaRoot();   // not root and no reading: ask root, read-only
   const j = all?.[path];
-  return j === undefined ? direct : decodeSmart(j);
+  if (j !== undefined) return decodeSmart(j);
+  return direct.tag === "unavailable" ? { tag: "unavailable", why: `${direct.why}; the read-only root path (sudo -n device-ops root smart-read) ${all === null ? "did not answer" : `gave nothing for ${path}`}` } : direct;
 };
 
 export const kindOf = (name: string, tran: string, rota: boolean): DiskKind =>
