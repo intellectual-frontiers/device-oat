@@ -94,7 +94,7 @@ export const parseAnnouncement = (v: unknown): Result<DeviceQueryAnnouncement, s
   const rel = v["ledgerRelations"]; if (!Array.isArray(rel) || !rel.every(isStr)) return err("deviceQuery.ledgerRelations must be a list of names");
   const restricted = v["ledgerRestrictedRelations"] ?? [];   // absent in the first mails of this record version
   if (!Array.isArray(restricted) || !restricted.every(isStr)) return err("deviceQuery.ledgerRestrictedRelations must be a list of names");
-  const cat = v["catalog"] ?? { available: false, schemas: [], contractVersion: 0 };   // absent in mails of releases before 0.40.1: no catalog
+  const cat = v["catalog"] ?? { available: false, schemas: [], contractVersion: 0 };   // absent in mails of releases before 0.40.2: no catalog
   if (!isObj(cat) || typeof cat["available"] !== "boolean" || !Array.isArray(cat["schemas"]) || !cat["schemas"].every(isStr) || !isNum(cat["contractVersion"])) return err("deviceQuery.catalog must hold available, schemas and contractVersion");
   const catalog: CatalogFlag = { available: cat["available"], schemas: cat["schemas"], contractVersion: cat["contractVersion"] };
   if (v["recordVersion"] !== DEVICE_QUERY_RECORD_VERSION) return err(`deviceQuery.recordVersion ${String(v["recordVersion"])} is not understood`);
