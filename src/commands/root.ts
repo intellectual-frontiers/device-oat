@@ -1,6 +1,8 @@
 /** `device-ops root <verb>`: the one root entry point of the s-device-ops account. Logs to the journal, mails, then runs. */
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { hostname } from "node:os";
+import { TLS_CERT, fingerprintOf } from "../install/tls.ts";
 import { type Paths } from "../core/paths.ts";
 import { ACCOUNT, BIN, GROUP, HOME, ROOT_BIN, isRootVerb, rootVerbs, type RootVerb } from "../update/sudoers.ts";
 import { upgradeCommand, upgradePackagesCommand } from "./updatecmd.ts";
@@ -36,7 +38,12 @@ const dbAccess = (): number => {
   const kv = Object.fromEntries(text.split("\n").flatMap((l) => { const m = /^([A-Z_]+)=(.*)$/.exec(l); return m?.[1] === undefined || m[2] === undefined ? [] : [[m[1], m[2]] as const]; }));
   const user = kv["DEVICE_PGDBP_USER"], password = kv["DEVICE_PGDBP_PASSWORD"];
   if (user === undefined || password === undefined) { console.error("device-ops root db-access: no reader login in pgdbp.env"); return 1; }
-  console.log(JSON.stringify({ host: "127.0.0.1", port: 5433, database: "device", user, password, role: "reader (read-only)" })); return 0;
+  let certificate = ""; try { certificate = readFileSync(TLS_CERT, "utf8"); } catch { /* no certificate yet: the loopback login still works */ }
+  console.log(JSON.stringify({
+    role: "reader (read-only)", database: "device", user, password, port: 5433,
+    fromOtherMachines: { host: hostname(), sslmode: "verify-full", note: "TLS is required; give the certificate below as sslrootcert (or accept its fingerprint), or use sslmode=require to encrypt without checking who answers", fingerprintSha256: certificate === "" ? "" : fingerprintOf(certificate), certificate },
+    fromThisMachineOrThroughATunnel: { host: "127.0.0.1", sslmode: "disable or prefer" },
+  })); return 0;
 };
 
 const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<number>): Promise<number> => {

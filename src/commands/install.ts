@@ -4,7 +4,8 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync
 import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
+import { PGDBP_ENV, SUDOERS_PATH, ensureConfigSteps, ensureInstallSteps, installPlan, uninstallPlan, type Step } from "../install/deploy.ts";
+import { ensureTlsCert } from "../install/tls.ts";
 import { PGDBP_VERSION_FILE, latestUrl, releaseUrl, tools, type Found, type Tool } from "../install/tools.ts";
 import { ACCOUNT, GROUP, BIN, HOME, ROOT_BIN, UPGRADE_SUDOERS_PATH, isLoginName, sudoersText, upgradeRuleText } from "../update/sudoers.ts";
 import { forensicsMain } from "../forensics/main.ts";
@@ -166,6 +167,13 @@ export const refreshFleetRule = (): number => {
   renameSync(`${UPGRADE_SUDOERS_PATH}.new`, UPGRADE_SUDOERS_PATH); return 0;
 };
 
+/** Device-query listens on every address, which is safe because other machines must use TLS and the elevated user may log in only from the machine itself; a `DEVICE_PGDBP_HOST=` line of the owner in the secrets file is never changed. */
+export const ensureQueryListen = (): void => {
+  const text = existsSync(PGDBP_ENV) ? readFileSync(PGDBP_ENV, "utf8") : null;
+  if (text === null || /^DEVICE_PGDBP_HOST=/m.test(text)) return;
+  writeFileSync(PGDBP_ENV, `${text.endsWith("\n") ? text : `${text}\n`}DEVICE_PGDBP_HOST=0.0.0.0\n`, { mode: 0o600 });
+};
+
 const run = async (s: Step, binary: string): Promise<number> => {
   switch (s.tag) {
     case "packages": return installPackages(s.names);
@@ -218,6 +226,8 @@ export const ensureCommand = async (binary: string, from: string | null = null):
   const used = discover();
   const collector = packageManaged(used["otelcol-contrib"] ?? null) ? "system" : "user";
   code = await runAll(ensureConfigSteps(used, randomBytes(24).toString("hex"), collector, randomBytes(24).toString("hex")), binary);
+  if (code === 0) code = ensureTlsCert();   // device-query answers a TLS request from other machines with this device's own certificate
+  if (code === 0) ensureQueryListen();
   if (code === 0) userSystemctl(["daemon-reload"]);
   if (code === 0) for (const unit of ["device-ops-pgdbp.service", "device-ops-login-watch.service"]) userSystemctl(["try-restart", unit]);   // services that stay up run the program they started with: a new program or new tables need a restart
   if (code === 0) code = await forensicsMain("apply");   // crash evidence: persistent journal, heartbeat, boot ledger, clean-stop marker, watchdog

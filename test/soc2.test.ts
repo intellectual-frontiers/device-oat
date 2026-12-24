@@ -34,3 +34,8 @@ test("the root compliance unit collects as root and ingests as the account", () 
   expect(u.complyService).toContain("oat comply-ingest");
   expect(u.complyTimer).toContain("OnCalendar=daily");
 });
+
+import { certNames } from "../src/install/tls.ts";
+test("the certificate answers for the name, localhost and every address, once each", () => {
+  expect(certNames("nuc-01", ["192.168.1.111", "192.168.1.111"])).toEqual(["DNS:nuc-01", "DNS:localhost", "IP:127.0.0.1", "IP:::1", "IP:192.168.1.111"]);
+});

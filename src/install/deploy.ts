@@ -37,7 +37,7 @@ export const PGDBP_ENV: string = `${CONFIG_DIR}/pgdbp.env`;
 export const OTELCOL_CONFIG: string = `${CONFIG_DIR}/otelcol.yaml`;
 export const PGDBP_PORT = 5433;
 /** Test tools the triage commands drive; installed with whatever package manager the distribution has. */
-export const TOOL_PACKAGES: readonly string[] = ["acl", "memtester", "stress-ng", "stressapptest", "fio", "smartmontools", "nvme-cli", "hdparm", "lm-sensors", "dmidecode", "pciutils", "usbutils", "ethtool", "lshw", "rasdaemon", "efibootmgr"];
+export const TOOL_PACKAGES: readonly string[] = ["acl", "memtester", "stress-ng", "stressapptest", "fio", "openssl", "smartmontools", "nvme-cli", "hdparm", "lm-sensors", "dmidecode", "pciutils", "usbutils", "ethtool", "lshw", "rasdaemon", "efibootmgr"];
 
 const unit = (description: string, exec: string, env: readonly string[] = []): string => ["[Unit]", `Description=device-ops: ${description}`, "", "[Service]", ...env, `ExecStart=${exec}`, "Restart=always", "RestartSec=10", "", "[Install]", "WantedBy=default.target", ""].join("\n");
 const oneshot = (description: string, exec: string): string => ["[Unit]", `Description=device-ops: ${description}`, "", "[Service]", "Type=oneshot", `ExecStart=${exec}`, ""].join("\n");
@@ -46,7 +46,7 @@ const timer = (description: string, calendar: string): string => ["[Unit]", `Des
 /** The user units, written with the paths that discovery found. They run as the account, never as root. Services stay up; each timer starts its oneshot service. */
 export const units = (found: Found, collector: "system" | "user"): readonly { readonly name: string; readonly text: string; readonly enable: boolean }[] => [
   ...(collector === "user" ? [{ name: "device-ops-otelcol.service", text: unit("OpenTelemetry collector (local, durable)", `${found["otelcol-contrib"] ?? ""} --config=${OTELCOL_CONFIG}`), enable: true }] : []),
-  { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --secrets-file ${PGDBP_ENV} --port ${PGDBP_PORT} --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S`, []), enable: true },
+  { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --secrets-file ${PGDBP_ENV} --port ${PGDBP_PORT} --tls-cert ${CONFIG_DIR}/tls/server.crt --tls-key ${CONFIG_DIR}/tls/server.key --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S`, []), enable: true },
   { name: "device-ops-login-watch.service", text: unit("mail every login", `${BIN} login-watch`), enable: true },
   { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${BIN} oat weekly`), enable: false },
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
