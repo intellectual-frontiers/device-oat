@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS oat_views (name TEXT NOT NULL, version INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS oat_expected (kind TEXT NOT NULL CHECK (kind IN ('control','snapshot')), name TEXT NOT NULL, soc2 TEXT NOT NULL, PRIMARY KEY (kind, name));
 CREATE VIEW IF NOT EXISTS oat_controls_latest AS SELECT c.run_id, c.at, c.control_id, c.title, c.result, c.evidence, c.nist80053, c.iso27001, c.soc2, c.remediation FROM oat_controls c WHERE c.rowid = (SELECT x.rowid FROM oat_controls x WHERE x.control_id = c.control_id ORDER BY x.at DESC, x.rowid DESC LIMIT 1);
 CREATE VIEW IF NOT EXISTS oat_failing AS SELECT run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation FROM oat_controls_latest WHERE result <> 'pass';
-CREATE VIEW IF NOT EXISTS oat_coverage AS SELECT e.kind AS kind, e.name AS name, e.soc2 AS soc2, l.at AS last_at, l.result AS last_result, l.n AS rows FROM oat_expected e LEFT JOIN (SELECT 'control' AS kind, control_id AS name, at, result, CAST(NULL AS INTEGER) AS n FROM oat_controls_latest UNION ALL SELECT 'snapshot', query_name, MAX(at), 'collected', row_count FROM oat_snapshots GROUP BY query_name UNION ALL SELECT 'snapshot', query_name, MAX(at), 'collected', row_count FROM oat_snapshots_restricted GROUP BY query_name) l ON l.kind = e.kind AND l.name = e.name;
+DROP VIEW IF EXISTS oat_coverage;
+CREATE VIEW oat_coverage AS SELECT e.kind AS kind, e.name AS name, e.soc2 AS soc2, l.at AS last_at, l.result AS last_result, COALESCE(l.n, 0) AS rows FROM oat_expected e LEFT JOIN (SELECT 'control' AS kind, control_id AS name, at, result, CAST(NULL AS INTEGER) AS n FROM oat_controls_latest UNION ALL SELECT 'snapshot', query_name, MAX(at), 'collected', row_count FROM oat_snapshots GROUP BY query_name UNION ALL SELECT 'snapshot', query_name, MAX(at), 'collected', row_count FROM oat_snapshots_restricted GROUP BY query_name) l ON l.kind = e.kind AND l.name = e.name;
 `;
 
 // @satisfies 032-FR-013

@@ -142,3 +142,12 @@ test("the estate block of status counts what fails now and parses back", () => {
   expect(deviceStatus(join(d, "missing.db")).failingControls).toBe(0);
   expect(parseDeviceStatus({ ...st, recordVersion: 7 }).tag).toBe("err");
 });
+
+test("oat_coverage never serves an empty rows value, so a reader can type the column as an integer", () => {
+  const d = dir(), checks = join(d, "c.jsonl"), snaps = join(d, "s.jsonl"), db = join(d, "ledger.db");
+  writeFileSync(checks, ""); writeFileSync(snaps, "");
+  ingestEvidence(db, checks, snaps, facts());
+  const rows = querySql(db, "select rows from oat_coverage");
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.every((r) => r["rows"] === 0)).toBe(true);
+});
