@@ -1,6 +1,6 @@
 /** Durable mail delivery. A message is written (fsynced) to the outbox before the first attempt and removed only after the
  *  service accepted it, so a power cut, a missing network or a crash never loses a verdict. */
-import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { send, type MailConfig } from "./mail.ts";
 import { captureCtx, liveAddresses, type Ctx } from "./compose.ts";
@@ -48,7 +48,7 @@ export const flush = async (varDir: string, mail: MailConfig, log: (m: string) =
   for (const name of pending(varDir)) {
     const path = join(outboxDir(varDir), name);
     let q: Queued;
-    try { q = JSON.parse(readFileSync(path, "utf8")) as Queued; } catch { renameSync(path, `${path}.bad`); continue; }   // kept for inspection, never silently deleted
+    try { q = JSON.parse(readFileSync(path, "utf8")) as Queued; } catch { try { if (existsSync(path)) renameSync(path, `${path}.bad`); } catch { /* another sender took the file in the meantime */ } continue; }   // unreadable files are kept for inspection, never silently deleted; one that another sender already sent and removed is simply gone
     const subject = expand(q.subject);
     const ctx = q.ctx ?? captureCtx(), addrs = liveAddresses();   // the address is the one the machine has NOW
     const m = fleetMail({ messageId: q.id, subject, body: q.body, queuedAt: q.queuedAt, ctx, addresses: addrs, ...(q.data === undefined ? {} : { data: q.data }) }, new Date().toISOString());   // text, HTML and JSON from one source

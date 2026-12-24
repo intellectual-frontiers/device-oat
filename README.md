@@ -13,7 +13,7 @@ The fleet installer stick (Debian 13, user `s-prime`, `device-ops-bootstrap.sh`)
 ## Install
 
 ```sh
-v=0.39.19
+v=0.39.20
 curl -fsSLO https://github.com/intellectual-frontiers/device-ops/releases/download/v$v/device-ops-$v-linux-x64
 scp device-ops-$v-linux-x64 host:/tmp/device-ops
 ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'
@@ -115,9 +115,9 @@ It then looks again at where each program is, writes the user units for those pa
 
 Each device answers on port 5433 with PostgreSQL over TLS. Other machines must use TLS; the device makes its own self-signed certificate, so there is no certificate authority to run. A client on the device itself, or at the end of an SSH tunnel, may stay in the clear. The elevated user can log in only from the device itself. Nothing can be changed through it: a write is answered with `only a query can be asked`. These steps were tried with DBeaver Community on Windows against a real device.
 
-1. Ask the device how to log in (the fleet login may run this one command without a password, and a mail goes out when it does): `ssh s-prime@DEVICE sudo device-ops root db-access`. It prints one JSON line with the read-only user, its password, the certificate and its SHA-256 fingerprint. Save the `certificate` text to a file such as `device.crt`. The fingerprint is also in the fleet mail of the device.
+1. Ask the device how to log in (the fleet login may run this one command without a password, and a mail goes out when it does): `ssh s-prime@DEVICE sudo device-ops root db-access`. It prints one JSON line with the read-only user, its password, the certificate and its SHA-256 fingerprint. Save the certificate to a file such as `device.crt`: in PowerShell `(ssh s-prime@DEVICE sudo device-ops root db-access | ConvertFrom-Json).fromOtherMachines.certificate | Set-Content device.crt`, elsewhere `ssh s-prime@DEVICE sudo device-ops root db-access | jq -r .fromOtherMachines.certificate > device.crt`. The fingerprint is also in the fleet mail of the device.
 2. In DBeaver choose Database, New Database Connection, then **PostgreSQL** (the first one, not "PostgreSQL (Old)"), Next.
-3. On the Main tab set Host to the device name or IP address, Port `5433`, Database `device`, Username `device`, and paste the password. Leave "Show all databases" off and untick "Save password" if the machine is shared. (Click into a field, press Ctrl+A, then type: a triple click does not select the field.)
+3. Name the connection if you like. On the Main tab set Host to the device name or IP address, Port `5433`, Database `device`, Username `device`, and paste the password. Leave "Show all databases" off and untick "Save password" if the machine is shared. (Click into a field, press Ctrl+A, then type: a triple click does not select the field.)
 4. Open the **SSL** tab from the "SSH, Proxy..." drop-down below the form, tick Use SSL, set SSL mode to `verify-full` and CA Certificate to `device.crt`. `require` also works and encrypts, but it does not check who answers.
 5. Finish, then double-click the connection. The first time DBeaver offers to download the PostgreSQL driver: click Download. Open a SQL editor (Ctrl+]) and run a statement with Ctrl+Enter.
 
