@@ -56,7 +56,7 @@ export const steps = (): readonly Step[] => [
   {
     id: "F11", title: "compliance evidence daily as root: checks and SOC 2 snapshots, put into the ledger",
     test: async () => same(unitPath("device-ops-comply-root.service"), u.complyService) && same(unitPath("device-ops-comply-root.timer"), u.complyTimer) && (await enabled("device-ops-comply-root.timer")),
-    set: async () => { put(unitPath("device-ops-comply-root.service"), u.complyService); put(unitPath("device-ops-comply-root.timer"), u.complyTimer); await systemctl("daemon-reload"); await systemctl("enable", "--now", "-q", "device-ops-comply-root.timer"); },
+    set: async () => { put(unitPath("device-ops-comply-root.service"), u.complyService); put(unitPath("device-ops-comply-root.timer"), u.complyTimer); await systemctl("daemon-reload"); await systemctl("enable", "--now", "-q", "device-ops-comply-root.timer"); await systemctl("start", "--no-block", "device-ops-comply-root.service"); },   // the first evidence is collected now, not tomorrow
     undo: "systemctl disable --now device-ops-comply-root.timer; rm /etc/systemd/system/device-ops-comply-root.*",
   },
   {
