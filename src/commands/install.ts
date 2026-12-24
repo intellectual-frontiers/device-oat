@@ -219,6 +219,7 @@ export const ensureCommand = async (binary: string, from: string | null = null):
   const collector = packageManaged(used["otelcol-contrib"] ?? null) ? "system" : "user";
   code = await runAll(ensureConfigSteps(used, randomBytes(24).toString("hex"), collector, randomBytes(24).toString("hex")), binary);
   if (code === 0) userSystemctl(["daemon-reload"]);
+  if (code === 0) for (const unit of ["device-ops-pgdbp.service", "device-ops-login-watch.service"]) userSystemctl(["try-restart", unit]);   // services that stay up run the program they started with: a new program or new tables need a restart
   if (code === 0) code = await forensicsMain("apply");   // crash evidence: persistent journal, heartbeat, boot ledger, clean-stop marker, watchdog
   return code;
 };

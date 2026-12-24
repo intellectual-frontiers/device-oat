@@ -99,7 +99,7 @@ const snapshots = async (runId: string, atS: number, host: string, boot: string)
     if (sql === "") continue;
     const r = await text("osqueryi", ["--json", sql]);
     const rows: unknown = r.code === 0 ? JSON.parse(r.out === "" ? "[]" : r.out) : [];
-    const list = Array.isArray(rows) ? rows.slice(0, 200) : [];
+    const list = Array.isArray(rows) ? rows.slice(0, 2000) : [];
     const line = JSON.stringify({ timeUnixNano: `${Math.floor(atS)}000000000`, severityText: "INFO", body: "osquery snapshot", resource: { "host.name": host, "boot.id": boot }, attributes: { event: "osquery.snapshot", query: name, "run.id": runId, rows: list.length, data: JSON.stringify(list) } });
     append(snapshotFile, line); acc += line; n += 1;
   }
