@@ -5,6 +5,13 @@ import { join } from "node:path";
 import { send, type MailConfig } from "./mail.ts";
 import { captureCtx, liveAddresses, type Ctx } from "./compose.ts";
 import { fleetMail, type Json } from "./fleet-message.ts";
+import { openLedger } from "../ledger/ledger.ts";
+
+/** Writes one line of `oat_emails` for a mail that was sent or refused, so the ledger tells what the machine mailed. Never throws and never writes as root (a root-created ledger file would lock the account out); a mail that cannot be recorded is still sent. */
+export const recordEmail = (varDir: string, subject: string, status: "sent" | "rejected"): boolean => {
+  if (process.getuid?.() === 0) return false;
+  try { const l = openLedger(join(varDir, "ledger.db")); try { l.addEmail(subject, status); } finally { l.close(); } return true; } catch { return false; }
+};
 
 export interface Queued { readonly subject: string; readonly body: string; readonly queuedAt: string; readonly id: string; readonly ephemeral?: boolean; readonly ctx?: Ctx; readonly data?: { readonly [k: string]: Json } }
 
@@ -53,8 +60,8 @@ export const flush = async (varDir: string, mail: MailConfig, log: (m: string) =
     const ctx = q.ctx ?? captureCtx(), addrs = liveAddresses();   // the address is the one the machine has NOW
     const m = fleetMail({ messageId: q.id, subject, body: q.body, queuedAt: q.queuedAt, ctx, addresses: addrs, ...(q.data === undefined ? {} : { data: q.data }) }, new Date().toISOString());   // text, HTML and JSON from one source
     const r = await send(mail, subject, m.text, m.attachments, m.html);
-    if (r.tag === "ok") { rmSync(path, { force: true }); try { writeFileSync(join(varDir, "mail.last-sent"), `${new Date().toISOString()}\n`); } catch { /* the marker is a convenience */ } log(`email sent: ${subject}`); }
-    else if (r.error.tag === "send-failed" && r.error.permanent) { rejected.push(r.error.why); log(`email REJECTED (retrying cannot help): ${subject}: ${r.error.why}`); }
+    if (r.tag === "ok") { rmSync(path, { force: true }); try { writeFileSync(join(varDir, "mail.last-sent"), `${new Date().toISOString()}\n`); } catch { /* the marker is a convenience */ } recordEmail(varDir, subject, "sent"); log(`email sent: ${subject}`); }
+    else if (r.error.tag === "send-failed" && r.error.permanent) { rejected.push(r.error.why); recordEmail(varDir, subject, "rejected"); log(`email REJECTED (retrying cannot help): ${subject}: ${r.error.why}`); }
     else { waiting++; log(`email not sent (will retry): ${subject}: ${r.error.why}`); }
   }
   return { waiting, rejected };

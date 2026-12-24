@@ -12,6 +12,7 @@ import { LEDGER_CONTRACT_VERSION, LEDGER_RELATIONS, atcFragment } from "../src/l
 import { openLedger, querySql } from "../src/ledger/ledger.ts";
 import { expectedRows, metaRows } from "../src/ledger/meta.ts";
 import { fleetMessageSchema, parseFleetMessage, toFleetMessage } from "../src/mail/fleet-message.ts";
+import { recordEmail } from "../src/mail/outbox.ts";
 import type { Ctx } from "../src/mail/compose.ts";
 
 const dir = (): string => mkdtempSync(join(tmpdir(), "estate-"));
@@ -73,7 +74,7 @@ test("a fleet mail announces the database with a typed record a reader can parse
   expect(parsed.tag).toBe("ok");
   const a = parseAnnouncement(m.data["deviceQuery"]);
   expect(a).toEqual({ tag: "ok", value: announcementOf("box-01", "10.0.0.5", tls) });
-  if (a.tag === "ok") { expect(a.value.ledgerRelations).toContain("oat_controls_latest"); expect(a.value.ledgerContractVersion).toBe(LEDGER_CONTRACT_VERSION); }
+  if (a.tag === "ok") { expect(a.value.ledgerRelations).toContain("oat_controls_latest"); expect(a.value.ledgerRelations).not.toContain("oat_snapshots_restricted"); expect(a.value.ledgerRestrictedRelations).toEqual(["oat_snapshots_restricted"]); expect(a.value.ledgerContractVersion).toBe(LEDGER_CONTRACT_VERSION); }
   expect(JSON.stringify(m)).not.toContain("password\":");
   expect(JSON.stringify(fleetMessageSchema)).toContain(JSON.stringify(announcementSchema));
 });
@@ -96,4 +97,11 @@ test("db-access is one typed record that round-trips and is refused when the log
   expect(parseDbAccess(JSON.parse(JSON.stringify(a)))).toEqual({ tag: "ok", value: a });
   expect(a.fromOtherMachines.fingerprintSha256).toBe(tls.fingerprintSha256);
   expect(parseDbAccess({ ...a, recordVersion: 9 }).tag).toBe("err");
+});
+
+test("a sent or refused mail is written to oat_emails, so the ledger and the acceptance test can tell what was mailed", () => {
+  if (process.getuid?.() === 0) return;   // the writer refuses to run as root
+  const d = dir(); openLedger(join(d, "ledger.db")).close();
+  expect(recordEmail(d, "READY | box", "sent")).toBe(true); expect(recordEmail(d, "BAD | box", "rejected")).toBe(true);
+  expect(querySql(join(d, "ledger.db"), "select subject, status from oat_emails order by id")).toEqual([{ subject: "READY | box", status: "sent" }, { subject: "BAD | box", status: "rejected" }]);
 });

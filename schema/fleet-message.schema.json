@@ -319,7 +319,15 @@
               "type": "array",
               "items": {
                 "type": "string"
-              }
+              },
+              "description": "Relations the reader login may ask for."
+            },
+            "ledgerRestrictedRelations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Relations only the elevated role may read."
             },
             "accessCommand": {
               "type": "string"

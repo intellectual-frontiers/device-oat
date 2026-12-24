@@ -24,7 +24,10 @@ export interface DeviceQueryAnnouncement {
   readonly tlsPreviousFingerprintSha256: string;
   readonly tlsRotatedAt: string;
   readonly ledgerContractVersion: number;
+  /** The relations the reader login may ask for. */
   readonly ledgerRelations: readonly string[];
+  /** Relations that exist but only the elevated role may read; a reader must not expect them. */
+  readonly ledgerRestrictedRelations: readonly string[];
   readonly accessCommand: string;
   readonly clients: string;
   readonly readme: string;
@@ -34,7 +37,7 @@ export interface DeviceQueryAnnouncement {
 export const announcementOf = (host: string, address: string, tls: TlsInfo): DeviceQueryAnnouncement => ({
   recordVersion: DEVICE_QUERY_RECORD_VERSION, host, address, port: QUERY_PORT, database: QUERY_DATABASE, user: "device",
   tlsFingerprintSha256: tls.fingerprintSha256, tlsNotAfter: tls.notAfter, tlsPreviousFingerprintSha256: tls.previousFingerprintSha256, tlsRotatedAt: tls.rotatedAt,
-  ledgerContractVersion: LEDGER_CONTRACT_VERSION, ledgerRelations: LEDGER_RELATIONS.map((r) => r.name),
+  ledgerContractVersion: LEDGER_CONTRACT_VERSION, ledgerRelations: LEDGER_RELATIONS.filter((r) => r.audience === "reader").map((r) => r.name), ledgerRestrictedRelations: LEDGER_RELATIONS.filter((r) => r.audience === "elevated").map((r) => r.name),
   accessCommand: "ssh <fleet login>@<host> sudo device-ops root db-access",
   clients: "DBeaver or psql with sslmode=verify-full and that certificate, or an SSH tunnel to 127.0.0.1:5433", readme: "Open it in DBeaver (or psql) from another machine",
 });
@@ -79,9 +82,11 @@ export const parseAnnouncement = (v: unknown): Result<DeviceQueryAnnouncement, s
   for (const k of ["host", "address", "database", "user", "tlsFingerprintSha256", "tlsNotAfter", "tlsPreviousFingerprintSha256", "tlsRotatedAt", "accessCommand", "clients", "readme"]) if (!isStr(v[k])) return err(`deviceQuery.${k} must be a string`);
   for (const k of ["port", "ledgerContractVersion"]) if (!isNum(v[k])) return err(`deviceQuery.${k} must be a number`);
   const rel = v["ledgerRelations"]; if (!Array.isArray(rel) || !rel.every(isStr)) return err("deviceQuery.ledgerRelations must be a list of names");
+  const restricted = v["ledgerRestrictedRelations"] ?? [];   // absent in the first mails of this record version
+  if (!Array.isArray(restricted) || !restricted.every(isStr)) return err("deviceQuery.ledgerRestrictedRelations must be a list of names");
   if (v["recordVersion"] !== DEVICE_QUERY_RECORD_VERSION) return err(`deviceQuery.recordVersion ${String(v["recordVersion"])} is not understood`);
   const s = (k: string): string => { const x = v[k]; return isStr(x) ? x : ""; }, n = (k: string): number => { const x = v[k]; return isNum(x) ? x : 0; };
-  return ok({ recordVersion: DEVICE_QUERY_RECORD_VERSION, host: s("host"), address: s("address"), port: n("port"), database: s("database"), user: s("user"), tlsFingerprintSha256: s("tlsFingerprintSha256"), tlsNotAfter: s("tlsNotAfter"), tlsPreviousFingerprintSha256: s("tlsPreviousFingerprintSha256"), tlsRotatedAt: s("tlsRotatedAt"), ledgerContractVersion: n("ledgerContractVersion"), ledgerRelations: rel, accessCommand: s("accessCommand"), clients: s("clients"), readme: s("readme") });
+  return ok({ recordVersion: DEVICE_QUERY_RECORD_VERSION, host: s("host"), address: s("address"), port: n("port"), database: s("database"), user: s("user"), tlsFingerprintSha256: s("tlsFingerprintSha256"), tlsNotAfter: s("tlsNotAfter"), tlsPreviousFingerprintSha256: s("tlsPreviousFingerprintSha256"), tlsRotatedAt: s("tlsRotatedAt"), ledgerContractVersion: n("ledgerContractVersion"), ledgerRelations: rel, ledgerRestrictedRelations: restricted, accessCommand: s("accessCommand"), clients: s("clients"), readme: s("readme") });
 };
 
 /** Parses the line `root db-access` printed. */
@@ -108,5 +113,5 @@ export const announcementSchema: J = obj(["recordVersion", "host", "address", "p
   tlsFingerprintSha256: { ...str, description: "SHA-256 of the device's self-signed certificate; pin it." }, tlsNotAfter: { ...str, description: "ISO time the certificate ends." },
   tlsPreviousFingerprintSha256: { ...str, description: "The fingerprint this certificate replaced; empty for the first." }, tlsRotatedAt: str,
   ledgerContractVersion: { ...num, description: "Version of the ledger relations (src/ledger/contract.ts); a reader that knows a lower version must not mount." },
-  ledgerRelations: { type: "array", items: str }, accessCommand: str, clients: str, readme: str,
+  ledgerRelations: { type: "array", items: str, description: "Relations the reader login may ask for." }, ledgerRestrictedRelations: { type: "array", items: str, description: "Relations only the elevated role may read." }, accessCommand: str, clients: str, readme: str,
 });
