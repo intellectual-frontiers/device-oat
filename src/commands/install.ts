@@ -167,11 +167,14 @@ export const refreshFleetRule = (): number => {
   renameSync(`${UPGRADE_SUDOERS_PATH}.new`, UPGRADE_SUDOERS_PATH); return 0;
 };
 
-/** Device-query listens on every address, which is safe because other machines must use TLS and the elevated user may log in only from the machine itself; a `DEVICE_PGDBP_HOST=` line of the owner in the secrets file is never changed. */
+/** Device-query listens on every address, which is safe because other machines must use TLS and the elevated user may log in only from the machine itself. An address the owner wrote in the secrets file is kept; the loopback address of an older install is replaced, unless the file `query-loopback-only` is in the configuration folder. */
 export const ensureQueryListen = (): void => {
   const text = existsSync(PGDBP_ENV) ? readFileSync(PGDBP_ENV, "utf8") : null;
-  if (text === null || /^DEVICE_PGDBP_HOST=/m.test(text)) return;
-  writeFileSync(PGDBP_ENV, `${text.endsWith("\n") ? text : `${text}\n`}DEVICE_PGDBP_HOST=0.0.0.0\n`, { mode: 0o600 });
+  if (text === null) return;
+  const wanted = existsSync(`${dirname(PGDBP_ENV)}/query-loopback-only`) ? "127.0.0.1" : "0.0.0.0";
+  const line = /^DEVICE_PGDBP_HOST=(.*)$/m.exec(text);
+  const next = line === null ? `${text.endsWith("\n") ? text : `${text}\n`}DEVICE_PGDBP_HOST=${wanted}\n` : line[1] === "127.0.0.1" || line[1] === "0.0.0.0" ? text.replace(/^DEVICE_PGDBP_HOST=.*$/m, `DEVICE_PGDBP_HOST=${wanted}`) : text;
+  if (next !== text) writeFileSync(PGDBP_ENV, next, { mode: 0o600 });
 };
 
 const run = async (s: Step, binary: string): Promise<number> => {
