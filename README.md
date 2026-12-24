@@ -13,7 +13,7 @@ The fleet installer stick (Debian 13, user `s-prime`, `device-ops-bootstrap.sh`)
 ## Install
 
 ```sh
-v=0.39.18
+v=0.39.19
 curl -fsSLO https://github.com/intellectual-frontiers/device-ops/releases/download/v$v/device-ops-$v-linux-x64
 scp device-ops-$v-linux-x64 host:/tmp/device-ops
 ssh host 'chmod +x /tmp/device-ops && sudo /tmp/device-ops install'
@@ -110,6 +110,35 @@ It then looks again at where each program is, writes the user units for those pa
 ![device-query: reader and elevated roles over device-pgdbp, osquery, identity and compliance](docs/diagrams/device-query-roles.svg)
 
 `device-ops oat` writes a SQLite ledger and OpenTelemetry. [`device-query`](https://github.com/intellectual-frontiers/agora) serves one device over the PostgreSQL wire protocol: `device-pgdbp serve` proxies osquery, shows the ledger, and adds organization, person, device and compliance-boundary relations (NIST SP 800-53, NIST SP 800-171, ISO/IEC 27001, CMMC). `ensure` starts it as the user unit `device-ops-pgdbp`; connect with `psql -h 127.0.0.1 -p 5433 -U device` (over an SSH tunnel from elsewhere), with the password in `pgdbp.env`. Any PostgreSQL client can read it; Anything that changes the machine stays on SSH.
+
+### Open it in DBeaver (or psql) from another machine
+
+Each device answers on port 5433 with PostgreSQL over TLS. Other machines must use TLS; the device makes its own self-signed certificate, so there is no certificate authority to run. A client on the device itself, or at the end of an SSH tunnel, may stay in the clear. The elevated user can log in only from the device itself. Nothing can be changed through it: a write is answered with `only a query can be asked`. These steps were tried with DBeaver Community on Windows against a real device.
+
+1. Ask the device how to log in (the fleet login may run this one command without a password, and a mail goes out when it does): `ssh s-prime@DEVICE sudo device-ops root db-access`. It prints one JSON line with the read-only user, its password, the certificate and its SHA-256 fingerprint. Save the `certificate` text to a file such as `device.crt`. The fingerprint is also in the fleet mail of the device.
+2. In DBeaver choose Database, New Database Connection, then **PostgreSQL** (the first one, not "PostgreSQL (Old)"), Next.
+3. On the Main tab set Host to the device name or IP address, Port `5433`, Database `device`, Username `device`, and paste the password. Leave "Show all databases" off and untick "Save password" if the machine is shared. (Click into a field, press Ctrl+A, then type: a triple click does not select the field.)
+4. Open the **SSL** tab from the "SSH, Proxy..." drop-down below the form, tick Use SSL, set SSL mode to `verify-full` and CA Certificate to `device.crt`. `require` also works and encrypts, but it does not check who answers.
+5. Finish, then double-click the connection. The first time DBeaver offers to download the PostgreSQL driver: click Download. Open a SQL editor (Ctrl+]) and run a statement with Ctrl+Enter.
+
+Without TLS, use a tunnel instead: `ssh -N -L 15433:127.0.0.1:5433 s-prime@DEVICE`, then connect DBeaver to Host `127.0.0.1`, Port `15433`, with no SSL. The same connection from a shell: `psql "host=DEVICE port=5433 dbname=device user=device sslmode=verify-full sslrootcert=device.crt"`.
+
+Schemas: `osquery` (the live tables of the device and the ledger tables `oat_*`), `identity` (this device, and the organizations and people the owner adds in `~/.config/device-ops/identity.ts`) and `compliance` (frameworks and boundaries). `count(*)` comes back as text, and a whole-row reference such as `row_to_json(t)` is not supported: name the columns. Queries to try:
+
+```sql
+select hostname, cpu_brand, physical_memory from osquery.system_info;
+select name, version from osquery.os_version;
+select port, address, protocol from osquery.listening_ports;
+-- what the device collected about itself, daily, as root:
+select control_id, result, soc2, evidence from osquery.oat_controls order by result, control_id;
+select query_name, soc2, row_count, at from osquery.oat_snapshots order by query_name;
+select j.value from osquery.oat_snapshots s, json_each(s.rows_json) j where s.query_name = 'admin_group_members';
+select run_id, verdict, started_at from osquery.oat_runs;
+```
+
+**SOC 2 evidence.** `oat_controls` holds the result of every baseline control with the Trust Services Criteria it speaks to (CC6.1, CC7.2 and so on), and `oat_snapshots` holds what osquery saw for about 30 evidence queries (accounts, administrators, sudo rules, SSH keys, listening ports, services, kernel settings, packages, patch automation, disk encryption, firewall, logins), one row per query and run, as JSON. A root timer collects both daily and ten minutes after boot; the chained originals stay in `/var/lib/device-ops-forensics`. This is the data a SOC 2 Type 1 report is written from; the report itself is not built here.
+
+**From PostgreSQL.** A central PostgreSQL can mount a device with `postgres_fdw` over the same TLS connection (tried with PostgreSQL 17): `CREATE SERVER dev FOREIGN DATA WRAPPER postgres_fdw OPTIONS (host 'DEVICE', port '5433', dbname 'device', sslmode 'verify-full', sslrootcert '/path/device.crt');` then a user mapping with the read-only user, and `IMPORT FOREIGN SCHEMA osquery LIMIT TO (system_info, oat_controls, oat_snapshots) FROM SERVER dev INTO some_schema;`.
 
 ## Email
 

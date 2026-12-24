@@ -136,3 +136,13 @@ test("an existing fleet rule names its user in a form the refresh can read back"
   const m = /^([a-z_][a-z0-9_-]{0,31}) ALL=\(root\) NOPASSWD:/m.exec(upgradeRuleText("s-prime"));
   expect(m?.[1]).toBe("s-prime");
 });
+
+test("a device with a TLS certificate tells in all three formats how to open its database", () => {
+  const withDb = { ...src, ctx: { ...ctx, machineId: "mid-1", dbTlsFingerprint: "AA:BB" } };
+  const m = fleetMail(withDb, "2026-12-23T00:01:00Z");
+  expect(m.text).toContain("certificate SHA-256 AA:BB");
+  expect(m.text).toContain("sudo device-ops root db-access");
+  expect(m.html).toContain("Open its database in DBeaver");
+  const j: unknown = JSON.parse(Buffer.from(m.attachments[0]?.contentBase64 ?? "", "base64").toString("utf8"));
+  expect(JSON.stringify(j)).toContain('"tlsFingerprintSha256":"AA:BB"');
+});

@@ -110,7 +110,7 @@ export const toFleetMessage = (s: Source, sentAt: string): FleetMessage => {
     source: { program: "device-ops", version: VERSION },
     machine: { machineId, name: s.ctx.host, addresses: s.addresses, model: s.ctx.model, serial: s.ctx.serial, mac: s.ctx.mac, bios: s.ctx.bios, sshHostKeyFingerprint: s.ctx.fingerprint },
     summary: lead === null ? null : { what: lead.what, steps: lead.steps },
-    body: s.body.trim(), data: s.data ?? {},
+    body: s.body.trim(), data: { ...(s.data ?? {}), ...((s.ctx.dbTlsFingerprint ?? "") === "" ? {} : { deviceQuery: { host: s.ctx.host, port: 5433, database: "device", user: "device", tlsFingerprintSha256: s.ctx.dbTlsFingerprint ?? "", passwordAndCertificate: "ssh <fleet login>@<host> sudo device-ops root db-access", clients: "DBeaver or psql with sslmode=verify-full and that certificate, or an SSH tunnel to 127.0.0.1:5433", readme: "Open it in DBeaver" } }) },
   };
 };
 
