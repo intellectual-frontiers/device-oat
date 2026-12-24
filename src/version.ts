@@ -1,2 +1,2 @@
 /** The release this binary is. Bumped by hand with each release; `device-ops upgrade` compares it with the latest release. */
-export const VERSION = "0.40.4";
+export const VERSION = "0.40.5";
