@@ -13,6 +13,9 @@ export const TLS_DIR: string = `${HOME}/.config/device-ops/tls`;
 export const TLS_CERT: string = `${TLS_DIR}/server.crt`;
 export const TLS_KEY: string = `${TLS_DIR}/server.key`;
 /** Public facts about the certificate that came before the current one (fingerprints only, never a key). */
+/** Public copies of the certificate and its rotation record, readable by every login (the folder of the account is not): a login that has no right to the account, such as the fleet login, still learns what to pin. They hold nothing secret. */
+export const TLS_PUBLIC_CERT = "/etc/device-ops/query-tls.crt";
+export const TLS_PUBLIC_HISTORY = "/etc/device-ops/query-tls-rotation.json";
 export const TLS_HISTORY: string = `${TLS_DIR}/rotation.json`;
 /** The public certificate that the current one replaced, kept so a gatherer that has not pinned the new fingerprint yet still has what it pinned (spec 032 FR-007). Public, never a key. */
 export const TLS_PREVIOUS_CERT: string = `${TLS_DIR}/previous.crt`;
@@ -40,8 +43,8 @@ export const tlsInfoOf = (pem: string, history: unknown): TlsInfo => {
 
 /** Reads the certificate and the rotation file; the empty info where there is no certificate. */
 export const readTlsInfo = (cert: string = TLS_CERT, history: string = TLS_HISTORY): TlsInfo => {
-  let pem = ""; try { pem = readFileSync(cert, "utf8"); } catch { return noTlsInfo; }
-  let h: unknown = null; try { h = JSON.parse(readFileSync(history, "utf8")); } catch { /* no rotation yet */ }
+  let pem = ""; try { pem = readFileSync(cert, "utf8"); } catch { try { pem = readFileSync(TLS_PUBLIC_CERT, "utf8"); } catch { return noTlsInfo; } }
+  let h: unknown = null; try { h = JSON.parse(readFileSync(history, "utf8")); } catch { try { h = JSON.parse(readFileSync(TLS_PUBLIC_HISTORY, "utf8")); } catch { /* no rotation yet */ } }
   try { return tlsInfoOf(pem, h); } catch { return noTlsInfo; }
 };
 
@@ -88,4 +91,8 @@ export const makeTlsCert = (force: boolean): number => {
   console.log(`device-query TLS: made a certificate for ${host} (SHA-256 ${now})`);
   return 0;
 };
-export const ensureTlsCert = (): number => makeTlsCert(false);
+/** Leaves the public copies where every login can read them; silent where this is not root. */
+export const publishTlsInfo = (): void => {
+  try { mkdirSync("/etc/device-ops", { recursive: true }); copyFileSync(TLS_CERT, TLS_PUBLIC_CERT); chmodSync(TLS_PUBLIC_CERT, 0o644); if (existsSync(TLS_HISTORY)) { copyFileSync(TLS_HISTORY, TLS_PUBLIC_HISTORY); chmodSync(TLS_PUBLIC_HISTORY, 0o644); } } catch { /* not root, or no certificate yet */ }
+};
+export const ensureTlsCert = (): number => { const code = makeTlsCert(false); if (code === 0) publishTlsInfo(); return code; };

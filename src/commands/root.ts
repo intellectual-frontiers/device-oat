@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
-import { TLS_CERT, makeTlsCert, readPreviousCert, readTlsInfo } from "../install/tls.ts";
+import { TLS_CERT, makeTlsCert, publishTlsInfo, readPreviousCert, readTlsInfo } from "../install/tls.ts";
 import { CERTIFICATE_ROTATED_LABEL, certificateRotatedOf, newReaderPassword, withReaderPassword } from "../install/rotate.ts";
 import { dbAccessOf, readerLogin } from "../install/dbaccess.ts";
 import { type Paths } from "../core/paths.ts";
@@ -57,6 +57,7 @@ const rotateReader = (): number => {
 /** Makes a new device-query certificate at once, keeps the old one beside it (previous.crt, named in the rotation record), restarts device-query, mails the typed `device.certificate.rotated` and prints the new `DbAccess`. A gatherer that holds the old fingerprint pins the new one on its own; anything else is a candidate for a person. Spec 032 FR-007. */
 const rotateCert = async (paths: Paths): Promise<number> => {
   const code = makeTlsCert(true); if (code !== 0) return code;
+  publishTlsInfo();
   userSystemctl(["try-restart", "device-ops-pgdbp.service"]);
   const tls = readTlsInfo(), machineId = (() => { try { return readFileSync("/etc/machine-id", "utf8").trim(); } catch { return ""; } })();
   await sendNotice(paths, CERTIFICATE_ROTATED_LABEL, `The device-query certificate of ${hostname()} was replaced.\n\nNew fingerprint (SHA-256): ${tls.fingerprintSha256}\nReplaced:              ${tls.previousFingerprintSha256 || "(none)"}\nValid until:           ${tls.notAfter}\n\nA gatherer that pinned the replaced fingerprint may pin the new one. Anything else needs a person to approve it.`, { certificateRotated: (() => { const r = certificateRotatedOf(hostname(), machineId, tls); return { ...r, tls: { ...r.tls } }; })() });
