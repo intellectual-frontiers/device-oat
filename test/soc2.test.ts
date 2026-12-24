@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { querySql } from "../src/ledger/ledger.ts";
+import compliance from "../src/install/compliance-pack.json";
+import soc2 from "../src/install/soc2-pack.json";
+import { ingestEvidence } from "../src/compliance/ingest.ts";
+import { criteriaOfControl, queryCriteria, restrictedQueries } from "../src/compliance/soc2.ts";
+import * as u from "../src/forensics/units.ts";
+
+test("every query of the compliance and SOC 2 packs is evidence for at least one criterion", () => {
+  for (const name of [...Object.keys(compliance.queries), ...Object.keys(soc2.queries)]) expect(queryCriteria[name]?.length ?? 0).toBeGreaterThan(0);
+  for (const name of restrictedQueries) expect(Object.keys(queryCriteria)).toContain(name);
+});
+test("a control speaks to the criteria of its NIST families", () => {
+  expect(criteriaOfControl(["AC-2", "AU-12"])).toEqual(["CC6.1", "CC6.3", "CC7.2"]);
+  expect(criteriaOfControl(["ZZ-1"])).toEqual([]);
+});
+test("evidence goes into the ledger once, and restricted snapshots are kept apart", () => {
+  const dir = mkdtempSync(join(tmpdir(), "soc2-")); const checks = join(dir, "c.jsonl"), snaps = join(dir, "s.jsonl"), db = join(dir, "ledger.db");
+  const rec = (attributes: object): string => JSON.stringify({ timeUnixNano: "1766534400000000000", severityText: "INFO", body: "x", resource: {}, attributes });
+  writeFileSync(checks, [rec({ event: "compliance.check", "control.id": "ssh-root-login", title: "t", "control.nist80053": ["AC-17"], "control.iso27001": ["A.8.5"], result: "pass", evidence: "no", remediation: "r", "run.id": "comply-1" }), rec({ event: "compliance.manifest" })].join("\n") + "\n");
+  writeFileSync(snaps, [rec({ event: "osquery.snapshot", query: "interactive_users", "run.id": "comply-1", rows: 1, data: '[{"username":"a"}]' }), rec({ event: "osquery.snapshot", query: "password_aging", "run.id": "comply-1", rows: 1, data: '[{"username":"a"}]' })].join("\n") + "\n");
+  expect(ingestEvidence(db, checks, snaps)).toEqual({ controls: 1, snapshots: 2 });
+  expect(ingestEvidence(db, checks, snaps)).toEqual({ controls: 0, snapshots: 0 });
+  expect(querySql(db, "select soc2 from oat_controls")).toEqual([{ soc2: "CC6.1,CC6.3" }]);
+  expect(querySql(db, "select count(*) as n from oat_snapshots")).toEqual([{ n: 1 }]);
+  expect(querySql(db, "select query_name from oat_snapshots_restricted")).toEqual([{ query_name: "password_aging" }]);
+});
+test("the root compliance unit collects as root and ingests as the account", () => {
+  expect(u.complyService).toContain("oat comply\n");
+  expect(u.complyService).toContain("runuser -u");
+  expect(u.complyService).toContain("oat comply-ingest");
+  expect(u.complyTimer).toContain("OnCalendar=daily");
+});

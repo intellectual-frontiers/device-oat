@@ -6,6 +6,7 @@ import atc from "./osquery-atc.json";
 import compliancePack from "./compliance-pack.json";
 import packDeb from "./compliance-pack-deb.json";
 import packRpm from "./compliance-pack-rpm.json";
+import packSoc2 from "./soc2-pack.json";
 import { otelcolConfig, PGDBP, PGDBP_VERSION_FILE, QUERY_DIR, releaseAsset, tools, type Found, type Tool } from "./tools.ts";
 import { compareVersions } from "../update/manifest.ts";
 
@@ -50,8 +51,8 @@ export const units = (found: Found, collector: "system" | "user"): readonly { re
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
   { name: "device-ops-tools.service", text: oneshot("move osquery to its latest stable release", `/usr/bin/sudo -n ${BIN} root upgrade-tools`), enable: false },
   { name: "device-ops-tools.timer", text: timer("weekly check for a newer osquery", "weekly"), enable: true },
-  { name: "device-ops-comply.service", text: oneshot("compliance evidence", `${BIN} oat comply`), enable: false },
-  { name: "device-ops-comply.timer", text: timer("daily compliance evidence", "daily"), enable: true },
+  { name: "device-ops-comply.service", text: oneshot("put the compliance evidence that root collected into the ledger", `${BIN} oat comply-ingest`), enable: false },
+  { name: "device-ops-comply.timer", text: timer("daily: compliance evidence into the ledger", "daily"), enable: true },
 ];
 
 /** The account, its directories, this binary, the sudo rules and lingering. Running it twice changes nothing. */
@@ -87,7 +88,7 @@ export const OSQUERY_FRAGMENT = "/etc/osquery/osquery.conf.d/device-ops.conf";
 /** The ledger tables of device-ops as osquery auto-table-construction, in a fragment that osquery merges with its own configuration. */
 export const osqueryFragment = (ledger: string): string => `${JSON.stringify({
   ...JSON.parse(JSON.stringify(atc).replaceAll("@LEDGER@", ledger)),
-  packs: { "device-ops-compliance": "/opt/device-ops/osquery-compliance.pack.json", "device-ops-packages-deb": "/opt/device-ops/osquery-packages-deb.pack.json", "device-ops-packages-rpm": "/opt/device-ops/osquery-packages-rpm.pack.json" },
+  packs: { "device-ops-compliance": "/opt/device-ops/osquery-compliance.pack.json", "device-ops-packages-deb": "/opt/device-ops/osquery-packages-deb.pack.json", "device-ops-packages-rpm": "/opt/device-ops/osquery-packages-rpm.pack.json", "device-ops-soc2": "/opt/device-ops/osquery-soc2.pack.json" },
   decorators: { load: ["SELECT uuid AS host_uuid, hostname AS host_name FROM system_info"] },   // every scheduled result carries the machine it is from
 }, null, 2)}\n`;
 
@@ -116,6 +117,7 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
   ] satisfies readonly Step[] : []),
   { tag: "file", path: "/opt/device-ops/osquery-compliance.pack.json", text: `${JSON.stringify(compliancePack, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: "/opt/device-ops/osquery-packages-deb.pack.json", text: `${JSON.stringify(packDeb, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
+  { tag: "file", path: "/opt/device-ops/osquery-soc2.pack.json", text: `${JSON.stringify(packSoc2, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: "/opt/device-ops/osquery-packages-rpm.pack.json", text: `${JSON.stringify(packRpm, null, 2)}\n`, mode: 0o644, keep: false, owner: "root" },
   ...(existsSync(EVENTS_SWITCH) && readFileSync(EVENTS_SWITCH, "utf8").trim() === "on" && spawnSync("systemctl", ["is-active", "-q", "auditd"]).status !== 0 ? [{ tag: "file", path: EVENTS_FRAGMENT, text: eventsFragment(), mode: 0o644, keep: false, owner: "root" }] satisfies readonly Step[] : [{ tag: "absent", path: EVENTS_FRAGMENT }] satisfies readonly Step[]),
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },

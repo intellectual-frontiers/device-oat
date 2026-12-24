@@ -38,7 +38,8 @@ import { querySql } from "./ledger/ledger.ts";
 import { snapshot, vanished } from "./osq/components.ts";
 import { logsArgs } from "./commands/logs.ts";
 import { deliver } from "./mail/outbox.ts";
-import { comply, evidenceReport } from "./compliance/run.ts";
+import { checksFile, comply, evidenceReport, snapshotFile } from "./compliance/run.ts";
+import { ingestEvidence } from "./compliance/ingest.ts";
 import { forensicsMain } from "./forensics/main.ts";
 
 export type Command =
@@ -69,6 +70,7 @@ export type Command =
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firmware-facts" }
   | { readonly tag: "comply" }
+  | { readonly tag: "comply-ingest" }
   | { readonly tag: "evidence" }
   | { readonly tag: "forensics"; readonly sub: string }
   | { readonly tag: "sql"; readonly query: string }
@@ -114,6 +116,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "firmware-facts": return { tag: "firmware-facts" };
     case "comply": return { tag: "comply" };
+    case "comply-ingest": return { tag: "comply-ingest" };
     case "evidence": return { tag: "evidence" };
     case "forensics": return { tag: "forensics", sub: rest[0] ?? "check" };
     case "sql": return { tag: "sql", query: rest.join(" ") };
@@ -147,7 +150,8 @@ const HELP_OAT = `device-ops oat: acceptance tests for a machine
   device-ops oat drift                      compare the parts now with the accepted parts list
   device-ops oat live                       compare this machine with what the records say it is (read-only, never fixes)
   device-ops oat report [run-id]            print a saved report
-  device-ops oat comply                     compliance evidence as OpenTelemetry records
+  device-ops oat comply                     compliance evidence as OpenTelemetry records (root; daily by a timer)
+  device-ops oat comply-ingest              put that evidence into the ledger (tables oat_controls, oat_snapshots) so SQL can ask for it
   device-ops version                    the version of this program
 `;
 
@@ -226,6 +230,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return firmware(cmd.sub, cfg.firmwareAutoUpdate, async (subject, body) => { await Bun.spawn([process.argv[0] ?? "device-ops", "oat", "notify", subject, body], { stdout: "inherit", stderr: "inherit" }).exited; }, cmd.flash);
     }
     case "forensics": return forensicsMain(cmd.sub);
+    case "comply-ingest": { const r = ingestEvidence(join(paths.var, "ledger.db"), checksFile, snapshotFile); console.log(`ledger: ${r.controls} new control results, ${r.snapshots} new snapshots`); return 0; }
     case "comply": {
       if (process.getuid?.() !== 0) { console.error("run as root (it reads /etc/shadow and sshd settings): sudo device-ops oat comply"); return 1; }
       const r = await comply();

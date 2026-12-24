@@ -1,0 +1,95 @@
+{
+  "platform": "linux",
+  "queries": {
+    "interactive_users": {
+      "query": "SELECT username, uid, gid, shell, directory FROM users WHERE shell NOT LIKE '%nologin' AND shell NOT LIKE '%/false'",
+      "interval": 3600,
+      "description": "CC6.1 accounts that can log in"
+    },
+    "admin_group_members": {
+      "query": "SELECT g.groupname, u.username FROM groups g JOIN user_groups ug ON ug.gid = g.gid JOIN users u ON u.uid = ug.uid WHERE g.groupname IN ('sudo','wheel','admin','root')",
+      "interval": 3600,
+      "description": "CC6.2 who holds administrative groups"
+    },
+    "password_aging": {
+      "query": "SELECT username, password_status, last_change, min, max, warning, inactive, expire FROM shadow",
+      "interval": 86400,
+      "description": "CC6.1 password lifetime, never the hash (restricted)"
+    },
+    "login_history": {
+      "query": "SELECT username, tty, host, time, type FROM last ORDER BY time DESC LIMIT 100",
+      "interval": 3600,
+      "description": "CC6.3 who logged in, from where"
+    },
+    "firewall_rules": {
+      "query": "SELECT chain, policy, protocol, src_ip, dst_ip, dst_port, target FROM iptables",
+      "interval": 3600,
+      "description": "CC6.6 packet filter rules"
+    },
+    "network_interfaces": {
+      "query": "SELECT interface, address, mask FROM interface_addresses",
+      "interval": 86400,
+      "description": "CC6.6 addresses the device answers on"
+    },
+    "disk_encryption": {
+      "query": "SELECT name, type, uuid, encrypted, encryption_status FROM disk_encryption",
+      "interval": 86400,
+      "description": "CC6.7 whether disks are encrypted"
+    },
+    "startup_items": {
+      "query": "SELECT name, path, source, status FROM startup_items",
+      "interval": 86400,
+      "description": "CC6.8 what starts by itself"
+    },
+    "scheduled_jobs": {
+      "query": "SELECT command, minute, hour, path FROM crontab",
+      "interval": 86400,
+      "description": "CC6.8 cron jobs"
+    },
+    "enabled_services": {
+      "query": "SELECT id, load_state, active_state, sub_state, fragment_path FROM systemd_units WHERE unit_file_state = 'enabled' AND id LIKE '%.service'",
+      "interval": 86400,
+      "description": "CC7.1 services enabled at boot"
+    },
+    "kernel_info": {
+      "query": "SELECT version, arguments, path, device FROM kernel_info",
+      "interval": 86400,
+      "description": "CC7.1 kernel and its command line"
+    },
+    "secure_boot": {
+      "query": "SELECT secure_boot, setup_mode FROM secureboot",
+      "interval": 86400,
+      "description": "CC6.8 secure boot state"
+    },
+    "osquery_scheduled": {
+      "query": "SELECT name, interval, executions, last_executed, denylisted FROM osquery_schedule",
+      "interval": 3600,
+      "description": "CC7.2 proof that collection runs"
+    },
+    "osquery_agent": {
+      "query": "SELECT version, pid, uuid, config_valid, start_time FROM osquery_info",
+      "interval": 86400,
+      "description": "CC7.2 the collector's version and health"
+    },
+    "uptime": {
+      "query": "SELECT days, hours, minutes, total_seconds FROM uptime",
+      "interval": 86400,
+      "description": "A1.2 how long the device has been up"
+    },
+    "memory": {
+      "query": "SELECT memory_total, memory_free, memory_available, swap_total FROM memory_info",
+      "interval": 86400,
+      "description": "A1.1 memory capacity"
+    },
+    "block_devices": {
+      "query": "SELECT name, model, size, type, vendor FROM block_devices",
+      "interval": 86400,
+      "description": "A1.2 disks present"
+    },
+    "kernel_hardening": {
+      "query": "SELECT * FROM system_controls WHERE name LIKE 'net.ipv4.conf.all.%' OR name IN ('kernel.randomize_va_space','kernel.kptr_restrict','net.ipv4.ip_forward','fs.suid_dumpable')",
+      "interval": 86400,
+      "description": "CC7.1 kernel hardening settings"
+    }
+  }
+}

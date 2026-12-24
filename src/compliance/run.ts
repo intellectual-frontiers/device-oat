@@ -8,9 +8,9 @@ import { $ } from "bun";
 import { baseline, evaluate, type Check, type Observation, type Probe, type Result } from "./controls.ts";
 
 export const evidenceDir = "/var/lib/device-ops-forensics";
-const checksFile = `${evidenceDir}/compliance.jsonl`;
-const snapshotFile = `${evidenceDir}/osquery-snapshots.jsonl`;
-const packFiles: readonly string[] = ["/opt/device-ops/osquery-compliance.pack.json", "/opt/device-ops/osquery-packages-deb.pack.json", "/opt/device-ops/osquery-packages-rpm.pack.json"];
+export const checksFile: string = `${evidenceDir}/compliance.jsonl`;
+export const snapshotFile: string = `${evidenceDir}/osquery-snapshots.jsonl`;
+const packFiles: readonly string[] = ["/opt/device-ops/osquery-compliance.pack.json", "/opt/device-ops/osquery-packages-deb.pack.json", "/opt/device-ops/osquery-packages-rpm.pack.json", "/opt/device-ops/osquery-soc2.pack.json"];
 
 const assertNever = (x: never): never => { throw new Error(`unhandled ${JSON.stringify(x)}`); };
 const text = async (cmd: string, args: readonly string[]): Promise<{ readonly code: number; readonly out: string }> => {

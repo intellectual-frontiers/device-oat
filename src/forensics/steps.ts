@@ -54,6 +54,12 @@ export const steps = (): readonly Step[] => [
     undo: `rm ${u.paths.watchdog}; systemctl daemon-reexec`,
   },
   {
+    id: "F11", title: "compliance evidence daily as root: checks and SOC 2 snapshots, put into the ledger",
+    test: async () => same(unitPath("device-ops-comply-root.service"), u.complyService) && same(unitPath("device-ops-comply-root.timer"), u.complyTimer) && (await enabled("device-ops-comply-root.timer")),
+    set: async () => { put(unitPath("device-ops-comply-root.service"), u.complyService); put(unitPath("device-ops-comply-root.timer"), u.complyTimer); await systemctl("daemon-reload"); await systemctl("enable", "--now", "-q", "device-ops-comply-root.timer"); },
+    undo: "systemctl disable --now device-ops-comply-root.timer; rm /etc/systemd/system/device-ops-comply-root.*",
+  },
+  {
     id: "F10", title: "opt-in: auditd rules (DEVICE_OPS_FORENSICS_AUDIT=1) and netconsole (NETCONSOLE_TARGET); both off is OK",
     test: async () => (optIn("DEVICE_OPS_FORENSICS_AUDIT") !== "1" || same(u.paths.audit, u.auditRules)) && ((optIn("NETCONSOLE_TARGET") ?? "") === "" || same(u.paths.netconsole, u.netconsole(optIn("NETCONSOLE_TARGET") ?? ""))),
     set: async () => {

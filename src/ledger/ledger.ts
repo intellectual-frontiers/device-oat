@@ -27,6 +27,9 @@ const DDL = `
 CREATE TABLE IF NOT EXISTS oat_runs (run_id TEXT PRIMARY KEY, started_at TEXT NOT NULL, finished_at TEXT, depth TEXT NOT NULL, machine_id TEXT NOT NULL, verdict TEXT);
 CREATE TABLE IF NOT EXISTS oat_findings (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, severity TEXT NOT NULL CHECK (severity IN ('fail','warn')), code TEXT NOT NULL, subject TEXT NOT NULL, message TEXT NOT NULL, trace_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS oat_components (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id TEXT NOT NULL, phase TEXT NOT NULL CHECK (phase IN ('before','during','after','accepted')), kind TEXT NOT NULL, component_id TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oat_controls (run_id TEXT NOT NULL, at TEXT NOT NULL, control_id TEXT NOT NULL, title TEXT NOT NULL, result TEXT NOT NULL, evidence TEXT NOT NULL, nist80053 TEXT NOT NULL, iso27001 TEXT NOT NULL, soc2 TEXT NOT NULL, remediation TEXT NOT NULL, PRIMARY KEY (run_id, control_id));
+CREATE TABLE IF NOT EXISTS oat_snapshots (run_id TEXT NOT NULL, at TEXT NOT NULL, query_name TEXT NOT NULL, soc2 TEXT NOT NULL, row_count INTEGER NOT NULL, rows_json TEXT NOT NULL, PRIMARY KEY (run_id, query_name));
+CREATE TABLE IF NOT EXISTS oat_snapshots_restricted (run_id TEXT NOT NULL, at TEXT NOT NULL, query_name TEXT NOT NULL, soc2 TEXT NOT NULL, row_count INTEGER NOT NULL, rows_json TEXT NOT NULL, PRIMARY KEY (run_id, query_name));
 CREATE TABLE IF NOT EXISTS oat_emails (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, subject TEXT NOT NULL, status TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS oat_flight (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, run_id TEXT NOT NULL, step TEXT NOT NULL, load1 REAL NOT NULL, cpu_c REAL, mem_free_mib INTEGER NOT NULL, devices INTEGER NOT NULL);
 `;

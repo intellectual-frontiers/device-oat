@@ -1,4 +1,4 @@
-import { ROOT_BIN } from "../update/sudoers.ts";
+import { ACCOUNT, BIN, HOME, ROOT_BIN } from "../update/sudoers.ts";
 
 /**
  * The text of every file the setup puts on a machine, as values: a test compares them, and the setup writes them as they are.
@@ -57,3 +57,9 @@ export const optIns: string = lines("# device-ops forensics opt-ins (F10). DEVIC
 export const readerCommands = ["status", "ledger", "beats", "osq", "journal", "bundle"] as const;
 export type ReaderCommand = (typeof readerCommands)[number];
 export const isReaderCommand = (s: string): s is ReaderCommand => readerCommands.some((c) => c === s);
+
+/** Compliance evidence collected by root (it reads sshd settings and password ageing), then put into the account's ledger so SQL can ask for it. */
+export const complyService: string = lines("[Unit]", "Description=device-ops compliance evidence (checks, osquery snapshots for SOC 2)", "[Service]", "Type=oneshot", `ExecStart=${ROOT_BIN} oat comply`, `ExecStartPost=/usr/sbin/runuser -u ${ACCOUNT} -- env HOME=${HOME} ${BIN} oat comply-ingest`, "Nice=10", "IOSchedulingClass=idle");
+
+/** Daily, and ten minutes after boot, so a box that is switched off at night still collects. */
+export const complyTimer: string = lines("[Unit]", "Description=device-ops compliance evidence, daily", "[Timer]", "OnBootSec=10min", "OnCalendar=daily", "RandomizedDelaySec=1h", "Persistent=true", "[Install]", "WantedBy=timers.target");

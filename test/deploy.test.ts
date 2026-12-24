@@ -81,7 +81,7 @@ test("the account is the default, or the one the install recorded, and only plai
 test("osquery fragment: the packs, decorators and an opt-in events fragment are valid configuration", async () => {
   const { osqueryFragment, eventsFragment } = await import("../src/install/deploy.ts");
   const f = JSON.parse(osqueryFragment("/x/ledger.db"));
-  expect(Object.keys(f.packs)).toEqual(["device-ops-compliance", "device-ops-packages-deb", "device-ops-packages-rpm"]);
+  expect(Object.keys(f.packs)).toEqual(["device-ops-compliance", "device-ops-packages-deb", "device-ops-packages-rpm", "device-ops-soc2"]);
   expect(f.decorators.load[0]).toContain("system_info");
   expect(f.auto_table_construction.oat_runs.path).toBe("/x/ledger.db");
   const e = JSON.parse(eventsFragment());
