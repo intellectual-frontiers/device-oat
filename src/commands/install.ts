@@ -1,6 +1,6 @@
 /** Runs the install and ensure plans on this machine: needs root, changes nothing that is already right. */
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, readFileSync, symlinkSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -192,7 +192,6 @@ const run = async (s: Step, binary: string): Promise<number> => {
     case "group": { quiet("usermod", ["-aG", s.group, s.user]); return 0; }
     case "service": { sh("systemctl", ["daemon-reload"]); return sh("systemctl", ["enable", s.unit]) === 0 ? sh("systemctl", ["restart", s.unit]) : 1; }
     case "service-try": { sh("systemctl", ["daemon-reload"]); if (sh("systemctl", ["enable", s.unit]) !== 0 || sh("systemctl", ["restart", s.unit]) !== 0) console.error(`${s.unit}: did not start; the scheduled compliance results need it (journalctl -u ${s.unit})`); return 0; }
-    case "link": { mkdirSync(dirname(s.path), { recursive: true }); rmSync(s.path, { force: true }); symlinkSync(s.target, s.path); return 0; }
     case "absent": { rmSync(s.path, { force: true }); return 0; }
     case "acl": { if (have("setfacl")) { for (let i = 0; i < 20 && !existsSync(s.path); i++) spawnSync("sleep", ["0.5"]); if (existsSync(s.path)) { quiet("setfacl", ["-R", "-m", `u:${s.user}:rX`, s.path]); quiet("setfacl", ["-d", "-m", `u:${s.user}:rX`, s.path]); } } return 0; }
     case "linger": return sh("loginctl", ["enable-linger", s.name]);

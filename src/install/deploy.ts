@@ -26,7 +26,6 @@ export type Step =
   | { readonly tag: "service"; readonly unit: string }
   | { readonly tag: "service-try"; readonly unit: string }                 // started where it exists; a failure is said, not fatal
   | { readonly tag: "absent"; readonly path: string }                       // a file ensure wrote once and the choice no longer wants
-  | { readonly tag: "link"; readonly path: string; readonly target: string }  // a root-owned link to a file the account writes (the readiness banner)
   | { readonly tag: "acl"; readonly path: string; readonly user: string }   // the account may read what a root daemon writes (setfacl, where available)
   | { readonly tag: "tool"; readonly tool: Tool }
   | { readonly tag: "asset"; readonly asset: string; readonly to: string; readonly owner: "account" | "root" }
@@ -55,7 +54,7 @@ export const units = (found: Found, collector: "system" | "user"): readonly { re
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
   { name: "device-ops-tools.service", text: oneshot("move osquery to its latest stable release", `/usr/bin/sudo -n ${BIN} root upgrade-tools`), enable: false },
   { name: "device-ops-tools.timer", text: timer("weekly check for a newer osquery", "weekly"), enable: true },
-  { name: "device-ops-readiness.service", text: oneshot("continuous operational readiness (CORS): read, judge, mail on a change", `${BIN} oat readiness`), enable: false },
+  { name: "device-ops-readiness.service", text: ["[Unit]", "Description=device-ops: continuous operational readiness (CORS): read, judge, mail on a change", "", "[Service]", "Type=oneshot", "StandardOutput=null", `ExecStart=/usr/bin/sudo -n ${BIN} root readiness`, ""].join("\n"), enable: false },
   { name: "device-ops-readiness.timer", text: ["[Unit]", "Description=device-ops: readiness every 15 minutes and 2 minutes after boot", "", "[Timer]", "OnBootSec=2min", "OnUnitActiveSec=15min", "AccuracySec=30s", "", "[Install]", "WantedBy=timers.target", ""].join("\n"), enable: true },
   { name: "device-ops-comply.service", text: oneshot("put the compliance evidence that root collected into the ledger", `${BIN} oat comply-ingest`), enable: false },
   { name: "device-ops-comply.timer", text: timer("daily: compliance evidence into the ledger", "daily"), enable: true },
@@ -123,8 +122,8 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
   ] satisfies readonly Step[] : [{ tag: "file", path: OTELCOL_CONFIG, text: otelcolConfig(STATE_DIR), mode: 0o600, keep: false, owner: "account" } satisfies Step]),
   { tag: "group", user: ACCOUNT, group: "systemd-journal" },   // the readiness run reads the kernel journal
   // @satisfies 033-FR-006
-  { tag: "link", path: "/etc/motd.d/20-device-ops-readiness", target: `${STATE_DIR}/readiness.banner` },
-  { tag: "link", path: "/etc/issue.d/20-device-ops-readiness.issue", target: `${STATE_DIR}/readiness.banner` },
+  { tag: "absent", path: "/etc/motd.d/20-device-ops-readiness" },   // 0.42.0 linked into the private home, which no login could read; `root readiness` writes a copy that can be read
+  { tag: "absent", path: "/etc/issue.d/20-device-ops-readiness.issue" },
   { tag: "dir", path: "/opt/device-ops", mode: 0o755, owner: "root" },
   ...(["/usr/lib/systemd/system/osqueryd.service", "/lib/systemd/system/osqueryd.service", "/etc/systemd/system/osqueryd.service"].some((f) => existsSync(f)) ? [
     { tag: "file", path: "/etc/osquery/osquery.conf", text: "{}\n", mode: 0o644, keep: true, owner: "root" },   // the daemon's own default place; ours is the fragment next to it

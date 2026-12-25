@@ -90,7 +90,7 @@ test("every fleet mail is multipart: text, HTML and fleet-message.json, all line
 import { fleetVerbs, isLoginName, rootVerbs, upgradeRuleText } from "../src/update/sudoers.ts";
 test("the upgrade rule names one user and one command, nothing wider", () => {
   const t = upgradeRuleText("s-prime");
-  expect(t).toContain("s-prime ALL=(root) NOPASSWD: /usr/local/bin/device-ops root upgrade, /usr/local/bin/device-ops root test-now, /usr/local/bin/device-ops root status, /usr/local/bin/device-ops root db-access, /usr/local/bin/device-ops root rotate-reader, /usr/local/bin/device-ops root rotate-cert, /usr/local/bin/device-ops root install-view\n");
+  expect(t).toContain("s-prime ALL=(root) NOPASSWD: /usr/local/bin/device-ops root upgrade, /usr/local/bin/device-ops root test-now, /usr/local/bin/device-ops root status, /usr/local/bin/device-ops root db-access, /usr/local/bin/device-ops root rotate-reader, /usr/local/bin/device-ops root rotate-cert, /usr/local/bin/device-ops root install-view, /usr/local/bin/device-ops root readiness, /usr/local/bin/device-ops root readiness-oscal\n");
   expect(t.split("\n").filter((l) => !l.startsWith("#") && l !== "").length).toBe(2);
   expect(isLoginName("s-prime")).toBe(true); expect(isLoginName("a b")).toBe(false); expect(isLoginName("x\nALL")).toBe(false); expect(isLoginName("")).toBe(false);
 });
@@ -136,7 +136,7 @@ test("no firewall is a warning, not a reason to retire the machine; an active fi
 test("the root verb list holds the read-only smart-read and the fleet verbs stay a subset", async () => {
   const { rootVerbs, fleetVerbs } = await import("../src/update/sudoers.ts");
   expect(rootVerbs).toContain("smart-read");
-  for (const v of fleetVerbs) expect(["upgrade", "test-now", "status", "db-access", "rotate-reader", "rotate-cert", "install-view"]).toContain(v);
+  for (const v of fleetVerbs) expect(["upgrade", "test-now", "status", "db-access", "rotate-reader", "rotate-cert", "install-view", "readiness", "readiness-oscal"]).toContain(v);
 });
 
 test("an existing fleet rule names its user in a form the refresh can read back", () => {
