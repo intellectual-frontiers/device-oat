@@ -21,3 +21,8 @@ Write the image to a stick with `dd`, Rufus or balenaEtcher. Nothing in the imag
 ## Fleet key and upgrades
 
 When the image carries public keys (`--authorized-keys`) or the bootstrap is given `--authorize-key`, the bootstrap also runs `sudo device-ops sudoers --allow-upgrade s-prime`. That writes `/etc/sudoers.d/device-ops-upgrade` with one line: `s-prime` may run `/usr/local/bin/device-ops root upgrade`, `root test-now` and `root status` without a password, and nothing else. The program is the root-owned copy, so only root can change what runs. Remove the file to take the permission away.
+
+## The name and the first-boot mail
+
+- **The host name is computed when the install runs**, from the machine's own DMI vendor and model: `<vendor>-<model>-NN` (corporate suffixes such as Inc or Limited dropped; a placeholder such as "To Be Filled By O.E.M." falls back to the board, then to `device-host`). `device-name.sh` is carried in the installer's initrd; the installer uses it for the DHCP lease, and the last step takes the first NN the local DNS does not know. Nothing is fixed in `preseed.cfg`. To override it, build the stick with `--hostname NAME`.
+- **First boot mails before any bootstrap.** Build the stick with `--relay HOST:PORT` and `--mail-to ADDRESS`. The first time the machine is up, a small service (`device-ops-first-boot-mail`, plain SMTP, nothing to install) mails the fleet inbox a typed `FIRST BOOT` message with the machine's name, addresses, hardware, disks, SSH host key and how to log in. It retries until the relay accepts it. The bootstrap removes it.

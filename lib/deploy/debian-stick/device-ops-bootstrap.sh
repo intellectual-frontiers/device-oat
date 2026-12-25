@@ -71,6 +71,7 @@ postfix postfix/mailname string $(hostname)
 DEB
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y postfix
 fi
+[ -n "$MAIL_TO" ] || { [ -f "$HOME/mail-to" ] && MAIL_TO="$(tr -d '\r\n ' < "$HOME/mail-to")"; } || true
 [ -n "$MAIL_TO" ] || { [ -f "$HOME/mail.conf" ] || { printf 'Send device-ops mail to (address): '; read -r MAIL_TO; }; }
 account_home="$(getent passwd "$(sed -n 's/^name=//p' /etc/device-ops/account 2>/dev/null | head -1 || true)" 2>/dev/null | cut -d: -f6 || true)"
 [ -n "$account_home" ] || account_home="/home/s-device-ops"
@@ -86,3 +87,6 @@ sudo -u "$(stat -c %U "$account_home")" "$account_home/.local/bin/device-ops" oa
 echo "device-ops is installed: $account_home/.local/bin/device-ops"
 # the login banner told a first login what to do; it is done now
 sudo rm -f /etc/issue.d/device-ops.issue
+# the first-boot mail has done its work
+sudo systemctl disable --now device-ops-first-boot-mail.service 2>/dev/null || true
+sudo rm -f /etc/systemd/system/device-ops-first-boot-mail.service /usr/local/sbin/device-ops-first-boot-mail

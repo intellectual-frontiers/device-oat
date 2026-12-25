@@ -1,0 +1,15 @@
+[Unit]
+Description=device-ops first boot: tell the fleet inbox the machine is up
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/device-ops-first-boot-sent
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/device-ops-first-boot-mail
+Restart=on-failure
+RestartSec=30
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target

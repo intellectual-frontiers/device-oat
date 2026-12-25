@@ -1,5 +1,5 @@
 // Builds the installer image: an official Debian 13 netinst ISO plus the preseed and device-ops-bootstrap.sh.
-// Usage: bun make-iso.ts --iso debian-13-netinst.iso --sha512 <hex> --out device-ops-debian-13.iso [--mail-conf FILE] [--authorized-keys FILE] [--relay HOST:PORT] [--label VOLUME_NAME] [--operator s-NAME --operator-keys FILE]
+// Usage: bun make-iso.ts --iso debian-13-netinst.iso --sha512 <hex> --out device-ops-debian-13.iso [--mail-conf FILE] [--authorized-keys FILE] [--relay HOST:PORT] [--label VOLUME_NAME] [--mail-to ADDRESS] [--hostname NAME] [--operator s-NAME --operator-keys FILE]
 // Writing the result to a USB stick is a separate, deliberate step (`sudo dd`, Rufus or balenaEtcher).
 import { $ } from "bun";
 import { mkdtemp, readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
@@ -14,7 +14,7 @@ const arg = (name: string): string | null => {
   return i < 0 ? null : (process.argv[i + 1] ?? null);
 };
 
-const iso = arg("iso"), sha = arg("sha512"), out = arg("out"), mailConf = arg("mail-conf"), authorizedKeys = arg("authorized-keys"), relay = arg("relay"), operator = arg("operator"), label = arg("label") ?? "DEVICE_OPS", operatorKeys = arg("operator-keys");
+const iso = arg("iso"), sha = arg("sha512"), out = arg("out"), mailConf = arg("mail-conf"), authorizedKeys = arg("authorized-keys"), relay = arg("relay"), operator = arg("operator"), label = arg("label") ?? "DEVICE_OPS", mailTo = arg("mail-to"), hostName = arg("hostname"), operatorKeys = arg("operator-keys");
 if (iso === null || sha === null || out === null) { console.error("usage: bun make-iso.ts --iso FILE --sha512 HEX --out FILE [--mail-conf FILE] [--authorized-keys FILE] [--relay HOST:PORT]"); process.exit(64); }
 
 const digest = createHash("sha512").update(new Uint8Array(await readFile(iso))).digest("hex");
@@ -29,6 +29,9 @@ await $`xorriso -osirrox on -indev ${iso} -extract / ${tree}`.quiet();
 await $`chmod -R u+w ${tree}`;
 await mkdir(join(tree, "device-ops"), { recursive: true });
 await writeFile(join(tree, "device-ops", "device-ops-bootstrap.sh"), (await readFile(join(here, "device-ops-bootstrap.sh"), "utf8")).replaceAll("\r", ""));   // LF only, whatever the checkout did
+for (const f of ["first-boot-mail.sh", "first-boot-mail.service"]) await writeFile(join(tree, "device-ops", f), (await readFile(join(here, f), "utf8")).replaceAll("\r", ""));   // the first-boot mail, before any bootstrap
+if (mailTo !== null) await writeFile(join(tree, "device-ops", "mail-to"), `${mailTo}\n`);   // who the first-boot mail goes to
+if (hostName !== null) await writeFile(join(tree, "device-ops", "hostname"), `${hostName}\n`);   // overrides the name the install computes from the hardware
 if (mailConf !== null) await copyFile(mailConf, join(tree, "device-ops", "mail.conf"));
 if (relay !== null) await writeFile(join(tree, "device-ops", "relay"), `${relay}\n`);   // the mail relay of the site that builds the stick
 if (operator !== null && operatorKeys !== null) {   // a key-only login with sudo, made by the bootstrap; public keys only
@@ -40,8 +43,9 @@ if (authorizedKeys !== null) await writeFile(join(tree, "device-ops", "authorize
 // The preseed goes into the installer's initrd (a gzip'd cpio archive appended to the original).
 const rd = join(work, "rd"); await mkdir(rd);
 await writeFile(join(rd, "preseed.cfg"), preseed);
+await writeFile(join(rd, "device-name.sh"), (await readFile(join(here, "device-name.sh"), "utf8")).replaceAll("\r", ""));   // the installer computes the host name with it
 const extra = join(work, "preseed.cpio.gz");
-await $`sh -c ${`cd ${rd} && echo preseed.cfg | cpio -o -H newc | gzip -9 > ${extra}`}`.quiet();
+await $`sh -c ${`cd ${rd} && printf "preseed.cfg\\ndevice-name.sh\\n" | cpio -o -H newc | gzip -9 > ${extra}`}`.quiet();
 for (const sub of [["install.amd", "initrd.gz"], ["install.amd", "gtk", "initrd.gz"]]) {   // the text and the graphical installer each load their own initrd
   const initrd = join(tree, ...sub);
   await writeFile(initrd, Buffer.concat([await readFile(initrd), await readFile(extra)]));
