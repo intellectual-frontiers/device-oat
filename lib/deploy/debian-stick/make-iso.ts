@@ -1,5 +1,5 @@
 // Builds the installer image: an official Debian 13 netinst ISO plus the preseed and device-ops-bootstrap.sh.
-// Usage: bun make-iso.ts --iso debian-13-netinst.iso --sha512 <hex> --out device-ops-debian-13.iso [--mail-conf FILE] [--authorized-keys FILE] [--relay HOST:PORT] [--operator s-NAME --operator-keys FILE]
+// Usage: bun make-iso.ts --iso debian-13-netinst.iso --sha512 <hex> --out device-ops-debian-13.iso [--mail-conf FILE] [--authorized-keys FILE] [--relay HOST:PORT] [--label VOLUME_NAME] [--operator s-NAME --operator-keys FILE]
 // Writing the result to a USB stick is a separate, deliberate step (`sudo dd`, Rufus or balenaEtcher).
 import { $ } from "bun";
 import { mkdtemp, readFile, writeFile, mkdir, copyFile } from "node:fs/promises";
@@ -14,7 +14,7 @@ const arg = (name: string): string | null => {
   return i < 0 ? null : (process.argv[i + 1] ?? null);
 };
 
-const iso = arg("iso"), sha = arg("sha512"), out = arg("out"), mailConf = arg("mail-conf"), authorizedKeys = arg("authorized-keys"), relay = arg("relay"), operator = arg("operator"), operatorKeys = arg("operator-keys");
+const iso = arg("iso"), sha = arg("sha512"), out = arg("out"), mailConf = arg("mail-conf"), authorizedKeys = arg("authorized-keys"), relay = arg("relay"), operator = arg("operator"), label = arg("label") ?? "DEVICE_OPS", operatorKeys = arg("operator-keys");
 if (iso === null || sha === null || out === null) { console.error("usage: bun make-iso.ts --iso FILE --sha512 HEX --out FILE [--mail-conf FILE] [--authorized-keys FILE] [--relay HOST:PORT]"); process.exit(64); }
 
 const digest = createHash("sha512").update(new Uint8Array(await readFile(iso))).digest("hex");
@@ -54,5 +54,5 @@ for (const file of ["boot/grub/grub.cfg", "isolinux/txt.cfg", "isolinux/adtxt.cf
   if (text === null) continue;
   await writeFile(path, text.replace(/(vmlinuz[^\n]*?)(\s+---|\s+--)/g, "$1 auto=true priority=critical preseed/file=/preseed.cfg$2"));
 }
-await $`xorriso -as mkisofs -r -V DEVICE_OPS -o ${out} -J -joliet-long -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin -b isolinux/isolinux.bin -c isolinux/boot.cat -boot-load-size 4 -boot-info-table -no-emul-boot -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat ${tree}`.quiet();
+await $`xorriso -as mkisofs -r -V ${label} -o ${out} -J -joliet-long -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin -b isolinux/isolinux.bin -c isolinux/boot.cat -boot-load-size 4 -boot-info-table -no-emul-boot -eltorito-alt-boot -e boot/grub/efi.img -no-emul-boot -isohybrid-gpt-basdat ${tree}`.quiet();
 console.log(`wrote ${out}`);

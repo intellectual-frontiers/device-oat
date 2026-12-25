@@ -12,7 +12,8 @@ import { run, steps } from "./steps.ts";
 import { join } from "node:path";
 import { defaultPaths } from "../core/paths.ts";
 import { isReaderCommand, paths, readerCommands } from "./units.ts";
-import { judge } from "./verdict.ts";
+import { alarming, explain, judge } from "./verdict.ts";
+import { sendNotice } from "../commands/notice.ts";
 
 const read = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
 const bootId = (): string => read("/proc/sys/kernel/random/boot_id").trim();
@@ -47,7 +48,7 @@ const doHeartbeat = (): void => {
   if (lines.length > 24000) { writeFileSync(`${beats}.new`, `${lines.slice(-20000).join("\n")}`); renameSync(`${beats}.new`, beats); }
 };
 
-const doBoot = (): void => {
+const doBoot = async (): Promise<void> => {
   const stopFile = `${paths.state}/clean-stop`;
   const pstoreDir = "/sys/fs/pstore";
   const pstore = existsSync(pstoreDir) && readdirSync(pstoreDir).length > 0;
@@ -58,7 +59,10 @@ const doBoot = (): void => {
   }
   const stop = existsSync(stopFile) ? read(stopFile).trim() : undefined;
   const last = read(beats).trimEnd().split("\n").at(-1);
-  append(ledger, bootLine(resource(), judge({ cleanStop: stop, lastBeat: lastBeat(last), pstore }), release(), read("/proc/cmdline").trim(), now()));
+  const verdict = judge({ cleanStop: stop, lastBeat: lastBeat(last), pstore });
+  append(ledger, bootLine(resource(), verdict, release(), read("/proc/cmdline").trim(), now()));
+  // a boot that did not follow a clean stop is mailed to the fleet (queued first, so a relay that is down loses nothing)
+  if (alarming(verdict)) await sendNotice(defaultPaths(), "boot after crash", `The previous boot did not end cleanly: ${verdict.kind}. ${explain(verdict)}`, { bootAfter: { previousBoot: verdict.kind, reason: explain(verdict) } }).catch(() => undefined);
   rmSync(stopFile, { force: true });
 };
 
@@ -93,7 +97,7 @@ export const forensicsMain = async (command: string): Promise<number> => {
       if (command === "apply" && process.getuid?.() !== 0) { console.error("run as root"); return 1; }
       return run(steps(), command === "apply", console.log);
     case "heartbeat": doHeartbeat(); return 0;
-    case "boot": doBoot(); return 0;
+    case "boot": await doBoot(); return 0;
     case "stop": await doStop(); return 0;
     case "status": case "ledger": case "beats": process.env["SSH_ORIGINAL_COMMAND"] = command; return doShell();
     default: console.error(`unknown forensics command ${command}: check apply heartbeat boot stop status ledger beats`); return 1;

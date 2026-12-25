@@ -84,3 +84,5 @@ fi
 sudo "$work/$bin" ensure --from "$work"
 sudo -u "$(stat -c %U "$account_home")" "$account_home/.local/bin/device-ops" oat interrogate --no-email || true
 echo "device-ops is installed: $account_home/.local/bin/device-ops"
+# the login banner told a first login what to do; it is done now
+sudo rm -f /etc/issue.d/device-ops.issue
