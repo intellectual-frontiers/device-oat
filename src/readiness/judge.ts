@@ -3,6 +3,8 @@
  *
  * @module
  */
+import { continuitySignals } from "./continuity.ts";
+import { forecastSignals } from "./forecast.ts";
 import { type Component, COMPONENTS, type ComponentVerdict, type DriveFacts, type Facts, READINESS_REPORT_VERSION, type ReadinessReport, type Seen, type Signal, type State, type Trend, rank, worstOf } from "./model.ts";
 
 /** The limits, as data. A value at or above a limit puts the signal in that state. */
@@ -70,6 +72,7 @@ const storageOf = (now: Facts, history: readonly Facts[]): Signal[] => {
   if (now.rootReadOnly !== null) out.push(sig("storage", "root-read-only", "/", now.rootReadOnly ? "failed" : "ready", now.rootReadOnly ? 1 : 0, "bool", now.rootReadOnly ? "the root file system is mounted read-only (a drive in trouble makes the kernel do this)" : "the root file system is writable"));
   if (now.rootFreePct !== null) out.push(sig("storage", "root-free", "/", now.rootFreePct <= LIMITS.rootFreePct.atRisk ? "at-risk" : now.rootFreePct <= LIMITS.rootFreePct.degraded ? "degraded" : "ready", now.rootFreePct, "%", `${now.rootFreePct}% of the root file system is free`));
   if (now.psi !== null) out.push(sig("storage", "io-pressure", "", byLimit(now.psi.ioFull300, LIMITS.psi.io.degraded, LIMITS.psi.io.atRisk), now.psi.ioFull300, "%", `tasks fully stalled on io ${now.psi.ioFull300}% of the last 5 minutes`));
+  out.push(...forecastSignals(now, history));
   return out;
 };
 
@@ -91,6 +94,7 @@ const powerOf = (now: Facts, history: readonly Facts[]): Signal[] => {
     const noPowerLoss = now.uncleanBoots14d > 0 && seen.length > 0 && seen.every((x) => x !== null) && seen.every((x) => x === 0);
     out.push(sig("power", "unclean-boots-14d", "", byLimit(now.uncleanBoots14d, LIMITS.uncleanBoots14d.degraded, LIMITS.uncleanBoots14d.atRisk), now.uncleanBoots14d, "count", `${now.uncleanBoots14d} boots in 14 days followed a stop nobody commanded${now.uncleanKinds === undefined ? "" : ` (${now.uncleanKinds})`}${noPowerLoss ? `; the drive counted no new unsafe shutdown in ${LIMITS.windowDays} days, so the restarts were not a power cut (a hang, watchdog or panic)` : ""}`));
   }
+  out.push(...continuitySignals(now));
   if (now.bootsSeen14d !== null) out.push(sig("power", "boots-14d", "", byLimit(now.bootsSeen14d, LIMITS.boots14d.degraded, LIMITS.boots14d.atRisk), now.bootsSeen14d, "count", `${now.bootsSeen14d} boots in 14 days`));
   return out;
 };

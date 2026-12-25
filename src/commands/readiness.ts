@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import type { Paths } from "../core/paths.ts";
 import { openLedger } from "../ledger/ledger.ts";
 import { makeTelemetry } from "../otel/emit.ts";
+import { jobFits, readJobs } from "../readiness/jobs.ts";
 import { collectFacts } from "../readiness/facts.ts";
 import { judgeFacts } from "../readiness/judge.ts";
 import { CONFIRM, type Change, type Tracked, step } from "../readiness/machine.ts";
@@ -48,7 +49,12 @@ export const readinessCommand = async (paths: Paths, o: ReadinessOptions): Promi
   const observed = judgeFacts(now, history);
   const { tracked, changes, overall } = advance(observed, store.components);
   // the report shows the states the machine stands by (after hysteresis), with what was observed beside it
-  const report: ReadinessReport = { ...observed, overall, components: observed.components.map((c) => ({ ...c, state: tracked[c.component]?.state ?? c.state, note: holdNote(c.state, tracked[c.component]) })) };
+  const stood: ReadinessReport = { ...observed, overall, components: observed.components.map((c) => ({ ...c, state: tracked[c.component]?.state ?? c.state, note: holdNote(c.state, tracked[c.component]) })) };
+  // @satisfies 033-FR-018
+  const jobList = readJobs(dir);
+  if (jobList.tag === "err") console.error(`readiness: ${jobList.error}`);
+  const fits = jobList.tag === "ok" ? jobFits(jobList.value, stood) : [];
+  const report: ReadinessReport = fits.length === 0 ? stood : { ...stood, jobs: fits };
   appendHistory(dir, now);
   writeStore(dir, { recordVersion: 1, updatedAt: report.at, overall, components: tracked });
 
@@ -63,6 +69,7 @@ export const readinessCommand = async (paths: Paths, o: ReadinessOptions): Promi
       const evidence = (cs: readonly typeof report.components[number][]): string => cs.flatMap((c) => c.signals.filter((s) => s.state !== "ready")).map((s) => `${s.subject === "" ? "" : `${s.subject}: `}${s.note}`).join("; ");
       led.setReadiness([
         { component: "device", state: overall, since: report.at, observedAt: report.at, trend: "unknown", signalsJson: "[]", evidence: evidence(report.components) },
+        ...fits.map((f) => ({ component: `job:${f.name}`, state: f.fit === "fit" ? "ready" : f.fit === "watch" ? "degraded" : f.fit === "unfit" ? "at-risk" : "unknown", since: report.at, observedAt: report.at, trend: "unknown", signalsJson: "[]", evidence: f.because.join("; ") })),
         ...report.components.map((c) => ({ component: c.component, state: c.state, since: tracked[c.component]?.since ?? report.at, observedAt: report.at, trend: c.trend, signalsJson: JSON.stringify(c.signals), evidence: [evidence([c]), c.note ?? ""].filter((x) => x !== "").join("; ") })),
       ]);
     } finally { led.close(); }

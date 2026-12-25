@@ -41,18 +41,20 @@ export const driveFrom = (id: string, j: unknown): DriveFacts | null => {
 };
 
 /** Boots and unclean boots in the last 14 days from the forensic boot ledger (spec 014), one JSON record a line. */
-export const bootHistory = (ledger: string, nowMs: number): { readonly boots: number; readonly unclean: number; readonly kinds: string } => {
-  let boots = 0, unclean = 0; const kinds = new Map<string, number>();
+export const bootHistory = (ledger: string, nowMs: number): { readonly boots: number; readonly unclean: number; readonly kinds: string; readonly times: readonly { readonly at: string; readonly unclean: boolean }[] } => {
+  let boots = 0, unclean = 0; const kinds = new Map<string, number>(); const times: { at: string; unclean: boolean }[] = [];
   for (const l of ledger.split("\n")) {
     if (!l.includes('"event":"boot"')) continue;
     let j: unknown; try { j = JSON.parse(l); } catch { continue; }
     const at = Number(String(dig(j, "timeUnixNano") ?? "0").slice(0, -6));
+    if (!(nowMs - at <= 30 * DAY_MS)) continue;
+    const prev = dig(j, "attributes", "previous_boot");
+    times.push({ at: new Date(at).toISOString(), unclean: prev !== "first-boot" && prev !== "clean-stop" });
     if (!(nowMs - at <= 14 * DAY_MS)) continue;
     boots++;
-    const prev = dig(j, "attributes", "previous_boot");
     if (prev !== "first-boot" && prev !== "clean-stop") { unclean++; const k = typeof prev === "string" ? prev : "unknown"; kinds.set(k, (kinds.get(k) ?? 0) + 1); }
   }
-  return { boots, unclean, kinds: [...kinds].map(([k, n]) => `${k} ${n}`).join(", ") };
+  return { boots, unclean, kinds: [...kinds].map(([k, n]) => `${k} ${n}`).join(", "), times };
 };
 
 /** Corrected and uncorrected counts summed over the memory controllers under /sys/devices/system/edac/mc. */
@@ -112,6 +114,6 @@ export const collectFacts = async (root = "/", now: Date = new Date()): Promise<
     nics: nicsOf(root), ntpSynced: ntp.tag === "ok" && ntp.value.code === 0 ? ntp.value.stdout.trim() === "yes" : null,
     failedUnits: failed.tag === "ok" && failed.value.code === 0 ? failed.value.stdout.split("\n").filter((l) => l.trim() !== "").length : null,
     taint: num(join(root, "proc/sys/kernel/tainted")), firmwareErrors14d: await journalCount(/ACPI BIOS Error|ACPI Error|firmware bug|\[Firmware Bug\]/i),
-    bootsSeen14d: boots?.boots ?? null, uncleanBoots14d: boots?.unclean ?? null, ...(boots === null || boots.kinds === "" ? {} : { uncleanKinds: boots.kinds }),
+    bootsSeen14d: boots?.boots ?? null, uncleanBoots14d: boots?.unclean ?? null, ...(boots === null || boots.kinds === "" ? {} : { uncleanKinds: boots.kinds }), ...(boots === null ? {} : { bootTimes: boots.times }),
   };
 };

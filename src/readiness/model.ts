@@ -4,6 +4,8 @@
  * @module
  */
 
+import type { JobFit } from "./jobs.ts";
+
 export const COMPONENTS = ["power", "storage", "memory", "cpu-thermal", "network", "clock-os", "firmware"] as const;
 export type Component = (typeof COMPONENTS)[number];
 
@@ -51,6 +53,8 @@ export interface ReadinessReport {
   readonly at: string;
   readonly overall: Seen;
   readonly components: readonly ComponentVerdict[];
+  /** Each job of jobs.json judged against the components (spec 033 FR-018); absent where there is no jobs file. */
+  readonly jobs?: readonly JobFit[];
 }
 
 /** NIST SP 800-53 Rev. 5 control each component evidences (OSCAL findings). */
@@ -102,4 +106,6 @@ export interface Facts {
   readonly uncleanBoots14d: number | null;
   /** How the unclean boots ended, as the boot ledger names them (for example `unclean-idle 1, unclean-busy 1`); absent in older readings. */
   readonly uncleanKinds?: string;
+  /** Every boot of the last 30 days with whether it followed a stop nobody commanded (spec 033 FR-011); absent in older readings. */
+  readonly bootTimes?: readonly { readonly at: string; readonly unclean: boolean }[];
 }

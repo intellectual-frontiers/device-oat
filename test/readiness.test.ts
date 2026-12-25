@@ -9,6 +9,9 @@ import { pathsFor } from "../src/core/paths.ts";
 import { querySql } from "../src/ledger/ledger.ts";
 import { toFleetMessage, natureOf, fleetMessageSchema } from "../src/mail/fleet-message.ts";
 import { bootHistory, driveFrom, psiAvg300 } from "../src/readiness/facts.ts";
+import { continuitySignals, busiestWindow, powerQualityScore } from "../src/readiness/continuity.ts";
+import { forecastSignals, theilSen, daysTo, forecastState } from "../src/readiness/forecast.ts";
+import { jobFits, jobsLine, parseJobs, readJobs } from "../src/readiness/jobs.ts";
 import { judgeFacts, LIMITS, trendOf } from "../src/readiness/judge.ts";
 import { CONFIRM, step, type Tracked } from "../src/readiness/machine.ts";
 import { type DriveFacts, type Facts, type Seen, STATES, worstOf, type State } from "../src/readiness/model.ts";
@@ -194,7 +197,8 @@ test("the readers of text a machine wrote", () => {
   expect(driveFrom("nvme0", j)).toMatchObject({ unsafeShutdowns: 67, powerCycles: 74, wearPct: 4, tempC: 41 });
   expect(driveFrom("sda", {})).toBeNull();
   const boot = (daysAgo: number, prev: string): string => JSON.stringify({ timeUnixNano: `${Math.floor((T0 - daysAgo * 86_400_000) / 1000)}000000000`, attributes: { event: "boot", previous_boot: prev } });
-  expect(bootHistory([boot(1, "unclean-idle"), boot(3, "clean-stop"), boot(30, "unclean-busy"), "junk"].join("\n"), T0)).toEqual({ boots: 2, unclean: 1, kinds: "unclean-idle 1" });
+  expect(bootHistory([boot(1, "unclean-idle"), boot(3, "clean-stop"), boot(30, "unclean-busy"), "junk"].join("\n"), T0)).toMatchObject({ boots: 2, unclean: 1, kinds: "unclean-idle 1" });
+  expect(bootHistory([boot(1, "unclean-idle"), boot(20, "clean-stop"), boot(40, "x")].join("\n"), T0).times.map((x) => x.unclean)).toEqual([true, false]);   // the last 30 days, oldest line first
 });
 
 // @satisfies 033-FR-008
@@ -238,7 +242,7 @@ test("prop-readiness-round-trip", async () => {
   });
 });
 test("prop-readiness-total", async () => {
-  await property("prop-readiness-total", fc.jsonValue(), (j) => { const a = parseReadinessChange(j), b = parseReadinessStore(j); return (a.tag === "ok" || a.tag === "err") && (b.tag === "ok" || b.tag === "err"); });
+  await property("prop-readiness-total", fc.jsonValue(), (j) => { const a = parseReadinessChange(j), b = parseReadinessStore(j), c = parseJobs(j); return (a.tag === "ok" || a.tag === "err") && (b.tag === "ok" || b.tag === "err") && (c.tag === "ok" || c.tag === "err"); });
 });
 
 // @satisfies 033-FR-002
@@ -263,4 +267,81 @@ test("a state held by hysteresis says so, in the note and in the banner", () => 
   const held = { ...r, overall: "degraded" as const, components: r.components.map((c) => (c.component === "clock-os" ? { ...c, state: "degraded" as const, trend: "falling" as const, note: holdNote("ready", t) } : c)) };
   expect(bannerLine(held)).toContain("held at degraded until 6 clean readings");
   expect(bannerLine(held)).toContain("clock-os degraded (recovering)");
+});
+
+// @satisfies 033-FR-019
+test("Theil-Sen: the median slope ignores an outlier and the interval brackets it; too little history says nothing", () => {
+  const D = 86_400_000;
+  const line = Array.from({ length: 40 }, (_, i) => ({ t: i * D, y: 10 + 0.5 * i }));
+  const fit = theilSen(line);
+  expect(fit?.slope).toBeCloseTo(0.5, 5);
+  const spiked = line.map((p, i) => (i === 20 ? { ...p, y: 500 } : p));
+  expect(theilSen(spiked)?.slope).toBeCloseTo(0.5, 1);
+  expect(theilSen(line.slice(0, 10))).toBeNull();
+  expect(daysTo(30, 90, 0.5, true)).toBe(120);
+  expect(daysTo(30, 90, -0.5, true)).toBeNull();
+  expect(daysTo(95, 90, 0.5, true)).toBe(0);
+  expect(forecastState(20, 40)).toBe("at-risk");
+  expect(forecastState(60, 100)).toBe("degraded");
+  expect(forecastState(null, null)).toBe("ready");
+});
+
+// @satisfies 033-FR-019
+test("a drive wearing 2% a day says about 25 days to 90%, and a flat series says it is not heading anywhere", () => {
+  const hist = Array.from({ length: 60 }, (_, i) => facts({ at: iso(14 - i * (14 / 60)), drives: [drive({ wearPct: 40 + Math.round(i * 0.5) })] }));
+  const now = facts({ drives: [drive({ wearPct: 70 })] });
+  const wear = forecastSignals(now, hist).find((s) => s.id === "forecast-wear");
+  expect(wear?.state).toBe("at-risk");
+  expect(wear?.note).toContain("90% in about");
+  const flat = Array.from({ length: 60 }, (_, i) => facts({ at: iso(14 - i * (14 / 60)) }));
+  const calm = forecastSignals(facts(), flat);
+  expect(calm.every((s) => s.state === "ready")).toBe(true);
+  expect(calm.find((s) => s.id === "forecast-wear")?.note).toContain("not heading");
+  expect(stateOf(now, hist, "storage")).toBe("at-risk");   // the forecast reaches the component
+  expect(forecastSignals(now, hist.slice(0, 5))).toEqual([]);
+});
+
+// @satisfies 033-FR-011
+test("power quality: a score from unclean boots a week, and unclean boots at one hour of day are named", () => {
+  expect(powerQualityScore(0, 30)).toBe(100);
+  expect(powerQualityScore(4, 28)).toBe(75);
+  expect(powerQualityScore(40, 28)).toBe(0);
+  const at = (h: number, d: number): string => `2026-12-${String(d).padStart(2, "0")}T${String(h).padStart(2, "0")}:10:00.000Z`;
+  const clustered = [2, 3, 5, 9, 12].map((d) => ({ at: at(2, d), unclean: true }));
+  expect(busiestWindow(clustered)).toEqual({ startHour: 0, count: 5 });
+  const sigs = continuitySignals(facts({ bootTimes: [...clustered, { at: at(14, 20), unclean: false }] }));
+  expect(sigs.find((s) => s.id === "unclean-boot-hour")?.state).toBe("degraded");
+  expect(sigs.find((s) => s.id === "unclean-boot-hour")?.note).toContain("a timer, a breaker or a neighbour");
+  const spread = [1, 5, 9, 13, 17].map((h, i) => ({ at: at(h, 2 + i), unclean: true }));
+  expect(continuitySignals(facts({ bootTimes: spread })).find((s) => s.id === "unclean-boot-hour")?.state).toBe("ready");
+  expect(continuitySignals(facts())).toEqual([]);   // an older reading has no boot times
+});
+
+// @satisfies 033-FR-018
+test("job fit: unfit where a needed component is worse than the job tolerates, watch where it is at the limit and rising", () => {
+  const parsed = parseJobs({ recordVersion: 1, jobs: [{ name: "web-service", needs: { storage: "degraded", power: "ready" } }, { name: "build", needs: { "cpu-thermal": "degraded" } }] });
+  expect(parsed.tag).toBe("ok");
+  if (parsed.tag !== "ok") return;
+  const venus = judgeFacts(facts({ drives: [drive({ unsafeShutdowns: 67, powerCycles: 74 })], uncleanBoots14d: 1 }), []);
+  const fits = jobFits(parsed.value, venus);
+  expect(fits.find((f) => f.name === "web-service")?.fit).toBe("unfit");
+  expect(fits.find((f) => f.name === "web-service")?.because.join(" ")).toContain("power is at-risk, the job tolerates ready");
+  expect(fits.find((f) => f.name === "build")?.fit).toBe("fit");
+  expect(jobsLine(fits)).toBe("jobs: web-service unfit");
+  expect(jobsLine([])).toBe("");
+  expect(parseJobs({ recordVersion: 1, jobs: [{ name: "x", needs: { bogus: "ready" } }] }).tag).toBe("err");
+  expect(parseJobs({ recordVersion: 1, jobs: [{ name: "x", needs: {} }] }).tag).toBe("err");
+  expect(readJobs(mkdtempSync(join(tmpdir(), "jobs-")))).toEqual({ tag: "ok", value: [] });
+});
+
+// @satisfies 033-FR-018
+test("readinessCommand reads jobs.json, adds the jobs to the banner, the ledger and the gauges", async () => {
+  const root = mkdtempSync(join(tmpdir(), "ready-jobs-")), paths = pathsFor(join(root, "state"));
+  mkdirSync(paths.var, { recursive: true });
+  writeFileSync(join(paths.var, "jobs.json"), JSON.stringify({ recordVersion: 1, jobs: [{ name: "serve", needs: { storage: "ready" } }] }));
+  const prev = process.env["DEVICE_OAT_ROOT"]; process.env["DEVICE_OAT_ROOT"] = root;
+  try { expect(await readinessCommand(paths, { json: false, oscal: false, banner: false, mail: false, telemetryEndpoint: "" })).toBe(0); } finally { if (prev === undefined) delete process.env["DEVICE_OAT_ROOT"]; else process.env["DEVICE_OAT_ROOT"] = prev; }
+  expect(readFileSync(join(paths.var, "readiness.banner"), "utf8")).toMatch(/jobs: /);
+  const rows = querySql(join(paths.var, "ledger.db"), "SELECT component FROM oat_readiness WHERE component LIKE 'job:%'");
+  expect(rows).toEqual([{ component: "job:serve" }]);
 });

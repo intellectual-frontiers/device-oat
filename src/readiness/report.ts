@@ -5,6 +5,7 @@
  */
 import { err, ok, type Result } from "../core/result.ts";
 import type { Json } from "../mail/fleet-message.ts";
+import { jobsLine } from "./jobs.ts";
 import type { Change } from "./machine.ts";
 import { COMPONENTS, type Component, type ComponentVerdict, NIST_OF, type ReadinessReport, type Seen, type Signal, type State, isComponent, isSeen, isState, isTrend, rank, STATES } from "./model.ts";
 
@@ -91,7 +92,7 @@ export const readinessChangeSchema: { readonly [k: string]: Json } = {
 export const bannerLine = (r: ReadinessReport): string => {
   const parts = r.components.map((c) => `${c.component} ${c.state}${c.trend === "rising" ? " (rising)" : c.trend === "falling" && c.note !== undefined && c.note !== "" ? " (recovering)" : ""}`);
   const worst = r.components.filter((c) => c.state !== "ready" && c.state !== "unknown").map((c) => c.signals.filter((s) => s.state === c.state)[0]?.note ?? c.note).filter((x): x is string => x !== undefined && x !== "");
-  return `device-ops readiness: ${r.overall.toUpperCase()} as of ${r.at.slice(0, 16)}Z | ${parts.join(" | ")}${worst.length === 0 ? "" : ` | because: ${worst.slice(0, 2).join("; ")}`}\n`;
+  return `device-ops readiness: ${r.overall.toUpperCase()} as of ${r.at.slice(0, 16)}Z | ${parts.join(" | ")}${worst.length === 0 ? "" : ` | because: ${worst.slice(0, 2).join("; ")}`}${r.jobs === undefined || jobsLine(r.jobs) === "" ? "" : ` | ${jobsLine(r.jobs)}`}\n`;
 };
 
 const NUM: Readonly<Record<State, number>> = { ready: 0, degraded: 1, "at-risk": 2, failed: 3 };
@@ -102,6 +103,7 @@ export interface Gauge { readonly name: string; readonly value: number; readonly
 // @satisfies 033-FR-007
 export const gaugesOf = (r: ReadinessReport): readonly Gauge[] => [
   { name: "device.readiness.state", value: stateNumber(r.overall), attrs: { component: "device" }, unit: "{state}" },
+  ...(r.jobs ?? []).map((j): Gauge => ({ name: "device.readiness.job", value: j.fit === "fit" ? 0 : j.fit === "watch" ? 1 : j.fit === "unfit" ? 2 : -1, attrs: { job: j.name }, unit: "{fit}" })),
   ...r.components.map((c): Gauge => ({ name: "device.readiness.state", value: stateNumber(c.state), attrs: { component: c.component }, unit: "{state}" })),
   ...r.components.flatMap((c) => c.signals.flatMap((s): readonly Gauge[] => (s.value === null ? [] : [{ name: "device.readiness.signal", value: s.value, attrs: { component: s.component, signal: s.id, subject: s.subject, state: s.state }, unit: s.unit }]))),
 ];
