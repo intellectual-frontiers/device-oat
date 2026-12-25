@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ "$(id -u)" -ne 0 ] || { echo "run as s-prime, not root" >&2; exit 1; }
-sudo -v
+sudo -n true 2>/dev/null || sudo -v   # `sudo -v` asks for a password while any rule of the user (the sudo group) lacks NOPASSWD, even when the first-boot rule has it
 if [ -n "$KEYS" ]; then
   mkdir -p "$HOME/.ssh"; chmod 700 "$HOME/.ssh"; touch "$HOME/.ssh/authorized_keys"; chmod 600 "$HOME/.ssh/authorized_keys"
   printf '%b' "$KEYS" | while IFS= read -r k; do [ -z "$k" ] || grep -qxF "$k" "$HOME/.ssh/authorized_keys" || echo "$k" >> "$HOME/.ssh/authorized_keys"; done
