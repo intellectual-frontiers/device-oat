@@ -6,7 +6,7 @@ export const HOME: string = account.home;
 export const BIN: string = `${HOME}/.local/bin/device-ops`;
 
 /** The only verbs of `device-ops root <verb>`: each is mailed and logged, then run. Anything else is refused. */
-export const rootVerbs = ["ensure", "upgrade-check", "upgrade", "upgrade-packages", "upgrade-tools", "soak-now", "restart-otelcol", "test-now", "status", "smart-read", "db-access", "rotate-reader", "rotate-cert", "install-view", "readiness", "readiness-oscal", "rehearse-reboot"] as const;
+export const rootVerbs = ["ensure", "upgrade-check", "upgrade", "upgrade-packages", "upgrade-tools", "soak-now", "restart-otelcol", "test-now", "status", "smart-read", "db-access", "rotate-reader", "rotate-cert", "install-view", "readiness", "readiness-oscal", "rehearse-reboot", "install-jobs"] as const;
 export type RootVerb = (typeof rootVerbs)[number];
 export const isRootVerb = (s: string): s is RootVerb => rootVerbs.some((v) => v === s);
 
@@ -27,7 +27,7 @@ export const ROOT_BIN = "/usr/local/bin/device-ops";
 
 /** The extra rule an operator can grant to one named login user (such as `s-prime`, the holder of the fleet key): `device-ops root upgrade`, `root test-now` (start the acceptance test as the account, detached) and `root status`, without a password, nothing else. The program is the root-owned copy, which only root can change, so no digest pin is needed. The file changes only when the operator runs the command again. */
 export const UPGRADE_SUDOERS_PATH = "/etc/sudoers.d/device-ops-upgrade";
-export const fleetVerbs = ["upgrade", "test-now", "status", "db-access", "rotate-reader", "rotate-cert", "install-view", "readiness", "readiness-oscal", "rehearse-reboot"] as const;
+export const fleetVerbs = ["upgrade", "test-now", "status", "db-access", "rotate-reader", "rotate-cert", "install-view", "readiness", "readiness-oscal", "rehearse-reboot", "install-jobs"] as const;
 export const isLoginName = (s: string): boolean => /^[a-z_][a-z0-9_-]{0,31}$/.test(s);
 export const upgradeRuleText = (user: string): string => [
   `# device-ops: ${user} may run ${fleetVerbs.map((v) => `\`root ${v}\``).join(", ")} without a password, and nothing else this way. Written by \`device-ops sudoers --allow-upgrade ${user}\`.`,

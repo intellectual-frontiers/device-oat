@@ -7,6 +7,7 @@ import { TLS_CERT, makeTlsCert, publishTlsInfo, readPreviousCert, readTlsInfo } 
 import { CERTIFICATE_ROTATED_LABEL, certificateRotatedOf, newReaderPassword, withReaderPassword } from "../install/rotate.ts";
 import { dbAccessOf, readerLogin } from "../install/dbaccess.ts";
 import { type Paths } from "../core/paths.ts";
+import { parseJobs } from "../readiness/jobs.ts";
 import { ACCOUNT, BIN, GROUP, HOME, ROOT_BIN, isRootVerb, rootVerbs, type RootVerb } from "../update/sudoers.ts";
 import { upgradeCommand, upgradePackagesCommand } from "./updatecmd.ts";
 import { ensureCommand, upgradeToolsCommand, userSystemctl } from "./install.ts";
@@ -81,6 +82,20 @@ const installView = (): number => {
   return 0;
 };
 
+/** `root install-jobs`: the jobs of this machine (JSON on standard input) become `jobs.json` in the account's state folder, after the same check the readiness run applies; the verb takes no argument and writes nowhere else (spec 033 FR-018). */
+// @satisfies 033-FR-018
+const installJobs = (): number => {
+  let text = ""; try { text = readFileSync(0, "utf8"); } catch { console.error("install-jobs: nothing on standard input"); return 1; }
+  let j: unknown; try { j = JSON.parse(text); } catch { console.error("install-jobs: the input is not JSON"); return 1; }
+  const r = parseJobs(j); if (r.tag === "err") { console.error(`install-jobs: ${r.error}`); return 1; }
+  const dir = `${HOME}/.local/state/device-ops`, file = `${dir}/jobs.json`;
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writeFileSync(file, `${JSON.stringify(j, null, 2)}\n`, { mode: 0o600 }); chmodSync(file, 0o600);
+  for (const p of [dir, file]) spawnSync("chown", [`${ACCOUNT}:${GROUP}`, p]);
+  console.log(JSON.stringify({ installed: "jobs.json", jobs: r.value.map((x) => x.name) }));
+  return 0;
+};
+
 /** Runs the readiness check as the account (it owns the state, the ledger and the mail), then puts the one-line banner where every login can read it: a root-owned copy in /etc/motd.d and /etc/issue.d, because the account's home is private. Prints the typed report. Spec 033 FR-006, FR-009. */
 const readinessVerb = (): number => {
   const home = `${HOME}/.local/state/device-ops`;
@@ -123,6 +138,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "rotate-reader": return rotateReader();
     case "rotate-cert": return rotateCert(paths);
     case "install-view": return installView();
+    case "install-jobs": return installJobs();
     case "readiness": return readinessVerb();
     case "readiness-oscal": return readinessOscal();
     case "rehearse-reboot": return rehearseReboot();
