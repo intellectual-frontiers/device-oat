@@ -29,7 +29,7 @@ await $`xorriso -osirrox on -indev ${iso} -extract / ${tree}`.quiet();
 await $`chmod -R u+w ${tree}`;
 await mkdir(join(tree, "device-ops"), { recursive: true });
 await writeFile(join(tree, "device-ops", "device-ops-bootstrap.sh"), (await readFile(join(here, "device-ops-bootstrap.sh"), "utf8")).replaceAll("\r", ""));   // LF only, whatever the checkout did
-for (const f of ["first-boot-mail.sh", "first-boot-mail.service"]) await writeFile(join(tree, "device-ops", f), (await readFile(join(here, f), "utf8")).replaceAll("\r", ""));   // the first-boot mail, before any bootstrap
+for (const f of ["first-boot-mail.sh", "first-boot.sh", "first-boot.service"]) await writeFile(join(tree, "device-ops", f), (await readFile(join(here, f), "utf8")).replaceAll("\r", ""));   // the first-boot mail, before any bootstrap
 if (mailTo !== null) await writeFile(join(tree, "device-ops", "mail-to"), `${mailTo}\n`);   // who the first-boot mail goes to
 if (hostName !== null) await writeFile(join(tree, "device-ops", "hostname"), `${hostName}\n`);   // overrides the name the install computes from the hardware
 if (mailConf !== null) await copyFile(mailConf, join(tree, "device-ops", "mail.conf"));

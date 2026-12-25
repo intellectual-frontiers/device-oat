@@ -1,0 +1,16 @@
+[Unit]
+Description=device-ops first boot: tell the fleet inbox, run the bootstrap, tell the fleet inbox how it went
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=!/var/lib/device-ops-first-boot-done
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/device-ops-first-boot
+Restart=on-failure
+RestartSec=120
+StartLimitIntervalSec=0
+TimeoutStartSec=1800
+
+[Install]
+WantedBy=multi-user.target

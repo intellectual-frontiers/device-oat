@@ -87,6 +87,4 @@ sudo -u "$(stat -c %U "$account_home")" "$account_home/.local/bin/device-ops" oa
 echo "device-ops is installed: $account_home/.local/bin/device-ops"
 # the login banner told a first login what to do; it is done now
 sudo rm -f /etc/issue.d/device-ops.issue
-# the first-boot mail has done its work
-sudo systemctl disable --now device-ops-first-boot-mail.service 2>/dev/null || true
-sudo rm -f /etc/systemd/system/device-ops-first-boot-mail.service /usr/local/sbin/device-ops-first-boot-mail
+
