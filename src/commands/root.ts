@@ -96,6 +96,20 @@ const installJobs = (): number => {
   return 0;
 };
 
+/** `root hardware-errors`: the kernel's own lines about machine checks, hardware errors, firmware errors and watchdogs, for this boot and the one before, read-only (the journal is root's to read). Nothing is changed (spec 033). */
+const hardwareErrors = (): number => {
+  let status = 0;
+  for (const boot of ["0", "-1"]) {
+    const r = spawnSync("/usr/bin/journalctl", ["-k", "-b", boot, "--no-pager", "-q", "-o", "short-iso"], { encoding: "utf8", maxBuffer: 64 << 20 });
+    console.log(`== boot ${boot} ==`);
+    if (r.status !== 0) { console.log("(not available)"); status = status === 0 ? 0 : status; continue; }
+    const lines = r.stdout.split("\n").filter((l) => /hardware error|\bmce\b|machine check|BERT|APEI|watchdog|firmware bug|EDAC|thermal|MCE/i.test(l));
+    console.log(lines.slice(0, 80).join("\n"));
+    if (lines.length > 80) console.log(`... and ${lines.length - 80} more lines`);
+  }
+  return status;
+};
+
 /** Runs the readiness check as the account (it owns the state, the ledger and the mail), then puts the one-line banner where every login can read it: a root-owned copy in /etc/motd.d and /etc/issue.d, because the account's home is private. Prints the typed report. Spec 033 FR-006, FR-009. */
 const readinessVerb = (): number => {
   const home = `${HOME}/.local/state/device-ops`;
@@ -139,6 +153,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "rotate-cert": return rotateCert(paths);
     case "install-view": return installView();
     case "install-jobs": return installJobs();
+    case "hardware-errors": return hardwareErrors();
     case "readiness-drill": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "readiness-drill"], { stdio: "inherit" }).status ?? 1;
     case "readiness": return readinessVerb();
     case "readiness-oscal": return readinessOscal();
