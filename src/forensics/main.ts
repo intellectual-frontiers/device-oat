@@ -57,6 +57,8 @@ const triage = async (v: Verdict): Promise<string> => {
     ["this boot, kernel errors", await sh("journalctl -b 0 -k -p err -n 8 --no-pager 2>&1 | cut -c1-200")],
     ["file systems that needed recovery", await sh("journalctl -b 0 -k --no-pager 2>&1 | grep -i 'recovery\\|orphan\\|journal.*replay\\|dirty' | head -4 | cut -c1-200")],
     ["disk health", await sh("for d in /dev/nvme?n1 /dev/sd?; do [ -b $d ] && printf '%s: ' $d && (smartctl -H $d 2>/dev/null | grep -i 'overall\\|result' || echo 'no verdict'); done")],
+    ["what the drive itself counted (an unsafe shutdown is a power cut the drive saw)", await sh("for d in /dev/nvme?; do [ -c $d ] && printf '%s: ' $d && smartctl -a $d 2>/dev/null | grep -i 'unsafe shutdowns\\|power cycles\\|power on hours' | sed 's/  */ /g' | tr '\\n' ';'; echo; done; for d in /dev/sd?; do [ -b $d ] && printf '%s: ' $d && smartctl -A $d 2>/dev/null | grep -i 'power_off_retract\\|power-off\\|power_cycle' | awk '{print $2\"=\"$NF}' | tr '\\n' ';'; echo; done")],
+    ["hardware error log (machine checks, memory, PCIe)", await sh("command -v ras-mc-ctl >/dev/null && ras-mc-ctl --summary 2>&1 | grep -v '^$' | head -6")],
     ["power and thermal hints", `${v.kind === "unclean-idle" ? "quiet machine at the stop: look at the power supply, the mains and the cable first" : v.kind === "unclean-busy" ? "busy or hot at the stop: look at cooling and the load" : "the kernel left a panic record"}`],
   ];
   return parts.filter(([, t]) => t !== "").map(([h, t]) => `== ${h} ==\n${t}`).join("\n");
