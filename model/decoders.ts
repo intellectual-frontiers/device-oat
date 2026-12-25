@@ -22,5 +22,7 @@ export const decoders: readonly DecoderEntry[] = [
   { name: "parseEnrollment", module: "src/install/enroll.ts", properties: [{ id: "prop-estate-records-round-trip", kind: "round-trip" }, { id: "prop-estate-records-total", kind: "total" }] },
   { name: "parseDeviceView", module: "src/ledger/views.ts", properties: [{ id: "prop-estate-records-round-trip", kind: "round-trip" }, { id: "prop-estate-records-total", kind: "total" }] },
   { name: "loadViews", module: "src/ledger/views.ts", properties: [{ id: "prop-estate-records-total", kind: "total" }] },
+  { name: "parseReadinessChange", module: "src/readiness/report.ts", properties: [{ id: "prop-readiness-round-trip", kind: "round-trip" }, { id: "prop-readiness-total", kind: "total" }] },
+  { name: "parseReadinessStore", module: "src/readiness/store.ts", properties: [{ id: "prop-readiness-round-trip", kind: "round-trip" }, { id: "prop-readiness-total", kind: "total" }] },
   { name: "parseAuthLine", module: "src/security/logins.ts", properties: [{ id: "prop-auth-line-total", kind: "total" }] },
 ];

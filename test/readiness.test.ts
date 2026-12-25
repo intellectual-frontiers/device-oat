@@ -1,0 +1,242 @@
+import { expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as fc from "fast-check";
+import { property } from "./prop.ts";
+import { readinessCommand, advance } from "../src/commands/readiness.ts";
+import { pathsFor } from "../src/core/paths.ts";
+import { querySql } from "../src/ledger/ledger.ts";
+import { toFleetMessage, natureOf, fleetMessageSchema } from "../src/mail/fleet-message.ts";
+import { bootHistory, driveFrom, psiAvg300 } from "../src/readiness/facts.ts";
+import { judgeFacts, LIMITS, trendOf } from "../src/readiness/judge.ts";
+import { CONFIRM, step, type Tracked } from "../src/readiness/machine.ts";
+import { type DriveFacts, type Facts, type Seen, STATES, worstOf, type State } from "../src/readiness/model.ts";
+import { bannerLine, changeLabel, changeOf, changeText, gaugesOf, oscalOf, parseReadinessChange, readinessChangeSchema } from "../src/readiness/report.ts";
+import { appendHistory, parseReadinessStore, readHistory, readStore, writeStore } from "../src/readiness/store.ts";
+import type { Change } from "../src/readiness/machine.ts";
+import type { Component } from "../src/readiness/model.ts";
+
+const T0 = Date.parse("2026-12-25T13:00:00Z");
+const iso = (daysAgo: number, extraMin = 0): string => new Date(T0 - daysAgo * 86_400_000 + extraMin * 60_000).toISOString();
+const drive = (o: Partial<DriveFacts> = {}): DriveFacts => ({ id: "nvme0", smartOk: true, wearPct: 3, spare: 100, spareThreshold: 10, criticalWarning: 0, mediaErrors: 0, unsafeShutdowns: 2, powerCycles: 300, powerOnHours: 900, reallocated: 0, pending: 0, uncorrectable: 0, crcErrors: 0, tempC: 40, ...o });
+const facts = (o: Partial<Facts> = {}): Facts => ({
+  recordVersion: 1, at: iso(0), bootId: "b", drives: [drive()], rootReadOnly: false, rootFreePct: 60, edacCorrected: 0, edacUncorrected: 0, mceLines14d: 0, oomKills: 0,
+  psi: { cpuSome300: 1, memFull300: 0, ioFull300: 0 }, cpuTempC: 45, cpuTjmaxC: 100, throttleCount: 0, nics: [{ name: "eno1", carrier: true, carrierChanges: 2, packets: 100000, errors: 0 }],
+  ntpSynced: true, failedUnits: 0, taint: 0, firmwareErrors14d: 0, bootsSeen14d: 1, uncleanBoots14d: 0, ...o,
+});
+const stateOf = (f: Facts, h: readonly Facts[], c: Component): Seen => judgeFacts(f, h).components.find((x) => x.component === c)?.state ?? "unknown";
+
+// @satisfies 033-FR-001
+test("a healthy machine is ready everywhere, and an unreadable component is unknown, not healthy", () => {
+  const r = judgeFacts(facts(), []);
+  expect(r.overall).toBe("ready");
+  expect(r.components.map((c) => c.component)).toEqual(["power", "storage", "memory", "cpu-thermal", "network", "clock-os", "firmware"]);
+  const blind = judgeFacts(facts({ drives: [], rootReadOnly: null, rootFreePct: null, psi: null, edacCorrected: null, edacUncorrected: null, mceLines14d: null, oomKills: null, cpuTempC: null, cpuTjmaxC: null, throttleCount: null, nics: [], ntpSynced: null, failedUnits: null, taint: null, firmwareErrors14d: null, bootsSeen14d: null, uncleanBoots14d: null }), []);
+  expect(blind.components.every((c) => c.state === "unknown")).toBe(true);
+  expect(blind.overall).toBe("unknown");
+  expect(worstOf(["ready", "unknown", "degraded"])).toBe("degraded");
+  expect(worstOf([])).toBe("unknown");
+});
+
+// @satisfies 033-FR-003
+test("Venus: 67 unsafe shutdowns in 74 power cycles and an unclean boot make power at-risk on the first reading", () => {
+  const venus = facts({ drives: [drive({ unsafeShutdowns: 67, powerCycles: 74 })], uncleanBoots14d: 1, bootsSeen14d: 3 });
+  const r = judgeFacts(venus, []);
+  const power = r.components.find((c) => c.component === "power");
+  expect(power?.state).toBe("at-risk");
+  expect(power?.signals.find((s) => s.id === "unsafe-shutdowns")?.state).toBe("at-risk");
+  expect(power?.signals.find((s) => s.id === "unclean-boots-14d")?.state).toBe("degraded");
+  expect(r.overall).toBe("at-risk");
+  expect(stateOf(facts({ drives: [drive({ unsafeShutdowns: 67, powerCycles: 3000 })] }), [], "power")).toBe("ready");   // 67 in 3000 is a drive that is well used, not a power problem
+});
+
+// @satisfies 033-FR-003
+test("counters are judged by what they did: new unsafe shutdowns, new media errors, and a counter that went down is ignored", () => {
+  const old = facts({ at: iso(10), drives: [drive({ unsafeShutdowns: 2, mediaErrors: 0 })] });
+  expect(stateOf(facts({ drives: [drive({ unsafeShutdowns: 5 })] }), [old], "power")).toBe("degraded");
+  expect(stateOf(facts({ drives: [drive({ unsafeShutdowns: 12 })] }), [old], "power")).toBe("at-risk");
+  expect(stateOf(facts({ drives: [drive({ mediaErrors: 1 })] }), [old], "storage")).toBe("at-risk");
+  expect(stateOf(facts({ drives: [drive({ unsafeShutdowns: 1 })] }), [old], "power")).toBe("ready");   // replaced drive
+  const ancient = facts({ at: iso(60), drives: [drive({ unsafeShutdowns: 0 })] });
+  expect(stateOf(facts({ drives: [drive({ unsafeShutdowns: 5 })] }), [ancient], "power")).toBe("ready");   // outside the 30-day window
+});
+
+// @satisfies 033-FR-002
+test("each component's signals say what they judge", () => {
+  expect(stateOf(facts({ drives: [drive({ smartOk: false })] }), [], "storage")).toBe("failed");
+  expect(stateOf(facts({ drives: [drive({ criticalWarning: 4 })] }), [], "storage")).toBe("failed");
+  expect(stateOf(facts({ drives: [drive({ wearPct: 95 })] }), [], "storage")).toBe("at-risk");
+  expect(stateOf(facts({ drives: [drive({ spare: 8, spareThreshold: 10 })] }), [], "storage")).toBe("at-risk");
+  expect(stateOf(facts({ rootReadOnly: true }), [], "storage")).toBe("failed");
+  expect(stateOf(facts({ rootFreePct: 4 }), [], "storage")).toBe("at-risk");
+  expect(stateOf(facts({ edacUncorrected: 1 }), [], "memory")).toBe("failed");
+  expect(stateOf(facts({ edacCorrected: 3 }), [], "memory")).toBe("degraded");
+  expect(stateOf(facts({ mceLines14d: 6 }), [], "memory")).toBe("at-risk");
+  expect(stateOf(facts({ psi: { cpuSome300: 1, memFull300: 25, ioFull300: 0 } }), [], "memory")).toBe("at-risk");
+  expect(stateOf(facts({ cpuTempC: 95, cpuTjmaxC: 100 }), [], "cpu-thermal")).toBe("at-risk");
+  expect(stateOf(facts({ cpuTempC: 90, cpuTjmaxC: 100 }), [], "cpu-thermal")).toBe("degraded");
+  expect(stateOf(facts({ taint: 16 }), [], "cpu-thermal")).toBe("at-risk");
+  expect(stateOf(facts({ nics: [{ name: "eno1", carrier: false, carrierChanges: 2, packets: 5, errors: 0 }] }), [], "network")).toBe("at-risk");
+  expect(stateOf(facts({ nics: [{ name: "eno1", carrier: true, carrierChanges: 2, packets: 100000, errors: 500 }] }), [], "network")).toBe("at-risk");
+  expect(stateOf(facts({ ntpSynced: false }), [], "clock-os")).toBe("degraded");
+  expect(stateOf(facts({ failedUnits: 6 }), [], "clock-os")).toBe("at-risk");
+  expect(stateOf(facts({ firmwareErrors14d: 12, taint: 512 }), [], "firmware")).toBe("degraded");
+  expect(LIMITS.windowDays).toBe(30);
+});
+
+test("a thermal burst is not a fault: the margin is the median of the last readings", () => {
+  const h = [1, 2, 3, 4, 5, 6, 7].map((i) => facts({ at: iso(0, -15 * (8 - i)), cpuTempC: 50 }));
+  expect(stateOf(facts({ cpuTempC: 97 }), h, "cpu-thermal")).toBe("ready");
+});
+
+// @satisfies 033-FR-004
+test("hysteresis: worse needs two sightings, failed none, better six, and unknown changes nothing", () => {
+  let t: Tracked | null = null; const at = "2026-12-25T00:00:00Z";
+  t = step(t, "ready", at).next;
+  const a = step(t, "at-risk", at); expect(a.change).toBeNull(); t = a.next;
+  const b = step(t, "degraded", at); expect(b.change?.to).toBe("degraded"); t = b.next;   // the milder of the two
+  for (let i = 0; i < CONFIRM.better - 1; i++) { const r = step(t, "ready", at); expect(r.change).toBeNull(); t = r.next; }
+  const c = step(t, "ready", at); expect(c.change?.to).toBe("ready"); t = c.next;
+  expect(step(t, "failed", at).change?.to).toBe("failed");
+  expect(step(t, "unknown", at).change).toBeNull();
+  // a flap is absorbed: worse, then back, never changes the state
+  let f: Tracked = { state: "ready", since: at, pending: null };
+  for (const o of ["degraded", "ready", "degraded", "ready"] as const) { const r = step(f, o, at); expect(r.change).toBeNull(); f = r.next; }
+  expect(f.state).toBe("ready");
+  // better observations of mixed grade settle on the worst of them
+  let g: Tracked = { state: "failed", since: at, pending: null }; const seq: State[] = ["ready", "ready", "degraded", "ready", "ready", "ready"];
+  let last: Change | null = null; for (const o of seq) { const r = step(g, o, at); g = r.next; last = r.change ?? last; }
+  expect(last?.to).toBe("degraded");
+  expect(step(null, "unknown", at).change).toBeNull();
+});
+
+test("trend compares the newest third of the history with the oldest", () => {
+  expect(trendOf([0, 0, 0, 1, 2, 2])).toBe("rising");
+  expect(trendOf([2, 2, 1, 0, 0, 0])).toBe("falling");
+  expect(trendOf([1, 1, 1, 1, 1, 1])).toBe("steady");
+  expect(trendOf([0, 1])).toBe("unknown");
+});
+
+// @satisfies 033-FR-005
+test("a change makes one typed mail with a nature, a subject that carries the tone, and a parser that round-trips it", () => {
+  const venus = judgeFacts(facts({ drives: [drive({ unsafeShutdowns: 67, powerCycles: 74 })], uncleanBoots14d: 1 }), []);
+  const { changes } = advance(venus, {});
+  const change = changeOf(venus, changes, null);
+  expect(change).not.toBeNull();
+  if (change === null) return;
+  expect(change.direction).toBe("worse");
+  expect(change.changes.map((c) => c.component)).toEqual(["power"]);   // the others' first reading was ready: no mail for them
+  expect(changeLabel(change)).toBe("READINESS WORSE AT-RISK | WARN");
+  expect(changeText(change)).toContain("power");
+  expect(natureOf(changeLabel(change), "warn")).toMatchObject({ type: "device.readiness.worse", action: "review" });
+  expect(natureOf("READINESS WORSE FAILED", "bad").action).toBe("act");
+  expect(natureOf("READINESS BETTER ready", "info")).toMatchObject({ type: "device.readiness.better", action: "none" });
+  const parsed = parseReadinessChange(JSON.parse(JSON.stringify(change)));
+  expect(parsed.tag === "ok" && JSON.stringify(parsed.value) === JSON.stringify(change)).toBe(true);
+  expect(parseReadinessChange({ ...change, direction: "sideways" }).tag).toBe("err");
+  const ready = judgeFacts(facts(), []);
+  expect(changeOf(ready, advance(ready, {}).changes, null)).toBeNull();   // a ready machine seen for the first time sends nothing
+  expect(readinessChangeSchema["required"]).toContain("current");
+  const props = fleetMessageSchema["properties"];
+  expect(JSON.stringify(props)).toContain("readinessNow");
+});
+
+// @satisfies 033-FR-005
+test("every fleet mail carries the readiness as of the last run", () => {
+  const ctx = { host: "h", model: "m", serial: "", mac: "", fingerprint: "", bios: "", at: iso(0), readiness: { at: iso(0), overall: "degraded" as const, components: [{ component: "power" as const, state: "at-risk" as const }] } };
+  const m = toFleetMessage({ messageId: "1", subject: "INTERROGATION x | h | 10.0.0.1", body: "b", queuedAt: iso(0), ctx, addresses: ["10.0.0.1"] }, iso(0));
+  expect(m.data["readinessNow"]).toMatchObject({ overall: "degraded" });
+});
+
+// @satisfies 033-FR-006
+test("the banner is one line and says why", () => {
+  const r = judgeFacts(facts({ drives: [drive({ unsafeShutdowns: 67, powerCycles: 74 })] }), []);
+  const line = bannerLine(r);
+  expect(line.split("\n").filter((l) => l !== "")).toHaveLength(1);
+  expect(line).toContain("AT-RISK");
+  expect(line).toContain("67 unsafe shutdowns");
+});
+
+// @satisfies 033-FR-007
+test("OpenTelemetry gauges and an OSCAL document come from the same report", () => {
+  const r = judgeFacts(facts({ drives: [drive({ unsafeShutdowns: 67, powerCycles: 74 })] }), []);
+  const g = gaugesOf(r);
+  expect(g.find((x) => x.name === "device.readiness.state" && x.attrs["component"] === "power")?.value).toBe(2);
+  expect(g.find((x) => x.name === "device.readiness.state" && x.attrs["component"] === "device")?.value).toBe(2);
+  expect(g.some((x) => x.name === "device.readiness.signal" && x.attrs["signal"] === "unsafe-shutdowns" && x.value === 67)).toBe(true);
+  let n = 0; const doc = oscalOf(r, "venus", () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`);
+  const ar = doc["assessment-results"];
+  expect(JSON.stringify(ar)).toContain('"oscal-version":"1.1.2"');
+  expect(JSON.stringify(ar)).toContain("pe-11_obj");
+  expect(JSON.stringify(ar)).toContain('"state":"not-satisfied"');
+  expect(JSON.stringify(ar)).toContain("67 unsafe shutdowns");
+});
+
+// @satisfies 033-FR-010
+test("history and state survive a restart; the history is bounded; a torn line is skipped", () => {
+  const d = mkdtempSync(join(tmpdir(), "rd-"));
+  for (let i = 0; i < 5; i++) appendHistory(d, facts({ at: iso(5 - i) }), 3);
+  const h = readHistory(d);
+  expect(h.map((f) => f.at)).toEqual([iso(3), iso(2), iso(1)]);
+  writeFileSync(join(d, "readiness-history.jsonl"), `${readFileSync(join(d, "readiness-history.jsonl"), "utf8")}{"torn`);
+  expect(readHistory(d)).toHaveLength(3);
+  const r = judgeFacts(facts(), []);
+  writeStore(d, { recordVersion: 1, updatedAt: r.at, overall: "ready", components: advance(r, {}).tracked });
+  expect(readStore(d).components["power"]?.state).toBe("ready");
+  expect(readStore(mkdtempSync(join(tmpdir(), "rd-"))).updatedAt).toBe("");
+});
+
+test("the readers of text a machine wrote", () => {
+  expect(psiAvg300("some avg10=0.00 avg60=1.00 avg300=12.50 total=1\nfull avg10=0.00 avg60=0.00 avg300=3.25 total=1\n", "full")).toBe(3.25);
+  expect(psiAvg300("", "some")).toBeNull();
+  const j = { smart_status: { passed: true }, nvme_smart_health_information_log: { percentage_used: 4, unsafe_shutdowns: 67, power_cycles: 74, media_errors: 0, critical_warning: 0, available_spare: 100, available_spare_threshold: 10 }, temperature: { current: 41 }, power_on_time: { hours: 500 } };
+  expect(driveFrom("nvme0", j)).toMatchObject({ unsafeShutdowns: 67, powerCycles: 74, wearPct: 4, tempC: 41 });
+  expect(driveFrom("sda", {})).toBeNull();
+  const boot = (daysAgo: number, prev: string): string => JSON.stringify({ timeUnixNano: `${Math.floor((T0 - daysAgo * 86_400_000) / 1000)}000000000`, attributes: { event: "boot", previous_boot: prev } });
+  expect(bootHistory([boot(1, "unclean-idle"), boot(3, "clean-stop"), boot(30, "unclean-busy"), "junk"].join("\n"), T0)).toEqual({ boots: 2, unclean: 1 });
+});
+
+// @satisfies 033-FR-008
+// @satisfies 033-FR-009
+test("integration: a run on a machine tree writes the ledger table, the banner, the OSCAL file and the history, and a second run is quiet", async () => {
+  const root = mkdtempSync(join(tmpdir(), "cors-"));
+  const sys = (p: string, v: string): void => { mkdirSync(join(root, p, ".."), { recursive: true }); writeFileSync(join(root, p), v); };
+  sys("sys/devices/system/edac/mc/mc0/ce_count", "3\n"); sys("sys/devices/system/edac/mc/mc0/ue_count", "0\n");
+  sys("sys/class/net/eno1/device/x", ""); sys("sys/class/net/eno1/carrier", "1\n"); sys("sys/class/net/eno1/carrier_changes", "2\n"); sys("sys/class/net/eno1/statistics/rx_packets", "50000\n"); sys("sys/class/net/eno1/statistics/tx_packets", "50000\n"); sys("sys/class/net/eno1/statistics/rx_errors", "0\n"); sys("sys/class/net/eno1/statistics/tx_errors", "0\n");
+  sys("proc/pressure/cpu", "some avg10=0 avg60=0 avg300=1.00 total=1\n"); sys("proc/pressure/memory", "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n"); sys("proc/pressure/io", "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n");
+  sys("proc/sys/kernel/tainted", "0\n"); sys("proc/mounts", "/dev/sda1 / ext4 rw,relatime 0 0\n");
+  const old = process.env["DEVICE_OAT_ROOT"]; process.env["DEVICE_OAT_ROOT"] = root;
+  try {
+    const paths = pathsFor(root);
+    const opts = { json: false, oscal: false, banner: true, mail: false, telemetryEndpoint: "http://127.0.0.1:9" };
+    expect(await readinessCommand(paths, opts)).toBe(0);
+    const ledger = join(paths.var, "ledger.db");
+    const rows = querySql(ledger, "select component, state from oat_readiness order by component");
+    expect(rows.map((r) => r["component"])).toEqual(["clock-os", "cpu-thermal", "device", "firmware", "memory", "network", "power", "storage"]);
+    expect(querySql(ledger, "select state from oat_readiness where component = 'memory'")).toEqual([{ state: "degraded" }]);   // 3 corrected memory errors
+    expect(querySql(ledger, "select component from oat_readiness_attention").map((r) => r["component"])).toContain("memory");
+    expect(readFileSync(join(paths.var, "readiness.banner"), "utf8")).toContain("device-ops readiness:");
+    expect(readFileSync(join(paths.reports, "readiness.oscal.json"), "utf8")).toContain("assessment-results");
+    expect(readHistory(paths.var)).toHaveLength(1);
+    expect(await readinessCommand(paths, opts)).toBe(0);
+    expect(readHistory(paths.var)).toHaveLength(2);
+    // no new corrected errors since the first reading: the machine starts to improve, but one sighting does not clear it
+    expect(readStore(paths.var).components["memory"]).toMatchObject({ state: "degraded", pending: { dir: "better", count: 1 } });
+  } finally { if (old === undefined) delete process.env["DEVICE_OAT_ROOT"]; else process.env["DEVICE_OAT_ROOT"] = old; }
+});
+
+test("prop-readiness-round-trip", async () => {
+  await property("prop-readiness-round-trip", fc.record({ s: fc.constantFrom(...STATES), n: fc.nat(100), word: fc.stringMatching(/^[a-z]{1,8}$/) }), (v) => {
+    const f = facts({ drives: [drive({ unsafeShutdowns: v.n, powerCycles: 70, wearPct: v.n })], failedUnits: v.n % 7, firmwareErrors14d: v.n });
+    const r = judgeFacts(f, []);
+    const ch = changeOf(r, advance(r, {}).changes, null);
+    if (ch === null) return r.overall === "ready";
+    const p = parseReadinessChange(JSON.parse(JSON.stringify(ch)));
+    const st = parseReadinessStore(JSON.parse(JSON.stringify({ recordVersion: 1, updatedAt: r.at, overall: r.overall, components: advance(r, {}).tracked })));
+    return p.tag === "ok" && JSON.stringify(p.value) === JSON.stringify(ch) && st.tag === "ok";
+  });
+});
+test("prop-readiness-total", async () => {
+  await property("prop-readiness-total", fc.jsonValue(), (j) => { const a = parseReadinessChange(j), b = parseReadinessStore(j); return (a.tag === "ok" || a.tag === "err") && (b.tag === "ok" || b.tag === "err"); });
+});

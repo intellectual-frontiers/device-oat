@@ -138,6 +138,34 @@
       ],
       "platform": "linux"
     },
+    "oat_readiness": {
+      "query": "select component, state, since, observed_at, trend, signals_json, evidence from oat_readiness",
+      "path": "@LEDGER@",
+      "columns": [
+        "component",
+        "state",
+        "since",
+        "observed_at",
+        "trend",
+        "signals_json",
+        "evidence"
+      ],
+      "platform": "linux"
+    },
+    "oat_readiness_attention": {
+      "query": "select component, state, since, observed_at, trend, signals_json, evidence from oat_readiness_attention",
+      "path": "@LEDGER@",
+      "columns": [
+        "component",
+        "state",
+        "since",
+        "observed_at",
+        "trend",
+        "signals_json",
+        "evidence"
+      ],
+      "platform": "linux"
+    },
     "oat_controls_latest": {
       "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from oat_controls_latest",
       "path": "@LEDGER@",

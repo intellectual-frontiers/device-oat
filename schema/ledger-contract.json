@@ -346,6 +346,80 @@
       ]
     },
     {
+      "name": "oat_readiness",
+      "kind": "table",
+      "grain": "one component of the device, and the device itself",
+      "purpose": "Continuous operational readiness (spec 033): state (ready, degraded, at-risk, failed, unknown), since when, trend, and the signals that explain it, as JSON.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "component",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "since",
+          "type": "text"
+        },
+        {
+          "name": "observed_at",
+          "type": "text"
+        },
+        {
+          "name": "trend",
+          "type": "text"
+        },
+        {
+          "name": "signals_json",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "name": "oat_readiness_attention",
+      "kind": "view",
+      "grain": "one component that is not ready",
+      "purpose": "What needs a look now, without a filter in the query.",
+      "audience": "reader",
+      "columns": [
+        {
+          "name": "component",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "type": "text"
+        },
+        {
+          "name": "since",
+          "type": "text"
+        },
+        {
+          "name": "observed_at",
+          "type": "text"
+        },
+        {
+          "name": "trend",
+          "type": "text"
+        },
+        {
+          "name": "signals_json",
+          "type": "text"
+        },
+        {
+          "name": "evidence",
+          "type": "text"
+        }
+      ]
+    },
+    {
       "name": "oat_controls_latest",
       "kind": "view",
       "grain": "one control, its newest result",

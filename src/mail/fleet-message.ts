@@ -10,6 +10,8 @@ import { announcementOf, announcementSchema } from "../install/dbaccess.ts";
 import { noTlsInfo } from "../install/tls.ts";
 import { complianceReportSchema } from "../compliance/report.ts";
 import { certificateRotatedSchema } from "../install/rotate.ts";
+import { readinessChangeSchema } from "../readiness/report.ts";
+import { readinessNowSchema } from "../readiness/now.ts";
 
 export const FLEET_MESSAGE_SCHEMA_VERSION = 2;
 export const FLEET_MESSAGE_FILENAME = "fleet-message.json";
@@ -56,6 +58,8 @@ const CATALOG: readonly Rule[] = [
   R(/^POWER-CYCLE-SHUTDOWN/, "device.power-cycle.shutdown", "status", "The machine was commanded to power off.", "none", "any", true),
   R(/^POWER-CYCLE-REBOOT/, "device.power-cycle.reboot", "status", "The machine was commanded to reboot.", "none", "any", true),
   R(/^COMPLIANCE REPORT/, "device.compliance.report", "report", "Evidence pushed after a compliance run: how many controls pass, fail or are unknown and which are not passing.", "none", "any", false),
+  R(/^READINESS WORSE/, "device.readiness.worse", "alert", "A component of this machine moved to a worse readiness state (degraded, at-risk or failed); data.readiness says which and why.", "review", "operator", false),
+  R(/^READINESS BETTER/, "device.readiness.better", "status", "A component of this machine moved to a better readiness state; data.readiness says which.", "none", "operator", true),
   R(/^CERTIFICATE ROTATED/, "device.certificate.rotated", "announcement", "The device made a new device-query certificate; it names the one it replaced so a gatherer that holds the old fingerprint can pin the new one.", "review", "operator", false),
   R(/^INTERROGATION/, "device.interrogation.report", "report", "A read-only look at the machine: hardware, disks, network, findings. Nothing was stress-tested.", "none", "any", false),
   R(/^LOGIN/, "device.login.audit", "audit-event", "Someone logged in to this machine (user, source, method).", "review", "security", false),
@@ -72,7 +76,7 @@ const CATALOG: readonly Rule[] = [
 /** Pure: the nature of a message from its subject label and severity; unknown labels fall back to a generic type by severity. */
 export const natureOf = (label: string, severity: Severity): Nature => {
   const r = CATALOG.find((x) => x.match.test(label.toUpperCase()));
-  if (r !== undefined) { const failing = r.type === "device.compliance.report" && (severity === "warn" || severity === "bad"); return { type: r.type, category: r.category, purpose: r.purpose, action: failing ? "review" : r.action, audience: r.audience, safeToIgnore: r.safeToIgnore, safeToReprocess: true }; }
+  if (r !== undefined) { const failing = (r.type === "device.compliance.report" && (severity === "warn" || severity === "bad")) || (r.type === "device.readiness.worse" && severity === "bad"); return { type: r.type, category: r.category, purpose: r.purpose, action: failing ? (r.type === "device.readiness.worse" ? "act" : "review") : r.action, audience: r.audience, safeToIgnore: r.safeToIgnore, safeToReprocess: true }; }
   const bad = severity === "bad", warn = severity === "warn";
   return { type: "device.message.status", category: bad || warn ? "alert" : "announcement", purpose: "A notice from the machine; the body says what it is.", action: bad ? "act" : warn ? "review" : "none", audience: "operator", safeToIgnore: !bad && !warn, safeToReprocess: true };
 };
@@ -121,7 +125,7 @@ export const toFleetMessage = (s: Source, sentAt: string): FleetMessage => {
     source: { program: "device-ops", version: VERSION },
     machine: { machineId, name: s.ctx.host, addresses: s.addresses, model: s.ctx.model, serial: s.ctx.serial, mac: s.ctx.mac, bios: s.ctx.bios, sshHostKeyFingerprint: s.ctx.fingerprint },
     summary: lead === null ? null : { what: lead.what, steps: lead.steps },
-    body: s.body.trim(), data: { ...(s.data ?? {}), ...(tls.fingerprintSha256 === "" ? {} : { deviceQuery: { ...announcementOf(s.ctx.host, s.addresses[0] ?? "", tls) } }) },
+    body: s.body.trim(), data: { ...(s.data ?? {}), ...(s.ctx.readiness === undefined ? {} : { readinessNow: { ...s.ctx.readiness, components: s.ctx.readiness.components.map((c) => ({ ...c })) } }), ...(tls.fingerprintSha256 === "" ? {} : { deviceQuery: { ...announcementOf(s.ctx.host, s.addresses[0] ?? "", tls) } }) },
   };
 };
 
@@ -158,7 +162,7 @@ export const fleetMessageSchema: { readonly [k: string]: Json } = {
     machine: { type: "object", additionalProperties: false, required: ["machineId", "name", "addresses", "model", "serial", "mac", "bios", "sshHostKeyFingerprint"], properties: { machineId: str, name: str, addresses: { type: "array", items: str }, model: str, serial: str, mac: str, bios: str, sshHostKeyFingerprint: str } },
     summary: { oneOf: [{ type: "null" }, { type: "object", additionalProperties: false, required: ["what", "steps"], properties: { what: str, steps: { type: "array", items: str } } }] },
     body: str,
-    data: { type: "object", description: "Typed facts attached by the sender; values are JSON.", properties: { deviceQuery: announcementSchema, complianceReport: complianceReportSchema, certificateRotated: certificateRotatedSchema } },
+    data: { type: "object", description: "Typed facts attached by the sender; values are JSON.", properties: { deviceQuery: announcementSchema, complianceReport: complianceReportSchema, certificateRotated: certificateRotatedSchema, readiness: readinessChangeSchema, readinessNow: readinessNowSchema } },
   },
 };
 

@@ -1,0 +1,117 @@
+/**
+ * Reading the machine (spec 033 FR-002, FR-009): passive sources only, as the account, each source allowed to fail, in which case its facts are null and never a pass.
+ * The small readers take text so that a test can feed them what a real machine wrote.
+ *
+ * @module
+ */
+import { existsSync, readdirSync, readFileSync, statfsSync } from "node:fs";
+import { join } from "node:path";
+import { dig, digNum } from "../core/decode.ts";
+import { run } from "../core/exec.ts";
+import { readSmartJson } from "../collect/smart.ts";
+import { cpuSensors, cpuTjmax, hottest, throttleCount } from "../thermal/sensors.ts";
+import type { DriveFacts, Facts, NicFacts, PsiFacts } from "./model.ts";
+
+const text = (p: string): string | null => { try { return readFileSync(p, "utf8"); } catch { return null; } };
+const num = (p: string): number | null => { const t = text(p); if (t === null) return null; const n = Number(t.trim()); return Number.isFinite(n) ? n : null; };
+const ls = (p: string): string[] => { try { return readdirSync(p); } catch { return []; } };
+const DAY_MS = 86_400_000;
+
+/** `avg300` of a pressure file line (`some` or `full`). */
+export const psiAvg300 = (file: string, line: "some" | "full"): number | null => {
+  const row = file.split("\n").find((l) => l.startsWith(`${line} `));
+  const v = /avg300=([0-9.]+)/.exec(row ?? "")?.[1];
+  return v === undefined ? null : Number(v);
+};
+
+/** What a SMART JSON says, as drive facts. */
+export const driveFrom = (id: string, j: unknown): DriveFacts | null => {
+  const passed = dig(j, "smart_status", "passed");
+  if (dig(j, "smart_status") === undefined) return null;
+  const nv = dig(j, "nvme_smart_health_information_log");
+  const attr = (n: number): number | null => { const t = dig(j, "ata_smart_attributes", "table"); if (!Array.isArray(t)) return null; for (const r of t) if (digNum(r, "id") === n) return digNum(r, "raw", "value"); return null; };
+  const wear = digNum(nv, "percentage_used");
+  const ataWear = ((): number | null => { const t = dig(j, "ata_smart_attributes", "table"); if (!Array.isArray(t)) return null; for (const n of [231, 177, 233]) for (const r of t) if (digNum(r, "id") === n) { const v = digNum(r, "value"); if (v !== null) return 100 - v; } return null; })();
+  return {
+    id, smartOk: typeof passed === "boolean" ? passed : null, wearPct: wear ?? ataWear, spare: digNum(nv, "available_spare"), spareThreshold: digNum(nv, "available_spare_threshold"),
+    criticalWarning: digNum(nv, "critical_warning") ?? 0, mediaErrors: digNum(nv, "media_errors") ?? 0, unsafeShutdowns: digNum(nv, "unsafe_shutdowns"),
+    powerCycles: digNum(nv, "power_cycles") ?? digNum(j, "power_cycle_count") ?? attr(12), powerOnHours: digNum(j, "power_on_time", "hours") ?? digNum(nv, "power_on_hours"),
+    reallocated: attr(5) ?? 0, pending: attr(197) ?? 0, uncorrectable: attr(198) ?? 0, crcErrors: attr(199) ?? 0, tempC: digNum(j, "temperature", "current"),
+  };
+};
+
+/** Boots and unclean boots in the last 14 days from the forensic boot ledger (spec 014), one JSON record a line. */
+export const bootHistory = (ledger: string, nowMs: number): { readonly boots: number; readonly unclean: number } => {
+  let boots = 0, unclean = 0;
+  for (const l of ledger.split("\n")) {
+    if (!l.includes('"event":"boot"')) continue;
+    let j: unknown; try { j = JSON.parse(l); } catch { continue; }
+    const at = Number(String(dig(j, "timeUnixNano") ?? "0").slice(0, -6));
+    if (!(nowMs - at <= 14 * DAY_MS)) continue;
+    boots++;
+    const prev = dig(j, "attributes", "previous_boot");
+    if (prev !== "first-boot" && prev !== "clean-stop") unclean++;
+  }
+  return { boots, unclean };
+};
+
+/** Corrected and uncorrected counts summed over the memory controllers under /sys/devices/system/edac/mc. */
+const edac = (root: string): { readonly ce: number | null; readonly ue: number | null } => {
+  const base = join(root, "sys/devices/system/edac/mc");
+  const mcs = ls(base).filter((d) => /^mc\d+$/.test(d));
+  if (mcs.length === 0) return { ce: null, ue: null };
+  let ce = 0, ue = 0;
+  for (const m of mcs) { ce += num(join(base, m, "ce_count")) ?? 0; ue += num(join(base, m, "ue_count")) ?? 0; }
+  return { ce, ue };
+};
+
+const nicsOf = (root: string): readonly NicFacts[] => {
+  const base = join(root, "sys/class/net");
+  return ls(base).filter((n) => n !== "lo" && existsSync(join(base, n, "device"))).map((name) => {
+    const st = (k: string): number | null => num(join(base, name, "statistics", k));
+    const rx = st("rx_packets"), tx = st("tx_packets");
+    const errs = [st("rx_errors"), st("tx_errors"), st("rx_crc_errors")];
+    return { name, carrier: ((): boolean | null => { const c = num(join(base, name, "carrier")); return c === null ? null : c === 1; })(), carrierChanges: num(join(base, name, "carrier_changes")), packets: rx === null && tx === null ? null : (rx ?? 0) + (tx ?? 0), errors: errs.every((e) => e === null) ? null : errs.reduce<number>((a, b) => a + (b ?? 0), 0) };
+  });
+};
+
+/** Lines of the kernel journal of the last 14 days that match, or null where the journal cannot be read. */
+const journalCount = async (pattern: RegExp): Promise<number | null> => {
+  const r = await run("journalctl", ["-k", "--since", "14 days ago", "--no-pager", "-q", "-o", "cat", "-n", "20000"], { timeoutMs: 30_000 });
+  if (r.tag === "err" || (r.value.code !== 0 && r.value.stdout === "")) return null;
+  return r.value.stdout.split("\n").filter((l) => pattern.test(l)).length;
+};
+
+/** Reads everything. `root` re-roots the files under /sys, /proc and /var (tests). */
+// @satisfies 033-FR-009
+export const collectFacts = async (root = "/", now: Date = new Date()): Promise<Facts> => {
+  const disks = await run("lsblk", ["-dnpo", "NAME,TYPE"], { timeoutMs: 15_000 });
+  const drives: DriveFacts[] = [];
+  if (disks.tag === "ok") for (const line of disks.value.stdout.split("\n")) {
+    const [name, type] = line.trim().split(/\s+/);
+    if (name === undefined || type !== "disk") continue;
+    const d = driveFrom(name.replace(/^\/dev\//, ""), await readSmartJson(name));
+    if (d !== null) drives.push(d);
+  }
+  const sensors = cpuSensors(root), hot = hottest(sensors);
+  const model = /^model name\s*:\s*(.*)$/m.exec(text(join(root, "proc/cpuinfo")) ?? "")?.[1] ?? "";
+  const mounts = text(join(root, "proc/mounts")), rootLine = mounts?.split("\n").find((l) => l.split(" ")[1] === "/");
+  const free = ((): number | null => { try { const s = statfsSync(join(root, "/")); return s.blocks === 0 ? null : Math.round((s.bavail / s.blocks) * 100); } catch { return null; } })();
+  const ed = edac(root);
+  const vm = text(join(root, "proc/vmstat")), oom = /^oom_kill (\d+)/m.exec(vm ?? "")?.[1];
+  const psi = ((): PsiFacts | null => { const c = text(join(root, "proc/pressure/cpu")), m = text(join(root, "proc/pressure/memory")), i = text(join(root, "proc/pressure/io")); if (c === null || m === null || i === null) return null; return { cpuSome300: psiAvg300(c, "some") ?? 0, memFull300: psiAvg300(m, "full") ?? 0, ioFull300: psiAvg300(i, "full") ?? 0 }; })();
+  const ntp = await run("timedatectl", ["show", "-p", "NTPSynchronized", "--value"], { timeoutMs: 10_000 });
+  const failed = await run("systemctl", ["--failed", "--plain", "--no-legend"], { timeoutMs: 10_000 });
+  const ledger = text(join(root, "var/lib/device-ops-forensics/ledger.jsonl"));
+  const boots = ledger === null ? null : bootHistory(ledger, now.getTime());
+  return {
+    recordVersion: 1, at: now.toISOString(), bootId: (text(join(root, "proc/sys/kernel/random/boot_id")) ?? "").trim(), drives,
+    rootReadOnly: rootLine === undefined ? null : (rootLine.split(" ")[3] ?? "").split(",").includes("ro"), rootFreePct: free,
+    edacCorrected: ed.ce, edacUncorrected: ed.ue, mceLines14d: await journalCount(/\bmce:|machine check|Hardware Error/i), oomKills: oom === undefined ? null : Number(oom),
+    psi, cpuTempC: hot === null ? null : hot.value, cpuTjmaxC: sensors.length === 0 ? null : cpuTjmax(null, sensors, model).tjmax, throttleCount: throttleCount(root),
+    nics: nicsOf(root), ntpSynced: ntp.tag === "ok" && ntp.value.code === 0 ? ntp.value.stdout.trim() === "yes" : null,
+    failedUnits: failed.tag === "ok" && failed.value.code === 0 ? failed.value.stdout.split("\n").filter((l) => l.trim() !== "").length : null,
+    taint: num(join(root, "proc/sys/kernel/tainted")), firmwareErrors14d: await journalCount(/ACPI BIOS Error|ACPI Error|firmware bug|\[Firmware Bug\]/i),
+    bootsSeen14d: boots?.boots ?? null, uncleanBoots14d: boots?.unclean ?? null,
+  };
+};

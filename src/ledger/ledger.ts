@@ -13,6 +13,8 @@ export interface FlightRow { readonly at: string; readonly runId: string; readon
 export interface FindingRow { readonly runId: string; readonly severity: Severity; readonly code: string; readonly subject: string; readonly message: string; readonly traceId: string }
 export interface ComponentRow { readonly runId: string; readonly phase: "before" | "during" | "after" | "accepted"; readonly kind: string; readonly id: string; readonly detail: string }
 
+export interface ReadinessRow { readonly component: string; readonly state: string; readonly since: string; readonly observedAt: string; readonly trend: string; readonly signalsJson: string; readonly evidence: string }
+
 export type Ledger = {
   readonly db: Database;
   startRun(runId: string, depth: string, machineId: string): void;
@@ -21,6 +23,8 @@ export type Ledger = {
   addComponents(rows: readonly ComponentRow[]): void;
   addEmail(subject: string, status: "queued" | "sent" | "rejected"): void;
   flight(row: FlightRow, keepRows?: number): void;
+  /** Replaces the rows of `oat_readiness` (spec 033 FR-008): one per component and `device` for the whole. */
+  setReadiness(rows: readonly ReadinessRow[]): void;
   close(): void;
 };
 
@@ -37,6 +41,8 @@ CREATE TABLE IF NOT EXISTS oat_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS oat_views (name TEXT NOT NULL, version INTEGER NOT NULL, sha256 TEXT NOT NULL, purpose TEXT NOT NULL, columns_json TEXT NOT NULL, sql TEXT NOT NULL, PRIMARY KEY (name, version));
 CREATE TABLE IF NOT EXISTS oat_expected (kind TEXT NOT NULL CHECK (kind IN ('control','snapshot')), name TEXT NOT NULL, soc2 TEXT NOT NULL, PRIMARY KEY (kind, name));
 CREATE VIEW IF NOT EXISTS oat_controls_latest AS SELECT c.run_id, c.at, c.control_id, c.title, c.result, c.evidence, c.nist80053, c.iso27001, c.soc2, c.remediation FROM oat_controls c WHERE c.rowid = (SELECT x.rowid FROM oat_controls x WHERE x.control_id = c.control_id ORDER BY x.at DESC, x.rowid DESC LIMIT 1);
+CREATE TABLE IF NOT EXISTS oat_readiness (component TEXT PRIMARY KEY, state TEXT NOT NULL, since TEXT NOT NULL, observed_at TEXT NOT NULL, trend TEXT NOT NULL, signals_json TEXT NOT NULL, evidence TEXT NOT NULL);
+CREATE VIEW IF NOT EXISTS oat_readiness_attention AS SELECT component, state, since, observed_at, trend, signals_json, evidence FROM oat_readiness WHERE state NOT IN ('ready','unknown');
 CREATE VIEW IF NOT EXISTS oat_failing AS SELECT run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation FROM oat_controls_latest WHERE result <> 'pass';
 DROP VIEW IF EXISTS oat_coverage;
 CREATE VIEW oat_coverage AS SELECT e.kind AS kind, e.name AS name, e.soc2 AS soc2, l.at AS last_at, l.result AS last_result, COALESCE(l.n, 0) AS rows FROM oat_expected e LEFT JOIN (SELECT 'control' AS kind, control_id AS name, at, result, CAST(NULL AS INTEGER) AS n FROM oat_controls_latest UNION ALL SELECT 'snapshot', query_name, MAX(at), 'collected', row_count FROM oat_snapshots GROUP BY query_name UNION ALL SELECT 'snapshot', query_name, MAX(at), 'collected', row_count FROM oat_snapshots_restricted GROUP BY query_name) l ON l.kind = e.kind AND l.name = e.name;
@@ -65,6 +71,7 @@ export const openLedger = (path: string): Ledger => {
       db.query("INSERT INTO oat_flight (at, run_id, step, load1, cpu_c, mem_free_mib, devices) VALUES (?, ?, ?, ?, ?, ?, ?)").run(r.at, r.runId, r.step, r.load1, r.cpuC, r.memFreeMiB, r.devices);
       db.query("DELETE FROM oat_flight WHERE id <= (SELECT MAX(id) FROM oat_flight) - ?").run(keepRows);
     },
+    setReadiness: (rows) => { const ins = db.query("INSERT OR REPLACE INTO oat_readiness (component, state, since, observed_at, trend, signals_json, evidence) VALUES (?, ?, ?, ?, ?, ?, ?)"); db.transaction(() => { db.query("DELETE FROM oat_readiness").run(); for (const r of rows) ins.run(r.component, r.state, r.since, r.observedAt, r.trend, r.signalsJson, r.evidence); })(); },
     close: () => db.close(),
   };
 };

@@ -456,6 +456,326 @@
               }
             }
           }
+        },
+        "readiness": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recordVersion",
+            "at",
+            "direction",
+            "overall",
+            "changes",
+            "current",
+            "signals"
+          ],
+          "properties": {
+            "recordVersion": {
+              "const": 1
+            },
+            "at": {
+              "type": "string"
+            },
+            "direction": {
+              "enum": [
+                "worse",
+                "better"
+              ]
+            },
+            "overall": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "properties": {
+                "from": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "enum": [
+                        "ready",
+                        "degraded",
+                        "at-risk",
+                        "failed",
+                        "unknown"
+                      ]
+                    }
+                  ]
+                },
+                "to": {
+                  "enum": [
+                    "ready",
+                    "degraded",
+                    "at-risk",
+                    "failed",
+                    "unknown"
+                  ]
+                }
+              }
+            },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "component",
+                  "from",
+                  "to",
+                  "signals"
+                ],
+                "properties": {
+                  "component": {
+                    "enum": [
+                      "power",
+                      "storage",
+                      "memory",
+                      "cpu-thermal",
+                      "network",
+                      "clock-os",
+                      "firmware"
+                    ]
+                  },
+                  "from": {
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "enum": [
+                          "ready",
+                          "degraded",
+                          "at-risk",
+                          "failed",
+                          "unknown"
+                        ]
+                      }
+                    ]
+                  },
+                  "to": {
+                    "enum": [
+                      "ready",
+                      "degraded",
+                      "at-risk",
+                      "failed"
+                    ]
+                  },
+                  "signals": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "component",
+                        "subject",
+                        "state",
+                        "value",
+                        "unit",
+                        "note"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "component": {
+                          "enum": [
+                            "power",
+                            "storage",
+                            "memory",
+                            "cpu-thermal",
+                            "network",
+                            "clock-os",
+                            "firmware"
+                          ]
+                        },
+                        "subject": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "enum": [
+                            "ready",
+                            "degraded",
+                            "at-risk",
+                            "failed"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "unit": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "current": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "component",
+                  "state",
+                  "trend"
+                ],
+                "properties": {
+                  "component": {
+                    "enum": [
+                      "power",
+                      "storage",
+                      "memory",
+                      "cpu-thermal",
+                      "network",
+                      "clock-os",
+                      "firmware"
+                    ]
+                  },
+                  "state": {
+                    "enum": [
+                      "ready",
+                      "degraded",
+                      "at-risk",
+                      "failed",
+                      "unknown"
+                    ]
+                  },
+                  "trend": {
+                    "enum": [
+                      "rising",
+                      "steady",
+                      "falling",
+                      "unknown"
+                    ]
+                  }
+                }
+              }
+            },
+            "signals": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "component",
+                  "subject",
+                  "state",
+                  "value",
+                  "unit",
+                  "note"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "component": {
+                    "enum": [
+                      "power",
+                      "storage",
+                      "memory",
+                      "cpu-thermal",
+                      "network",
+                      "clock-os",
+                      "firmware"
+                    ]
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "enum": [
+                      "ready",
+                      "degraded",
+                      "at-risk",
+                      "failed"
+                    ]
+                  },
+                  "value": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "unit": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "readinessNow": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "overall",
+            "components"
+          ],
+          "properties": {
+            "at": {
+              "type": "string"
+            },
+            "overall": {
+              "enum": [
+                "ready",
+                "degraded",
+                "at-risk",
+                "failed",
+                "unknown"
+              ]
+            },
+            "components": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "component",
+                  "state"
+                ],
+                "properties": {
+                  "component": {
+                    "enum": [
+                      "power",
+                      "storage",
+                      "memory",
+                      "cpu-thermal",
+                      "network",
+                      "clock-os",
+                      "firmware"
+                    ]
+                  },
+                  "state": {
+                    "enum": [
+                      "ready",
+                      "degraded",
+                      "at-risk",
+                      "failed",
+                      "unknown"
+                    ]
+                  }
+                }
+              }
+            }
+          }
         }
       }
     }

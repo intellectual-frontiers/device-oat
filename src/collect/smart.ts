@@ -50,6 +50,15 @@ const smartViaRoot = (): Promise<Readonly<Record<string, unknown>> | null> => {
   return viaRoot;
 };
 
+/** The raw smartctl JSON of one disk, directly or, for a run that is not root, through the read-only root verb; null where neither gives any. */
+export const readSmartJson = async (path: string): Promise<unknown> => {
+  const r = await run("smartctl", ["-a", "-j", path], { timeoutMs: 30_000 });
+  if (r.tag === "ok") { try { const j: unknown = JSON.parse(r.value.stdout); if (dig(j, "smart_status") !== undefined) return j; } catch { /* fall through */ } }
+  if (process.getuid?.() === 0) return null;
+  const all = await smartViaRoot();
+  return all?.[path] ?? null;
+};
+
 export const readSmart = async (path: string): Promise<SmartReading> => {
   const r = await run("smartctl", ["-a", "-j", path], { timeoutMs: 30_000 });
   const direct = ((): SmartReading => { if (r.tag === "err") return { tag: "unavailable", why: describeExecError(r.error) }; try { return decodeSmart(JSON.parse(r.value.stdout)); } catch { return { tag: "unavailable", why: "smartctl output was not JSON" }; } })();

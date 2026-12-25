@@ -813,3 +813,23 @@ Decision: The device side of the design "Estate as the thin aggregator", built f
 Owner's words: proceed to completion with your recommendations and plan to incorporate Windows and MacOS after migration is completed.
 
 Check: `bun test test/estate-batch.test.ts`
+
+## dec-77: What does device-ops say about whether a device is stable now and likely to stay so?
+
+2026-12-25 · scope: device, specs · articles: art-no-secrets
+
+Decision: A continuous operational readiness state (spec 033): seven components each in ready, degraded, at-risk or failed (or unknown), the device as the worst, changed through hysteresis, mailed only on a change, shown as a banner, in OpenTelemetry, as OSCAL and in the ledger (oat_readiness). Phase 1 is passive signals; phases 2 and 3 are specified as 033-FR-011 to 019.
+
+Owner's words: one of the findings on Venus is that perhaps the device is unstable so `device-ops` needs a _continuous_ operational readiness state (`CORS`) which evaluates each of the major components of the hardware on a device to see if it's in ready, degraded, etc. state and simple predictions about its ability to handle the jobs on that hardware in the future. show me a creatively contrarian but practical plan with under-the-radar ideas about how `device-ops` can provide continuous operational readiness state using both conventional and unconventional techniques.
+
+Check: `bun test test/readiness.test.ts`
+
+## dec-78: How are the CORS evaluations of real devices shown, and who is told?
+
+2026-12-25 · scope: device, specs · articles: art-no-secrets
+
+Decision: The ledger table oat_readiness is read with psql through device-query, the same data is in OpenTelemetry gauges and an OSCAL assessment-results file, a typed mail goes out on each change, and every fleet mail carries data.readinessNow.
+
+Owner's words: after you do your unit and integration tests, do the `CORS` evaluation of the NUC and Venus boxes and show that all CORS data can be seen via OTEL and OSCAL but also via `psql`. The CORS evaluations should be included in fleet emails as well for human and message queue uses (notifications).
+
+Check: `bun test test/readiness.test.ts`

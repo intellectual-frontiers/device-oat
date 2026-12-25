@@ -1,0 +1,102 @@
+/**
+ * The vocabulary of continuous operational readiness (spec 033): components, states, signals, and the one typed report every output is made from.
+ *
+ * @module
+ */
+
+export const COMPONENTS = ["power", "storage", "memory", "cpu-thermal", "network", "clock-os", "firmware"] as const;
+export type Component = (typeof COMPONENTS)[number];
+
+/** Ordered from good to bad. */
+export const STATES = ["ready", "degraded", "at-risk", "failed"] as const;
+export type State = (typeof STATES)[number];
+/** A component none of whose signals could be read is `unknown`: it counts neither for nor against the device. */
+export type Seen = State | "unknown";
+
+export const isState = (v: unknown): v is State => STATES.some((s) => s === v);
+export const isSeen = (v: unknown): v is Seen => v === "unknown" || isState(v);
+export const isComponent = (v: unknown): v is Component => COMPONENTS.some((c) => c === v);
+
+export const rank = (s: State): number => STATES.indexOf(s);
+/** The worse of two states. */
+export const worseOf = (a: State, b: State): State => (rank(a) >= rank(b) ? a : b);
+/** The worst of many; `unknown` where there is nothing to judge. Unknown entries are ignored. */
+export const worstOf = (xs: readonly Seen[]): Seen => {
+  let best: State | null = null;
+  for (const x of xs) if (x !== "unknown") best = best === null ? x : worseOf(best, x);
+  return best ?? "unknown";
+};
+
+/** One thing read and what it says. */
+export interface Signal {
+  readonly id: string;
+  readonly component: Component;
+  /** The drive, interface or unit it is about; empty for the machine. */
+  readonly subject: string;
+  readonly state: State;
+  readonly value: number | null;
+  readonly unit: string;
+  readonly note: string;
+}
+
+export type Trend = "rising" | "steady" | "falling" | "unknown";
+export const isTrend = (v: unknown): v is Trend => v === "rising" || v === "steady" || v === "falling" || v === "unknown";
+
+export interface ComponentVerdict { readonly component: Component; readonly state: Seen; readonly trend: Trend; readonly signals: readonly Signal[] }
+
+export const READINESS_REPORT_VERSION = 1;
+export interface ReadinessReport {
+  readonly recordVersion: typeof READINESS_REPORT_VERSION;
+  readonly at: string;
+  readonly overall: Seen;
+  readonly components: readonly ComponentVerdict[];
+}
+
+/** NIST SP 800-53 Rev. 5 control each component evidences (OSCAL findings). */
+export const NIST_OF: Readonly<Record<Component, string>> = { power: "pe-11", storage: "si-13", memory: "si-13", "cpu-thermal": "pe-14", network: "si-4", "clock-os": "au-8", firmware: "si-2" };
+
+/** What was read from one drive. */
+export interface DriveFacts {
+  readonly id: string;
+  readonly smartOk: boolean | null;
+  readonly wearPct: number | null;
+  readonly spare: number | null;
+  readonly spareThreshold: number | null;
+  readonly criticalWarning: number;
+  readonly mediaErrors: number;
+  readonly unsafeShutdowns: number | null;
+  readonly powerCycles: number | null;
+  readonly powerOnHours: number | null;
+  readonly reallocated: number;
+  readonly pending: number;
+  readonly uncorrectable: number;
+  readonly crcErrors: number;
+  readonly tempC: number | null;
+}
+export interface NicFacts { readonly name: string; readonly carrier: boolean | null; readonly carrierChanges: number | null; readonly packets: number | null; readonly errors: number | null }
+export interface PsiFacts { readonly cpuSome300: number; readonly memFull300: number; readonly ioFull300: number }
+
+/** Everything a run read, raw. `null` means the source could not be read. Cumulative counters are as the machine reports them. */
+export interface Facts {
+  readonly recordVersion: 1;
+  readonly at: string;
+  readonly bootId: string;
+  readonly drives: readonly DriveFacts[];
+  readonly rootReadOnly: boolean | null;
+  readonly rootFreePct: number | null;
+  readonly edacCorrected: number | null;
+  readonly edacUncorrected: number | null;
+  readonly mceLines14d: number | null;
+  readonly oomKills: number | null;
+  readonly psi: PsiFacts | null;
+  readonly cpuTempC: number | null;
+  readonly cpuTjmaxC: number | null;
+  readonly throttleCount: number | null;
+  readonly nics: readonly NicFacts[];
+  readonly ntpSynced: boolean | null;
+  readonly failedUnits: number | null;
+  readonly taint: number | null;
+  readonly firmwareErrors14d: number | null;
+  readonly bootsSeen14d: number | null;
+  readonly uncleanBoots14d: number | null;
+}
