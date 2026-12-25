@@ -220,10 +220,7 @@ export const unbound: readonly RequirementId[] = [
   "031-FR-008",
   "031-FR-009",
   "032-FR-014",
-  "033-FR-012",
   "033-FR-013",
   "033-FR-014",
-  "033-FR-015",
   "033-FR-016",
-  "033-FR-017",
 ];

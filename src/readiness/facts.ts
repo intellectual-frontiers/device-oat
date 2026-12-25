@@ -78,11 +78,12 @@ const nicsOf = (root: string): readonly NicFacts[] => {
 };
 
 /** Lines of the kernel journal of the last 14 days that match, or null where the journal cannot be read. */
-const journalCount = async (pattern: RegExp): Promise<number | null> => {
+const journalLines = async (pattern: RegExp): Promise<readonly string[] | null> => {
   const r = await run("journalctl", ["-k", "--since", "14 days ago", "--no-pager", "-q", "-o", "cat", "-n", "20000"], { timeoutMs: 30_000 });
   if (r.tag === "err" || (r.value.code !== 0 && r.value.stdout === "")) return null;
-  return r.value.stdout.split("\n").filter((l) => pattern.test(l)).length;
+  return r.value.stdout.split("\n").filter((l) => pattern.test(l));
 };
+const journalCount = async (pattern: RegExp): Promise<number | null> => (await journalLines(pattern))?.length ?? null;
 
 /** Reads everything. `root` re-roots the files under /sys, /proc and /var (tests). */
 // @satisfies 033-FR-009
@@ -106,10 +107,11 @@ export const collectFacts = async (root = "/", now: Date = new Date()): Promise<
   const failed = await run("systemctl", ["--failed", "--plain", "--no-legend"], { timeoutMs: 10_000 });
   const ledger = text(join(root, "var/lib/device-ops-forensics/ledger.jsonl"));
   const boots = ledger === null ? null : bootHistory(ledger, now.getTime());
+  const mce = await journalLines(/\bmce:|machine check|Hardware Error/i);
   return {
     recordVersion: 1, at: now.toISOString(), bootId: (text(join(root, "proc/sys/kernel/random/boot_id")) ?? "").trim(), drives,
     rootReadOnly: rootLine === undefined ? null : (rootLine.split(" ")[3] ?? "").split(",").includes("ro"), rootFreePct: free,
-    edacCorrected: ed.ce, edacUncorrected: ed.ue, mceLines14d: await journalCount(/\bmce:|machine check|Hardware Error/i), oomKills: oom === undefined ? null : Number(oom),
+    edacCorrected: ed.ce, edacUncorrected: ed.ue, mceLines14d: mce?.length ?? null, ...(mce === null || mce[0] === undefined ? {} : { mceSample: mce[0].trim().slice(0, 200) }), oomKills: oom === undefined ? null : Number(oom),
     psi, cpuTempC: hot === null ? null : hot.value, cpuTjmaxC: sensors.length === 0 ? null : cpuTjmax(null, sensors, model).tjmax, throttleCount: throttleCount(root),
     nics: nicsOf(root), ntpSynced: ntp.tag === "ok" && ntp.value.code === 0 ? ntp.value.stdout.trim() === "yes" : null,
     failedUnits: failed.tag === "ok" && failed.value.code === 0 ? failed.value.stdout.split("\n").filter((l) => l.trim() !== "").length : null,

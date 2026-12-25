@@ -9,6 +9,8 @@ import { readFileSync } from "node:fs";
 import type { Paths } from "../core/paths.ts";
 import { openLedger } from "../ledger/ledger.ts";
 import { makeTelemetry } from "../otel/emit.ts";
+import { settleRehearsal } from "../readiness/rehearsal.ts";
+import { baselineOf, PROBE, readBaseline, runCanaries, scrub, writeBaseline } from "../readiness/probes.ts";
 import { jobFits, readJobs } from "../readiness/jobs.ts";
 import { collectFacts } from "../readiness/facts.ts";
 import { judgeFacts } from "../readiness/judge.ts";
@@ -44,8 +46,19 @@ const machineId = (): string => { try { return readFileSync("/etc/machine-id", "
 // @satisfies 033-FR-010
 export const readinessCommand = async (paths: Paths, o: ReadinessOptions): Promise<number> => {
   const dir = paths.var;
-  const now = await collectFacts(process.env["DEVICE_OAT_ROOT"] ?? "/");
+  const base = await collectFacts(process.env["DEVICE_OAT_ROOT"] ?? "/");
   const history = readHistory(dir), store = readStore(dir);
+  // the probes exercise the machine a little; each learns its own normal in the first week
+  let baseline = readBaseline(dir);
+  if (baseline === null) {
+    const seen = history.flatMap((f) => (f.canary === undefined ? [] : [{ t: Date.parse(f.at), ms: f.canary.fsyncMs }]));
+    const first = seen[0], last = seen[seen.length - 1];
+    if (first !== undefined && last !== undefined && seen.length >= PROBE.baselineMinReadings && (last.t - first.t) / 86_400_000 >= PROBE.baselineMinDays) { baseline = baselineOf(seen.map((x) => x.ms)); writeBaseline(dir, baseline); }
+  }
+  const canary = runCanaries(join(dir, "probe"));
+  const lastBoot = base.bootTimes?.at(-1);
+  const rehearsal = await settleRehearsal(dir, base.at, base.bootId, lastBoot !== undefined && !lastBoot.unclean);
+  const now = { ...base, ...(rehearsal === null ? {} : { rehearsal }), canary: { ...canary, baselineMs: baseline?.medianMs ?? null, baselineMadMs: baseline?.madMs ?? null }, scrub: scrub(join(dir, "probe")) };
   const observed = judgeFacts(now, history);
   const { tracked, changes, overall } = advance(observed, store.components);
   // the report shows the states the machine stands by (after hysteresis), with what was observed beside it

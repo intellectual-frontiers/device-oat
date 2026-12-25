@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as fc from "fast-check";
@@ -11,6 +11,8 @@ import { toFleetMessage, natureOf, fleetMessageSchema } from "../src/mail/fleet-
 import { bootHistory, driveFrom, psiAvg300 } from "../src/readiness/facts.ts";
 import { continuitySignals, busiestWindow, powerQualityScore } from "../src/readiness/continuity.ts";
 import { forecastSignals, theilSen, daysTo, forecastState } from "../src/readiness/forecast.ts";
+import { baselineOf, readBaseline, runCanaries, scrub, stream, writeBaseline } from "../src/readiness/probes.ts";
+import { bootSecondsOf, judgeRehearsal } from "../src/readiness/rehearsal.ts";
 import { jobFits, jobsLine, parseJobs, readJobs } from "../src/readiness/jobs.ts";
 import { judgeFacts, LIMITS, trendOf } from "../src/readiness/judge.ts";
 import { CONFIRM, step, type Tracked } from "../src/readiness/machine.ts";
@@ -344,4 +346,56 @@ test("readinessCommand reads jobs.json, adds the jobs to the banner, the ledger 
   expect(readFileSync(join(paths.var, "readiness.banner"), "utf8")).toMatch(/jobs: /);
   const rows = querySql(join(paths.var, "ledger.db"), "SELECT component FROM oat_readiness WHERE component LIKE 'job:%'");
   expect(rows).toEqual([{ component: "job:serve" }]);
+});
+
+// @satisfies 033-FR-012
+test("canaries: a checksummed block and a memory pattern pass on a healthy machine, the baseline is the machine's own, and a drift is named", () => {
+  const dir = mkdtempSync(join(tmpdir(), "canary-"));
+  const k = runCanaries(dir);
+  expect(k.checksumOk).toBe(true);
+  expect(k.memoryBad).toBe(0);
+  expect(k.fsyncMs).toBeGreaterThanOrEqual(0);
+  expect(stream(3, 64)).toEqual(stream(3, 64));
+  expect(stream(3, 64)).not.toEqual(stream(4, 64));
+  const b = baselineOf([2, 2.2, 1.9, 2.1, 2, 2.3, 1.8]);
+  expect(b.medianMs).toBe(2);
+  expect(readBaseline(dir)).toBeNull();
+  writeBaseline(dir, b);
+  expect(readBaseline(dir)).toEqual(b);
+  const c = (fsyncMs: number, extra: object = {}): Facts => facts({ canary: { fsyncMs, checksumOk: true, memoryBad: 0, baselineMs: b.medianMs, baselineMadMs: b.madMs, ...extra } });
+  expect(stateOf(c(2.1), [], "storage")).toBe("ready");
+  expect(stateOf(c(5), [], "storage")).toBe("degraded");
+  expect(stateOf(c(40), [], "storage")).toBe("at-risk");
+  expect(stateOf(c(2, { checksumOk: false }), [], "storage")).toBe("failed");
+  expect(stateOf(c(2, { memoryBad: 3 }), [], "memory")).toBe("failed");
+  expect(judgeFacts(facts({ canary: { fsyncMs: 50, checksumOk: true, memoryBad: 0, baselineMs: null, baselineMadMs: null } }), []).components.find((x) => x.component === "storage")?.state).toBe("ready");   // still learning
+});
+
+// @satisfies 033-FR-017
+test("scrub corpus: written once, re-read clean, and a changed or missing file is counted", () => {
+  const dir = mkdtempSync(join(tmpdir(), "scrub-"));
+  expect(scrub(dir)).toEqual({ files: 16, bad: 0 });
+  expect(scrub(dir)).toEqual({ files: 16, bad: 0 });
+  const f = join(dir, "scrub", "f03.bin");
+  writeFileSync(f, new Uint8Array(65536));   // silent corruption
+  rmSync(join(dir, "scrub", "f05.bin"));
+  expect(scrub(dir)).toEqual({ files: 16, bad: 2 });
+  expect(stateOf(facts({ scrub: { files: 16, bad: 1 } }), [], "storage")).toBe("at-risk");
+  expect(stateOf(facts({ scrub: { files: 16, bad: 2 } }), [], "storage")).toBe("failed");
+});
+
+// @satisfies 033-FR-015
+test("a reboot rehearsal: daemons that did not return, a stop not seen as clean and a slower boot are named", () => {
+  const pending = { at: iso(0), bootId: "old", daemons: ["sshd.service", "cron.service", "device-query.service"] };
+  const ok = judgeRehearsal(pending, iso(0), ["sshd.service", "cron.service", "device-query.service"], true, 31.2, null);
+  expect(ok).toEqual({ at: iso(0), bootSeconds: 31.2, cleanStop: true, missing: [], previousBootSeconds: null });
+  expect(stateOf(facts({ rehearsal: ok }), [], "clock-os")).toBe("ready");
+  const lost = judgeRehearsal(pending, iso(0), ["sshd.service"], true, 30, ok);
+  expect(lost.missing).toEqual(["cron.service", "device-query.service"]);
+  expect(stateOf(facts({ rehearsal: lost }), [], "clock-os")).toBe("degraded");
+  expect(stateOf(facts({ rehearsal: { ...ok, cleanStop: false } }), [], "clock-os")).toBe("at-risk");
+  expect(stateOf(facts({ rehearsal: { ...ok, bootSeconds: 60, previousBootSeconds: 31 } }), [], "clock-os")).toBe("degraded");
+  expect(bootSecondsOf("Startup finished in 4.5s (firmware) + 2.1s (loader) + 6.4s (kernel) + 18.2s (userspace) = 31.2s")).toBe(31.2);
+  expect(bootSecondsOf("Startup finished in 1min 3.2s = 1min 3.2s")).toBe(63.2);
+  expect(bootSecondsOf("nothing")).toBeNull();
 });

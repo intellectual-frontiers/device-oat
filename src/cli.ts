@@ -48,6 +48,7 @@ import { readTlsInfo } from "./install/tls.ts";
 import { reportLabel, reportOf, reportText } from "./compliance/report.ts";
 import { sendNotice } from "./commands/notice.ts";
 import { forensicsMain } from "./forensics/main.ts";
+import { noteRehearsal } from "./readiness/rehearsal.ts";
 import { readinessCommand } from "./commands/readiness.ts";
 
 export type Command =
@@ -79,6 +80,7 @@ export type Command =
   | { readonly tag: "logs"; readonly follow: boolean }
   | { readonly tag: "firmware-facts" }
   | { readonly tag: "comply" }
+  | { readonly tag: "rehearse" }
   | { readonly tag: "readiness"; readonly json: boolean; readonly oscal: boolean; readonly banner: boolean; readonly mail: boolean }
   | { readonly tag: "comply-ingest" }
   | { readonly tag: "evidence" }
@@ -127,6 +129,7 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "top": return { tag: "top", once: rest.includes("--once"), kiosk: rest.includes("--kiosk"), ascii: rest.includes("--ascii") };
     case "firmware-facts": return { tag: "firmware-facts" };
     case "comply": return { tag: "comply" };
+    case "rehearse": return { tag: "rehearse" };
     case "readiness": return { tag: "readiness", json: rest.includes("--json"), oscal: rest.includes("--oscal"), banner: rest.includes("--banner"), mail: !rest.includes("--no-mail") };
     case "comply-ingest": return { tag: "comply-ingest" };
     case "evidence": return { tag: "evidence" };
@@ -162,6 +165,7 @@ const HELP_OAT = `device-ops oat: acceptance tests for a machine
   device-ops oat drift                      compare the parts now with the accepted parts list
   device-ops oat live                       compare this machine with what the records say it is (read-only, never fixes)
   device-ops oat report [run-id]            print a saved report
+  device-ops oat rehearse   note the running daemons before a reboot rehearsal; the next readiness run after the boot compares (spec 033 FR-015)
   device-ops oat readiness [--json|--oscal|--banner] [--no-mail]   continuous operational readiness (CORS): state of power, storage, memory, cpu-thermal, network, clock-os and firmware; mails on a change (spec 033)
   device-ops oat comply                     compliance evidence as OpenTelemetry records (root; daily by a timer)
   device-ops oat comply-ingest              put that evidence into the ledger (tables oat_controls, oat_snapshots) so SQL can ask for it
@@ -251,6 +255,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     }
     case "forensics": return forensicsMain(cmd.sub);
     case "comply-ingest": { const r = ingestEvidence(join(paths.var, "ledger.db"), checksFile, snapshotFile); console.log(`ledger: ${r.controls} new control results, ${r.snapshots} new snapshots`); return 0; }
+    case "rehearse": { const p = await noteRehearsal(paths.var, new Date().toISOString(), (readFileSync("/proc/sys/kernel/random/boot_id", "utf8")).trim()); console.log(`rehearsal noted: ${p.daemons.length} daemons are running and enabled`); return 0; }
     case "readiness": return readinessCommand(paths, { json: cmd.json, oscal: cmd.oscal, banner: cmd.banner, mail: cmd.mail, telemetryEndpoint: "http://127.0.0.1:4318" });
     case "comply": {
       if (process.getuid?.() !== 0) { console.error("run as root (it reads /etc/shadow and sshd settings): sudo device-ops oat comply"); return 1; }

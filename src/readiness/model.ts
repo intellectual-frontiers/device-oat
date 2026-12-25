@@ -107,5 +107,13 @@ export interface Facts {
   /** How the unclean boots ended, as the boot ledger names them (for example `unclean-idle 1, unclean-busy 1`); absent in older readings. */
   readonly uncleanKinds?: string;
   /** Every boot of the last 30 days with whether it followed a stop nobody commanded (spec 033 FR-011); absent in older readings. */
+  /** The canaries of this run and the machine's own baseline for the fsync one (spec 033 FR-012). */
+  readonly canary?: { readonly fsyncMs: number; readonly checksumOk: boolean; readonly memoryBad: number; readonly baselineMs: number | null; readonly baselineMadMs: number | null };
+  /** The scrub corpus of this run (spec 033 FR-017). */
+  readonly scrub?: { readonly files: number; readonly bad: number };
+  /** The first machine-check line of the kernel journal, so a person can read what the count counts. */
+  readonly mceSample?: string;
+  /** The last reboot rehearsal (spec 033 FR-015). */
+  readonly rehearsal?: { readonly at: string; readonly bootSeconds: number | null; readonly cleanStop: boolean; readonly missing: readonly string[]; readonly previousBootSeconds: number | null };
   readonly bootTimes?: readonly { readonly at: string; readonly unclean: boolean }[];
 }

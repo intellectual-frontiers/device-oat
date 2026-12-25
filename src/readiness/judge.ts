@@ -73,6 +73,21 @@ const storageOf = (now: Facts, history: readonly Facts[]): Signal[] => {
   if (now.rootFreePct !== null) out.push(sig("storage", "root-free", "/", now.rootFreePct <= LIMITS.rootFreePct.atRisk ? "at-risk" : now.rootFreePct <= LIMITS.rootFreePct.degraded ? "degraded" : "ready", now.rootFreePct, "%", `${now.rootFreePct}% of the root file system is free`));
   if (now.psi !== null) out.push(sig("storage", "io-pressure", "", byLimit(now.psi.ioFull300, LIMITS.psi.io.degraded, LIMITS.psi.io.atRisk), now.psi.ioFull300, "%", `tasks fully stalled on io ${now.psi.ioFull300}% of the last 5 minutes`));
   out.push(...forecastSignals(now, history));
+  const k = now.canary;
+  if (k !== undefined) {
+    // @satisfies 033-FR-012
+    out.push(sig("storage", "canary-checksum", "", k.checksumOk ? "ready" : "failed", k.checksumOk ? 1 : 0, "bool", k.checksumOk ? "a block written, synced and read back kept its checksum" : "a block written, synced and read back came back different"));
+    if (k.baselineMs === null || k.baselineMadMs === null) out.push(sig("storage", "canary-fsync", "", "ready", k.fsyncMs, "ms", `fsync takes ${k.fsyncMs} ms; the machine's own baseline is still being learned (first week)`));
+    else {
+      const band = Math.max(k.baselineMadMs, k.baselineMs * 0.2, 0.2), z = (k.fsyncMs - k.baselineMs) / band;
+      out.push(sig("storage", "canary-fsync", "", z >= 12 ? "at-risk" : z >= 6 ? "degraded" : "ready", k.fsyncMs, "ms", `fsync takes ${k.fsyncMs} ms against this machine's own ${k.baselineMs} ms${z >= 6 ? ` (${Math.round(z)} spreads slower)` : ""}`));
+    }
+    out.push(sig("memory", "canary-memory-pattern", "", k.memoryBad === 0 ? "ready" : "failed", k.memoryBad, "count", k.memoryBad === 0 ? "an 8 MiB pattern written over memory read back whole" : `${k.memoryBad} bytes of a memory pattern read back wrong`));
+  }
+  if (now.scrub !== undefined && now.scrub.files > 0) {
+    // @satisfies 033-FR-017
+    out.push(sig("storage", "scrub-corpus", "", now.scrub.bad === 0 ? "ready" : now.scrub.bad >= 2 ? "failed" : "at-risk", now.scrub.bad, "count", now.scrub.bad === 0 ? `${now.scrub.files} scrub files re-read with their checksums` : `${now.scrub.bad} of ${now.scrub.files} scrub files changed or went missing since they were written`));
+  }
   return out;
 };
 
@@ -106,7 +121,7 @@ const memoryOf = (now: Facts, history: readonly Facts[]): Signal[] => {
     const d = increase(now, history, (f) => f.edacCorrected), v = d ?? now.edacCorrected;
     out.push(sig("memory", "edac-corrected", "", byLimit(v, LIMITS.edacCorrected.degraded, LIMITS.edacCorrected.atRisk), now.edacCorrected, "count", `${now.edacCorrected} corrected memory errors${d === null ? "" : `, ${d} new in the window`}`));
   }
-  if (now.mceLines14d !== null) out.push(sig("memory", "machine-checks-14d", "", byLimit(now.mceLines14d, LIMITS.mceLines.degraded, LIMITS.mceLines.atRisk), now.mceLines14d, "count", `${now.mceLines14d} machine-check lines in the kernel journal in 14 days`));
+  if (now.mceLines14d !== null) out.push(sig("memory", "machine-checks-14d", "", byLimit(now.mceLines14d, LIMITS.mceLines.degraded, LIMITS.mceLines.atRisk), now.mceLines14d, "count", `${now.mceLines14d} machine-check lines in the kernel journal in 14 days${now.mceSample === undefined ? "" : `, for example: ${now.mceSample}`}`));
   if (now.oomKills !== null) { const d = increase(now, history, (f) => f.oomKills); out.push(sig("memory", "oom-kills", "", byLimit(d ?? 0, LIMITS.oomKills.degraded, LIMITS.oomKills.atRisk), now.oomKills, "count", `${now.oomKills} processes killed for memory${d === null ? "" : `, ${d} new in the window`}`)); }
   if (now.psi !== null) out.push(sig("memory", "memory-pressure", "", byLimit(now.psi.memFull300, LIMITS.psi.mem.degraded, LIMITS.psi.mem.atRisk), now.psi.memFull300, "%", `tasks fully stalled on memory ${now.psi.memFull300}% of the last 5 minutes`));
   return out;
@@ -140,6 +155,13 @@ const networkOf = (now: Facts, history: readonly Facts[]): Signal[] => {
 const clockOsOf = (now: Facts): Signal[] => {
   const out: Signal[] = [];
   if (now.ntpSynced !== null) out.push(sig("clock-os", "clock-synchronised", "", now.ntpSynced ? "ready" : "degraded", now.ntpSynced ? 1 : 0, "bool", now.ntpSynced ? "the clock is synchronised" : "the clock is not synchronised"));
+  const rh = now.rehearsal;
+  if (rh !== undefined) {
+    // @satisfies 033-FR-015
+    const slow = rh.bootSeconds !== null && rh.previousBootSeconds !== null && rh.bootSeconds > rh.previousBootSeconds * 1.5;
+    const state: State = !rh.cleanStop || rh.missing.length > 2 ? "at-risk" : rh.missing.length > 0 || slow ? "degraded" : "ready";
+    out.push(sig("clock-os", "reboot-rehearsal", "", state, rh.bootSeconds, "s", `the reboot rehearsal of ${rh.at.slice(0, 10)}: ${rh.cleanStop ? "the stop was seen as commanded" : "the stop was NOT seen as commanded"}, ${rh.missing.length === 0 ? "every daemon came back" : `${rh.missing.length} daemons did not come back (${rh.missing.slice(0, 3).join(", ")})`}${rh.bootSeconds === null ? "" : `, the boot took ${rh.bootSeconds} s${rh.previousBootSeconds === null ? "" : ` against ${rh.previousBootSeconds} s last time`}`}`));
+  }
   if (now.failedUnits !== null) out.push(sig("clock-os", "failed-units", "", byLimit(now.failedUnits, LIMITS.failedUnits.degraded, LIMITS.failedUnits.atRisk), now.failedUnits, "count", `${now.failedUnits} failed systemd units`));
   return out;
 };

@@ -1,6 +1,6 @@
 /** `device-ops root <verb>`: the one root entry point of the s-device-ops account. Logs to the journal, mails, then runs. */
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hostname } from "node:os";
 import { TLS_CERT, makeTlsCert, publishTlsInfo, readPreviousCert, readTlsInfo } from "../install/tls.ts";
@@ -95,6 +95,19 @@ const readinessOscal = (): number => {
   try { process.stdout.write(readFileSync(`${HOME}/.local/state/device-ops/reports/readiness.oscal.json`, "utf8")); return 0; } catch { console.error("device-ops root readiness-oscal: no readiness run has written a document yet (run `root readiness`)"); return 1; }
 };
 
+/** A reboot rehearsal: note the daemons that are running as the account, then reboot on purpose. Refuses a machine that booted less than ten minutes ago (no loop) and one whose last rehearsal has not been judged yet. */
+// @satisfies 033-FR-015
+const rehearseReboot = (): number => {
+  let up = 0; try { up = Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]); } catch { /* no uptime: refuse below */ }
+  if (!(up >= 600)) { console.error("device-ops root rehearse-reboot: refused, the machine booted less than ten minutes ago"); return 1; }
+  if (existsSync(`${HOME}/.local/state/device-ops/reboot-rehearsal-pending.json`)) { console.error("device-ops root rehearse-reboot: refused, the last rehearsal has not been judged yet (run: device-ops root readiness)"); return 1; }
+  const n = spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "rehearse"], { stdio: ["ignore", "inherit", "inherit"] });
+  if (n.status !== 0) return n.status ?? 1;
+  console.log("rebooting on purpose in 5 seconds; the next readiness run judges the boot");
+  spawnSync("/usr/bin/systemd-run", ["--unit=device-ops-rehearsal-reboot", "--collect", "--on-active=5", "/usr/bin/systemctl", "reboot"], { stdio: "inherit" });
+  return 0;
+};
+
 const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<number>): Promise<number> => {
   switch (verb) {
     case "ensure": return ensureCommand(process.execPath);
@@ -112,6 +125,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "install-view": return installView();
     case "readiness": return readinessVerb();
     case "readiness-oscal": return readinessOscal();
+    case "rehearse-reboot": return rehearseReboot();
     case "status": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "status", "--json"], { stdio: "inherit" }).status ?? 1;
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["cat", "otelcol-contrib.service"]).status === 0 ? (spawnSync("/usr/bin/systemctl", ["restart", "otelcol-contrib.service"]).status ?? 1) : userSystemctl(["restart", "device-ops-otelcol.service"]);
     default: return assertNever(verb, "RootVerb");
