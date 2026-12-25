@@ -135,7 +135,7 @@ const memoryOf = (now: Facts, history: readonly Facts[]): Signal[] => {
     const d = increase(now, history, (f) => f.edacCorrected), v = d ?? now.edacCorrected;
     out.push(sig("memory", "edac-corrected", "", byLimit(v, LIMITS.edacCorrected.degraded, LIMITS.edacCorrected.atRisk), now.edacCorrected, "count", `${now.edacCorrected} corrected memory errors${d === null ? "" : `, ${d} new in the window`}`));
   }
-  if (now.mceLines14d !== null) out.push(sig("memory", "machine-checks-14d", "", byLimit(now.mceLines14d, LIMITS.mceLines.degraded, LIMITS.mceLines.atRisk), now.mceLines14d, "count", `${now.mceLines14d} machine-check lines in the kernel journal in 14 days${now.mceSample === undefined ? "" : `, for example: ${now.mceSample}`}`));
+  if (now.mceLines14d !== null) out.push(sig("memory", "machine-checks-14d", "", byLimit(now.mceLines14d, LIMITS.mceLines.degraded, LIMITS.mceLines.atRisk), now.mceLines14d, "count", `${now.mceLines14d} machine-check events in the kernel journal in 14 days (a firmware error record counts once)${now.mceSample === undefined ? "" : `, for example: ${now.mceSample}`}`));
   if (now.oomKills !== null) { const d = increase(now, history, (f) => f.oomKills); out.push(sig("memory", "oom-kills", "", byLimit(d ?? 0, LIMITS.oomKills.degraded, LIMITS.oomKills.atRisk), now.oomKills, "count", `${now.oomKills} processes killed for memory${d === null ? "" : `, ${d} new in the window`}`)); }
   if (now.psi !== null) out.push(sig("memory", "memory-pressure", "", byLimit(now.psi.memFull300, LIMITS.psi.mem.degraded, LIMITS.psi.mem.atRisk), now.psi.memFull300, "%", `tasks fully stalled on memory ${now.psi.memFull300}% of the last 5 minutes`));
   return out;

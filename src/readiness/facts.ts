@@ -110,6 +110,14 @@ const journalLines = async (pattern: RegExp): Promise<readonly string[] | null> 
 };
 const journalCount = async (pattern: RegExp): Promise<number | null> => (await journalLines(pattern))?.length ?? null;
 
+/** Machine-check events in kernel journal lines, not lines: one firmware error record (BERT) is dozens of lines (a header, its identifier, a hex dump) and is shown again at every boot until the firmware clears it, so records count once by their identifier; other events count by their own line. */
+export const mceEventCount = (lines: readonly string[]): number => {
+  const ids = new Set(lines.flatMap((l) => { const m = /Record Identifier:\s*(\S+)/i.exec(l); return m?.[1] === undefined ? [] : [m[1]]; }));
+  const own = lines.filter((l) => /\bmce:|machine check/i.test(l) && !/BERT/.test(l)).length;
+  const headers = ids.size > 0 ? 0 : lines.filter((l) => /event severity|Skipped \d+ error records/i.test(l)).length;
+  return ids.size + own + headers;
+};
+
 /** Reads everything. `root` re-roots the files under /sys, /proc and /var (tests). */
 // @satisfies 033-FR-009
 export const collectFacts = async (root = "/", now: Date = new Date()): Promise<Facts> => {
@@ -137,7 +145,7 @@ export const collectFacts = async (root = "/", now: Date = new Date()): Promise<
   return {
     recordVersion: 1, at: now.toISOString(), bootId: (text(join(root, "proc/sys/kernel/random/boot_id")) ?? "").trim(), drives,
     rootReadOnly: rootLine === undefined ? null : (rootLine.split(" ")[3] ?? "").split(",").includes("ro"), rootFreePct: free,
-    edacCorrected: ed.ce, edacUncorrected: ed.ue, mceLines14d: mce?.length ?? null, ...(mce === null || mce[0] === undefined ? {} : { mceSample: mce[0].trim().slice(0, 200) }), oomKills: oom === undefined ? null : Number(oom),
+    edacCorrected: ed.ce, edacUncorrected: ed.ue, mceLines14d: mce === null ? null : mceEventCount(mce), ...(mce === null || mce[0] === undefined ? {} : { mceSample: (mce.find((l) => /event severity|mce:|machine check/i.test(l)) ?? mce[0]).trim().slice(0, 200) }), oomKills: oom === undefined ? null : Number(oom),
     psi, cpuTempC: hot === null ? null : hot.value, cpuTjmaxC: sensors.length === 0 ? null : cpuTjmax(null, sensors, model).tjmax, throttleCount: throttleCount(root),
     nics: nicsOf(root), ntpSynced: ntp.tag === "ok" && ntp.value.code === 0 ? ntp.value.stdout.trim() === "yes" : null,
     failedUnits: failed.tag === "ok" && failed.value.code === 0 ? failed.value.stdout.split("\n").filter((l) => l.trim() !== "").length : null,

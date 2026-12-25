@@ -8,7 +8,7 @@ import { readinessCommand, advance, holdNote } from "../src/commands/readiness.t
 import { pathsFor } from "../src/core/paths.ts";
 import { querySql } from "../src/ledger/ledger.ts";
 import { toFleetMessage, natureOf, fleetMessageSchema } from "../src/mail/fleet-message.ts";
-import { bootHistory, driveFrom, fsErrorCount, ioOf, psiAvg300, pstoreCount, supplyOf } from "../src/readiness/facts.ts";
+import { bootHistory, driveFrom, mceEventCount, fsErrorCount, ioOf, psiAvg300, pstoreCount, supplyOf } from "../src/readiness/facts.ts";
 import { continuitySignals, busiestWindow, powerQualityScore } from "../src/readiness/continuity.ts";
 import { forecastSignals, theilSen, daysTo, forecastState } from "../src/readiness/forecast.ts";
 import { baselineOf, readBaseline, runCanaries, scrub, stream, writeBaseline } from "../src/readiness/probes.ts";
@@ -433,4 +433,14 @@ test("the drill raises a synthetic fault through the real path, touches no real 
   expect(r.steps.filter((s) => !s.ok)).toEqual([]);
   expect(r.ok).toBe(true);
   expect(readHistory(paths.var)).toEqual([]);   // the real history was not touched
+});
+
+// @satisfies 033-FR-002
+test("a firmware error record is one event however many lines it has, and the same record at the next boot is the same event", () => {
+  const record = ["BERT: Error records from previous boot:", "[Hardware Error]: event severity: fatal", "[Hardware Error]:  Error 0, type: fatal", "[Hardware Error]:   section_type: Firmware Error Record Reference", "[Hardware Error]:  Record Identifier: 8f87f311-c998-4d9e-a0c4-6065518c4f6d", ...Array.from({ length: 32 }, (_, i) => `[Hardware Error]: 000${i.toString(16).padStart(5, "0")}: 0000`), "BERT: Total records found: 1"];
+  expect(mceEventCount(record)).toBe(1);
+  expect(mceEventCount([...record, ...record])).toBe(1);   // replayed at the next boot
+  expect(mceEventCount(["mce: [Hardware Error]: Machine check events logged", "mce: [Hardware Error]: Machine check events logged"])).toBe(2);
+  expect(mceEventCount(["[Hardware Error]: event severity: fatal", "BERT: Skipped 1 error records"])).toBe(1);
+  expect(mceEventCount([])).toBe(0);
 });
