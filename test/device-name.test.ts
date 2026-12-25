@@ -34,3 +34,10 @@ test("the preseed fixes no host name: the install computes it, and the first-boo
   expect(preseed).toContain("sh /device-name.sh");
   expect(preseed).toContain("device-ops-first-boot-mail");
 });
+
+test("a machine accepts the fleet key for s-prime from the end of the install, before any bootstrap", () => {
+  const preseed = readFileSync(new URL("../lib/deploy/debian-stick/preseed.cfg", import.meta.url), "utf8");
+  expect(preseed).toContain("cp /cdrom/device-ops/authorized_keys /target/home/s-prime/.ssh/authorized_keys");
+  expect(preseed).toContain("chown -R s-prime:s-prime /home/s-prime/.ssh");
+  expect(preseed).toContain("chmod 0700 /home/s-prime/.ssh");
+});
