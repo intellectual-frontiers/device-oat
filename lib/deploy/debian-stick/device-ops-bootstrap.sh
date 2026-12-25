@@ -71,6 +71,8 @@ postfix postfix/mailname string $(hostname)
 DEB
   sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y postfix
 fi
+# postfix's smtp client runs chrooted with a copy of resolv.conf taken at its start; one taken before the network came up fails every name until postfix restarts (a box missed its power-cycle mail that way)
+if [ -x /usr/sbin/postconf ] && sudo postconf -F 'smtp/unix/chroot' >/dev/null 2>&1; then sudo postconf -F 'smtp/unix/chroot=n' && sudo systemctl reload postfix 2>/dev/null || true; fi
 [ -n "$MAIL_TO" ] || { [ -f "$HOME/mail-to" ] && MAIL_TO="$(tr -d '\r\n ' < "$HOME/mail-to")"; } || true
 [ -n "$MAIL_TO" ] || { [ -f "$HOME/mail.conf" ] || { printf 'Send device-ops mail to (address): '; read -r MAIL_TO; }; }
 account_home="$(getent passwd "$(sed -n 's/^name=//p' /etc/device-ops/account 2>/dev/null | head -1 || true)" 2>/dev/null | cut -d: -f6 || true)"
