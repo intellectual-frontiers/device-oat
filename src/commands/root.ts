@@ -139,6 +139,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "rotate-cert": return rotateCert(paths);
     case "install-view": return installView();
     case "install-jobs": return installJobs();
+    case "readiness-drill": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "readiness-drill"], { stdio: "inherit" }).status ?? 1;
     case "readiness": return readinessVerb();
     case "readiness-oscal": return readinessOscal();
     case "rehearse-reboot": return rehearseReboot();

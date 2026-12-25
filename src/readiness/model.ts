@@ -115,5 +115,13 @@ export interface Facts {
   readonly mceSample?: string;
   /** The last reboot rehearsal (spec 033 FR-015). */
   readonly rehearsal?: { readonly at: string; readonly bootSeconds: number | null; readonly cleanStop: boolean; readonly missing: readonly string[]; readonly previousBootSeconds: number | null };
+  /** Records the kernel left in persistent storage after a panic or a watchdog reset (pstore); the cause of a reset nothing else logged (spec 033 FR-020). */
+  readonly pstoreRecords?: number | null;
+  /** Errors the file systems counted (ext4 `errors_count`); null where no file system counts them. */
+  readonly fsErrors?: number | null;
+  /** The mains and the battery of a machine that has them (spec 033 FR-020). */
+  readonly supply?: { readonly onMains: boolean | null; readonly batteryPct: number | null } | null;
+  /** Cumulative disk work: completed operations and milliseconds the disks were busy (spec 033 FR-020). */
+  readonly io?: { readonly ios: number; readonly busyMs: number } | null;
   readonly bootTimes?: readonly { readonly at: string; readonly unclean: boolean }[];
 }

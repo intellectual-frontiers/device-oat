@@ -8,11 +8,12 @@ import { readinessCommand, advance, holdNote } from "../src/commands/readiness.t
 import { pathsFor } from "../src/core/paths.ts";
 import { querySql } from "../src/ledger/ledger.ts";
 import { toFleetMessage, natureOf, fleetMessageSchema } from "../src/mail/fleet-message.ts";
-import { bootHistory, driveFrom, psiAvg300 } from "../src/readiness/facts.ts";
+import { bootHistory, driveFrom, fsErrorCount, ioOf, psiAvg300, pstoreCount, supplyOf } from "../src/readiness/facts.ts";
 import { continuitySignals, busiestWindow, powerQualityScore } from "../src/readiness/continuity.ts";
 import { forecastSignals, theilSen, daysTo, forecastState } from "../src/readiness/forecast.ts";
 import { baselineOf, readBaseline, runCanaries, scrub, stream, writeBaseline } from "../src/readiness/probes.ts";
 import { bootSecondsOf, judgeRehearsal } from "../src/readiness/rehearsal.ts";
+import { readinessDrill } from "../src/commands/readiness-drill.ts";
 import { jobFits, jobsLine, parseJobs, readJobs } from "../src/readiness/jobs.ts";
 import { judgeFacts, LIMITS, trendOf } from "../src/readiness/judge.ts";
 import { CONFIRM, step, type Tracked } from "../src/readiness/machine.ts";
@@ -398,4 +399,38 @@ test("a reboot rehearsal: daemons that did not return, a stop not seen as clean 
   expect(bootSecondsOf("Startup finished in 4.5s (firmware) + 2.1s (loader) + 6.4s (kernel) + 18.2s (userspace) = 31.2s")).toBe(31.2);
   expect(bootSecondsOf("Startup finished in 1min 3.2s = 1min 3.2s")).toBe(63.2);
   expect(bootSecondsOf("nothing")).toBeNull();
+});
+
+// @satisfies 033-FR-020
+test("what the kernel and the supply say without being asked: pstore, file system errors, mains, battery and busy time", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sys-"));
+  const put = (p: string, t: string): void => { mkdirSync(join(dir, p, ".."), { recursive: true }); writeFileSync(join(dir, p), t); };
+  expect(pstoreCount(dir)).toBeNull();
+  put("sys/fs/pstore/dmesg-ramoops-0", "oops");
+  expect(pstoreCount(dir)).toBe(1);
+  put("sys/fs/ext4/sda1/errors_count", "3\n");
+  expect(fsErrorCount(dir)).toBe(3);
+  put("sys/class/power_supply/AC/type", "Mains\n"); put("sys/class/power_supply/AC/online", "0\n"); put("sys/class/power_supply/BAT0/type", "Battery\n"); put("sys/class/power_supply/BAT0/capacity", "8\n");
+  expect(supplyOf(dir)).toEqual({ onMains: false, batteryPct: 8 });
+  put("sys/block/nvme0n1/stat", "100 0 800 50 100 0 800 20 0 700 90 0 0 0 0 0 0\n"); put("sys/block/loop0/stat", "9 0 0 0 0 0 0 0 0 9 0 0 0 0 0 0 0\n");
+  expect(ioOf(dir)).toEqual({ ios: 200, busyMs: 700 });
+  const sigs = (f: Facts, h: readonly Facts[] = []) => judgeFacts(f, h).components.flatMap((c) => c.signals);
+  expect(sigs(facts({ pstoreRecords: 2 })).find((s) => s.id === "pstore-records")?.state).toBe("at-risk");
+  expect(sigs(facts({ pstoreRecords: 0 })).find((s) => s.id === "pstore-records")?.state).toBe("ready");
+  expect(sigs(facts({ fsErrors: 1 })).find((s) => s.id === "filesystem-errors")?.state).toBe("at-risk");
+  expect(sigs(facts({ supply: { onMains: false, batteryPct: 8 } })).filter((s) => s.component === "power").map((s) => `${s.id} ${s.state}`)).toEqual(expect.arrayContaining(["mains degraded", "battery at-risk"]));
+  const before = facts({ at: iso(0, -15), io: { ios: 1000, busyMs: 1000 } });
+  expect(sigs(facts({ io: { ios: 1400, busyMs: 1000 + 400 * 120 } }), [before]).find((s) => s.id === "io-busy-per-operation")?.state).toBe("at-risk");
+  expect(sigs(facts({ io: { ios: 1400, busyMs: 1400 } }), [before]).find((s) => s.id === "io-busy-per-operation")?.state).toBe("ready");
+  expect(sigs(facts({ io: { ios: 1010, busyMs: 9000 } }), [before]).find((s) => s.id === "io-busy-per-operation")).toBeUndefined();   // too few operations to say
+});
+
+// @satisfies 033-FR-021
+test("the drill raises a synthetic fault through the real path, touches no real state and says DRILL in its mail", async () => {
+  const root = mkdtempSync(join(tmpdir(), "drill-")), paths = pathsFor(join(root, "state"));
+  const r = await readinessDrill(paths, false);
+  expect(r.steps.map((s) => s.step)).toEqual(["judge", "state machine", "banner", "history", "ledger", "oscal", "mail record"]);
+  expect(r.steps.filter((s) => !s.ok)).toEqual([]);
+  expect(r.ok).toBe(true);
+  expect(readHistory(paths.var)).toEqual([]);   // the real history was not touched
 });

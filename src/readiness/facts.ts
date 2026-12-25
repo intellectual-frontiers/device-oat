@@ -67,6 +67,31 @@ const edac = (root: string): { readonly ce: number | null; readonly ue: number |
   return { ce, ue };
 };
 
+/** What the kernel keeps in /sys/fs/pstore: one file for each record of a panic, an oops or a watchdog reset. Null where there is no pstore. */
+export const pstoreCount = (root: string): number | null => { const d = join(root, "sys/fs/pstore"); return existsSync(d) ? ls(d).length : null; };
+
+/** Errors counted by the file systems that count them (ext4). Null where none does. */
+export const fsErrorCount = (root: string): number | null => { const d = join(root, "sys/fs/ext4"); const fss = ls(d); if (fss.length === 0) return null; return fss.reduce((a, n) => a + (num(join(d, n, "errors_count")) ?? 0), 0); };
+
+/** Mains and battery from /sys/class/power_supply, for a machine that has either. */
+export const supplyOf = (root: string): { readonly onMains: boolean | null; readonly batteryPct: number | null } | null => {
+  const d = join(root, "sys/class/power_supply"); let onMains: boolean | null = null, bat: number | null = null, found = false;
+  for (const n of ls(d)) { const t = (text(join(d, n, "type")) ?? "").trim(); if (t === "Mains") { found = true; onMains = (onMains ?? false) || num(join(d, n, "online")) === 1; } else if (t === "Battery") { found = true; bat = num(join(d, n, "capacity")); } }
+  return found ? { onMains, batteryPct: bat } : null;
+};
+
+/** Completed operations and busy milliseconds summed over the whole disks, from the stat file of each block device (fields 1, 5 and 10). */
+export const ioOf = (root: string): { readonly ios: number; readonly busyMs: number } | null => {
+  const d = join(root, "sys/block"); let ios = 0, busy = 0, found = false;
+  for (const n of ls(d)) {
+    if (/^(loop|ram|zram|dm-|md|sr|fd)/.test(n)) continue;
+    const f = (text(join(d, n, "stat")) ?? "").trim().split(/\s+/).map(Number);
+    if (f.length < 10 || f.some((x) => !Number.isFinite(x))) continue;
+    found = true; ios += (f[0] ?? 0) + (f[4] ?? 0); busy += f[9] ?? 0;
+  }
+  return found ? { ios, busyMs: busy } : null;
+};
+
 const nicsOf = (root: string): readonly NicFacts[] => {
   const base = join(root, "sys/class/net");
   return ls(base).filter((n) => n !== "lo" && existsSync(join(base, n, "device"))).map((name) => {
@@ -107,6 +132,7 @@ export const collectFacts = async (root = "/", now: Date = new Date()): Promise<
   const failed = await run("systemctl", ["--failed", "--plain", "--no-legend"], { timeoutMs: 10_000 });
   const ledger = text(join(root, "var/lib/device-ops-forensics/ledger.jsonl"));
   const boots = ledger === null ? null : bootHistory(ledger, now.getTime());
+  const pstore = pstoreCount(root), fsErr = fsErrorCount(root), supply = supplyOf(root), io = ioOf(root);
   const mce = await journalLines(/\bmce:|machine check|Hardware Error/i);
   return {
     recordVersion: 1, at: now.toISOString(), bootId: (text(join(root, "proc/sys/kernel/random/boot_id")) ?? "").trim(), drives,
@@ -116,6 +142,6 @@ export const collectFacts = async (root = "/", now: Date = new Date()): Promise<
     nics: nicsOf(root), ntpSynced: ntp.tag === "ok" && ntp.value.code === 0 ? ntp.value.stdout.trim() === "yes" : null,
     failedUnits: failed.tag === "ok" && failed.value.code === 0 ? failed.value.stdout.split("\n").filter((l) => l.trim() !== "").length : null,
     taint: num(join(root, "proc/sys/kernel/tainted")), firmwareErrors14d: await journalCount(/ACPI BIOS Error|ACPI Error|firmware bug|\[Firmware Bug\]/i),
-    bootsSeen14d: boots?.boots ?? null, uncleanBoots14d: boots?.unclean ?? null, ...(boots === null || boots.kinds === "" ? {} : { uncleanKinds: boots.kinds }), ...(boots === null ? {} : { bootTimes: boots.times }),
+    bootsSeen14d: boots?.boots ?? null, uncleanBoots14d: boots?.unclean ?? null, ...(boots === null || boots.kinds === "" ? {} : { uncleanKinds: boots.kinds }), ...(boots === null ? {} : { bootTimes: boots.times }), pstoreRecords: pstore, fsErrors: fsErr, supply, io,
   };
 };

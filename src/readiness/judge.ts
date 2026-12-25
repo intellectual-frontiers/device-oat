@@ -73,6 +73,13 @@ const storageOf = (now: Facts, history: readonly Facts[]): Signal[] => {
   if (now.rootFreePct !== null) out.push(sig("storage", "root-free", "/", now.rootFreePct <= LIMITS.rootFreePct.atRisk ? "at-risk" : now.rootFreePct <= LIMITS.rootFreePct.degraded ? "degraded" : "ready", now.rootFreePct, "%", `${now.rootFreePct}% of the root file system is free`));
   if (now.psi !== null) out.push(sig("storage", "io-pressure", "", byLimit(now.psi.ioFull300, LIMITS.psi.io.degraded, LIMITS.psi.io.atRisk), now.psi.ioFull300, "%", `tasks fully stalled on io ${now.psi.ioFull300}% of the last 5 minutes`));
   out.push(...forecastSignals(now, history));
+  // @satisfies 033-FR-020
+  if (now.fsErrors !== undefined && now.fsErrors !== null) { const d = increase(now, history, (f) => f.fsErrors ?? null); out.push(sig("storage", "filesystem-errors", "", (d ?? now.fsErrors) > 0 ? "at-risk" : "ready", now.fsErrors, "count", `${now.fsErrors} file system errors counted${d === null ? "" : `, ${d} new in the window`}`)); }
+  if (now.io !== undefined && now.io !== null) {
+    const prev = [...history].reverse().find((f) => f.io !== undefined && f.io !== null && f.bootId === now.bootId);
+    const dIos = prev?.io === undefined || prev.io === null ? 0 : now.io.ios - prev.io.ios, dBusy = prev?.io === undefined || prev.io === null ? 0 : now.io.busyMs - prev.io.busyMs;
+    if (dIos >= 200 && dBusy >= 0) { const ms = Math.round((dBusy / dIos) * 100) / 100; out.push(sig("storage", "io-busy-per-operation", "", ms >= 100 ? "at-risk" : ms >= 30 ? "degraded" : "ready", ms, "ms", `the disks were busy ${ms} ms for each of the last ${dIos} operations`)); }
+  }
   const k = now.canary;
   if (k !== undefined) {
     // @satisfies 033-FR-012
@@ -110,6 +117,13 @@ const powerOf = (now: Facts, history: readonly Facts[]): Signal[] => {
     out.push(sig("power", "unclean-boots-14d", "", byLimit(now.uncleanBoots14d, LIMITS.uncleanBoots14d.degraded, LIMITS.uncleanBoots14d.atRisk), now.uncleanBoots14d, "count", `${now.uncleanBoots14d} boots in 14 days followed a stop nobody commanded${now.uncleanKinds === undefined ? "" : ` (${now.uncleanKinds})`}${noPowerLoss ? `; the drive counted no new unsafe shutdown in ${LIMITS.windowDays} days, so the restarts were not a power cut (a hang, watchdog or panic)` : ""}`));
   }
   out.push(...continuitySignals(now));
+  // @satisfies 033-FR-020
+  if (now.pstoreRecords !== undefined && now.pstoreRecords !== null) out.push(sig("power", "pstore-records", "", now.pstoreRecords > 0 ? "at-risk" : "ready", now.pstoreRecords, "count", now.pstoreRecords > 0 ? `${now.pstoreRecords} records of a panic or a watchdog reset are kept in pstore: the last unclean boot was the kernel's own, not the mains` : "no record of a kernel panic or watchdog reset in pstore"));
+  if (now.supply !== undefined && now.supply !== null) {
+    const s = now.supply;
+    out.push(sig("power", "mains", "", s.onMains === false ? "degraded" : "ready", s.onMains === null ? null : s.onMains ? 1 : 0, "bool", s.onMains === false ? "the machine is not on mains power" : "the machine is on mains power"));
+    if (s.batteryPct !== null) out.push(sig("power", "battery", "", s.batteryPct <= 10 ? "at-risk" : s.batteryPct <= 25 ? "degraded" : "ready", s.batteryPct, "%", `the battery holds ${s.batteryPct}%`));
+  }
   if (now.bootsSeen14d !== null) out.push(sig("power", "boots-14d", "", byLimit(now.bootsSeen14d, LIMITS.boots14d.degraded, LIMITS.boots14d.atRisk), now.bootsSeen14d, "count", `${now.bootsSeen14d} boots in 14 days`));
   return out;
 };

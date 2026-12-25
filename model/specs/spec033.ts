@@ -5,7 +5,7 @@ export type Spec033Requirements =
   | "033-FR-001" | "033-FR-002" | "033-FR-003" | "033-FR-004" | "033-FR-005"
   | "033-FR-006" | "033-FR-007" | "033-FR-008" | "033-FR-009" | "033-FR-010"
   | "033-FR-011" | "033-FR-012" | "033-FR-013" | "033-FR-014" | "033-FR-015"
-  | "033-FR-016" | "033-FR-017" | "033-FR-018" | "033-FR-019";
+  | "033-FR-016" | "033-FR-017" | "033-FR-018" | "033-FR-019" | "033-FR-020" | "033-FR-021";
 
 export const spec033: Spec<Spec033Requirements> = {
   number: "033",
@@ -40,5 +40,7 @@ export const spec033: Spec<Spec033Requirements> = {
     "033-FR-017": { text: "A scrub corpus: a small set of files written once with their checksums and re-read on a schedule, so silent corruption by a drive, a controller or memory is seen as a changed checksum before real data meets it. The reads may be served from the page cache, so the corpus sees a damaged file and not a damaged sector that the cache still hides." },
     "033-FR-018": { text: "Job-fit readiness: the device state is judged against the jobs the device is assigned (a file `jobs.json` of named jobs with the components they need and the margins they require); a device at-risk in storage is still ready for a job that does not write." },
     "033-FR-019": { text: "Predictions without machine learning: for every numeric signal a Theil-Sen slope over its history gives a time to the next limit with an interval; a component is at-risk when the interval's near end is inside the planning horizon, and the report says \"about N days\" with the data it rests on." },
+    "033-FR-020": { text: "Passive signals that explain a reset nothing else logged: records of a panic or a watchdog reset kept by the kernel (`/sys/fs/pstore`), errors the file systems counted (ext4), the mains and the battery of a machine that has them, and the milliseconds the disks were busy for each operation since the last reading." },
+    "033-FR-021": { text: "A drill proves the alarm path of a machine without a fault: `readiness-drill` raises a synthetic power fault through the code a real one takes, in a scratch folder (the real state, history and ledger are untouched), checks the state machine, banner, history, ledger view, OSCAL finding and mail record, and sends a mail that says DRILL, so a broken relay or a silent output is found before the day it matters." },
   },
 };
