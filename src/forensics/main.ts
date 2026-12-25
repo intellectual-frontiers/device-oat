@@ -12,7 +12,7 @@ import { run, steps } from "./steps.ts";
 import { join } from "node:path";
 import { defaultPaths } from "../core/paths.ts";
 import { isReaderCommand, paths, readerCommands } from "./units.ts";
-import { alarming, explain, judge } from "./verdict.ts";
+import { alarming, explain, judge, type Verdict } from "./verdict.ts";
 import { sendNotice } from "../commands/notice.ts";
 
 const read = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
@@ -48,6 +48,20 @@ const doHeartbeat = (): void => {
   if (lines.length > 24000) { writeFileSync(`${beats}.new`, `${lines.slice(-20000).join("\n")}`); renameSync(`${beats}.new`, beats); }
 };
 
+/** A quick look for the mail after a boot nobody commanded: the last beats, what the kernel and the journal said last, the disks' own verdict. Every part is allowed to be empty. */
+const triage = async (v: Verdict): Promise<string> => {
+  const sh = async (cmd: string): Promise<string> => (await $`timeout 20 sh -c ${cmd}`.nothrow().quiet()).text().trim();
+  const parts: [string, string][] = [
+    ["last heartbeats before the stop", tail(read(beats), 3).map((l) => l.replace(/^.*"attributes":/, "")).join("\n")],
+    ["previous boot, last warnings and errors", await sh("journalctl -b -1 -p warning -n 12 --no-pager -o short-monotonic 2>&1 | cut -c1-200")],
+    ["this boot, kernel errors", await sh("journalctl -b 0 -k -p err -n 8 --no-pager 2>&1 | cut -c1-200")],
+    ["file systems that needed recovery", await sh("journalctl -b 0 -k --no-pager 2>&1 | grep -i 'recovery\\|orphan\\|journal.*replay\\|dirty' | head -4 | cut -c1-200")],
+    ["disk health", await sh("for d in /dev/nvme?n1 /dev/sd?; do [ -b $d ] && printf '%s: ' $d && (smartctl -H $d 2>/dev/null | grep -i 'overall\\|result' || echo 'no verdict'); done")],
+    ["power and thermal hints", `${v.kind === "unclean-idle" ? "quiet machine at the stop: look at the power supply, the mains and the cable first" : v.kind === "unclean-busy" ? "busy or hot at the stop: look at cooling and the load" : "the kernel left a panic record"}`],
+  ];
+  return parts.filter(([, t]) => t !== "").map(([h, t]) => `== ${h} ==\n${t}`).join("\n");
+};
+
 const doBoot = async (): Promise<void> => {
   const stopFile = `${paths.state}/clean-stop`;
   const pstoreDir = "/sys/fs/pstore";
@@ -61,8 +75,11 @@ const doBoot = async (): Promise<void> => {
   const last = read(beats).trimEnd().split("\n").at(-1);
   const verdict = judge({ cleanStop: stop, lastBeat: lastBeat(last), pstore });
   append(ledger, bootLine(resource(), verdict, release(), read("/proc/cmdline").trim(), now()));
-  // a boot that did not follow a clean stop is mailed to the fleet (queued first, so a relay that is down loses nothing)
-  if (alarming(verdict)) await sendNotice(defaultPaths(), "boot after crash", `The previous boot did not end cleanly: ${verdict.kind}. ${explain(verdict)}`, { bootAfter: { previousBoot: verdict.kind, reason: explain(verdict) } }).catch(() => undefined);
+  // every start says so to the fleet; after a stop nobody commanded it carries a quick triage (queued first, so a relay that is down loses nothing)
+  const unclean = alarming(verdict);
+  const found = unclean ? await triage(verdict) : "";
+  const body = `The machine started. The previous boot: ${explain(verdict)}.${found === "" ? "" : `\n\nQuick triage:\n${found}`}`;
+  await sendNotice(defaultPaths(), unclean ? "POWER-CYCLE-STARTUP UNCLEAN" : "POWER-CYCLE-STARTUP", body, { powerCycle: { event: "startup", previousBoot: verdict.kind, reason: explain(verdict), triage: found } }).catch(() => undefined);
   rmSync(stopFile, { force: true });
 };
 
@@ -71,6 +88,8 @@ const doStop = async (): Promise<void> => {
   const kind = /reboot/.test(jobs) ? "reboot" : /poweroff/.test(jobs) ? "poweroff" : "shutdown";
   mkdirSync(paths.state, { recursive: true });
   writeFileSync(`${paths.state}/clean-stop`, `commanded ${kind} at ${new Date().toISOString()}\n`);
+  // the stop is seen as a reboot or a power-off; the mail is queued at once and goes when it can
+  await sendNotice(defaultPaths(), kind === "reboot" ? "POWER-CYCLE-REBOOT" : "POWER-CYCLE-SHUTDOWN", `The machine is going down: a commanded ${kind}.`, { powerCycle: { event: kind === "reboot" ? "reboot" : "shutdown", commanded: kind } }).catch(() => undefined);
   await $`sync`.nothrow().quiet();
 };
 

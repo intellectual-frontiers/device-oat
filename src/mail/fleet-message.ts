@@ -51,6 +51,10 @@ export interface Correlation {
 interface Rule { readonly match: RegExp; readonly type: string; readonly category: Category; readonly purpose: string; readonly action: Action; readonly audience: Audience; readonly safeToIgnore: boolean }
 const R = (match: RegExp, type: string, category: Category, purpose: string, action: Action, audience: Audience, safeToIgnore: boolean): Rule => ({ match, type, category, purpose, action, audience, safeToIgnore });
 const CATALOG: readonly Rule[] = [
+  R(/^POWER-CYCLE-STARTUP UNCLEAN/, "device.power-cycle.startup-unclean", "alert", "The machine started after a stop nobody commanded (power loss, reset, hang or panic); the body carries a quick triage.", "review", "operator", false),
+  R(/^POWER-CYCLE-STARTUP/, "device.power-cycle.startup", "status", "The machine started after a commanded stop, or for the first time.", "none", "any", true),
+  R(/^POWER-CYCLE-SHUTDOWN/, "device.power-cycle.shutdown", "status", "The machine was commanded to power off.", "none", "any", true),
+  R(/^POWER-CYCLE-REBOOT/, "device.power-cycle.reboot", "status", "The machine was commanded to reboot.", "none", "any", true),
   R(/^COMPLIANCE REPORT/, "device.compliance.report", "report", "Evidence pushed after a compliance run: how many controls pass, fail or are unknown and which are not passing.", "none", "any", false),
   R(/^CERTIFICATE ROTATED/, "device.certificate.rotated", "announcement", "The device made a new device-query certificate; it names the one it replaced so a gatherer that holds the old fingerprint can pin the new one.", "review", "operator", false),
   R(/^INTERROGATION/, "device.interrogation.report", "report", "A read-only look at the machine: hardware, disks, network, findings. Nothing was stress-tested.", "none", "any", false),

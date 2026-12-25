@@ -36,7 +36,7 @@ export const heartbeatService: string = lines("[Unit]", "Description=device-ops 
 export const heartbeatTimer: string = lines("[Unit]", "Description=device-ops forensic heartbeat every 10 s", "[Timer]", "OnBootSec=5", "OnUnitActiveSec=10", "AccuracySec=1s", "[Install]", "WantedBy=timers.target");
 
 /** The boot ledger, once per boot, before most things start. */
-export const bootService: string = lines("[Unit]", "Description=device-ops boot ledger (how did the previous boot end)", "After=local-fs.target", "[Service]", "Type=oneshot", `ExecStart=${run("boot")}`, "RemainAfterExit=yes", "[Install]", "WantedBy=multi-user.target");
+export const bootService: string = lines("[Unit]", "Description=device-ops boot ledger (how did the previous boot end)", "After=local-fs.target network-online.target", "Wants=network-online.target", "[Service]", "Type=oneshot", `ExecStart=${run("boot")}`, "RemainAfterExit=yes", "[Install]", "WantedBy=multi-user.target");
 
 /** The marker, written only when systemd stops it: that happens on a commanded shutdown, reboot or poweroff and never on a power cut. */
 export const stopService: string = lines("[Unit]", "Description=device-ops clean-stop marker", "DefaultDependencies=no", "Before=shutdown.target umount.target final.target", "Conflicts=shutdown.target", "[Service]", "Type=oneshot", "RemainAfterExit=yes", "ExecStart=/bin/true", `ExecStop=${run("stop")}`, "[Install]", "WantedBy=sysinit.target");

@@ -104,6 +104,13 @@ test("nature tells a future agent what the message is from the JSON alone", () =
   expect(m.correlation).toEqual({ subject: { kind: "device", name: "box-01", machineId: "mid-1" }, conversationId: "20261223T190226Z-4968", relatesTo: null, runId: "20261223T190226Z-4968" });
   expect(m.machine.machineId).toBe("mid-1");
 });
+test("power-cycle natures: startup, shutdown, reboot, and an unclean startup that asks for a look", () => {
+  expect(natureOf("POWER-CYCLE-STARTUP | box-01 | 10.0.0.5", "info")).toMatchObject({ type: "device.power-cycle.startup", action: "none" });
+  expect(natureOf("POWER-CYCLE-SHUTDOWN", "info")).toMatchObject({ type: "device.power-cycle.shutdown" });
+  expect(natureOf("POWER-CYCLE-REBOOT", "info")).toMatchObject({ type: "device.power-cycle.reboot" });
+  expect(natureOf("POWER-CYCLE-STARTUP UNCLEAN | box-01", "info")).toMatchObject({ type: "device.power-cycle.startup-unclean", category: "alert", action: "review" });
+  expect(kindOf("POWER-CYCLE-STARTUP UNCLEAN")).toBe("power-cycle-startup-unclean");
+});
 test("natures of the other message kinds", () => {
   expect(natureOf("LOGIN s-prime", "info")).toMatchObject({ type: "device.login.audit", category: "audit-event", audience: "security" });
   expect(natureOf("UPGRADE DONE", "info")).toMatchObject({ type: "device-ops.upgrade.done", action: "none", safeToIgnore: true });
