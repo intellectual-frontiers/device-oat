@@ -114,7 +114,8 @@ const journalCount = async (pattern: RegExp): Promise<number | null> => (await j
 export const mceEventCount = (lines: readonly string[]): number => {
   const ids = new Set(lines.flatMap((l) => { const m = /Record Identifier:\s*(\S+)/i.exec(l); return m?.[1] === undefined ? [] : [m[1]]; }));
   const own = lines.filter((l) => /\bmce:|machine check/i.test(l) && !/BERT/.test(l)).length;
-  const headers = ids.size > 0 ? 0 : lines.filter((l) => /event severity|Skipped \d+ error records/i.test(l)).length;
+  const sev = lines.filter((l) => /event severity/i.test(l)).length, skipped = lines.filter((l) => /Skipped \d+ error records/i.test(l)).length;
+  const headers = ids.size > 0 ? 0 : sev > 0 ? sev : skipped;
   return ids.size + own + headers;
 };
 
