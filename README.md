@@ -2,7 +2,7 @@
 # device-ops
 
 **Operations and acceptance testing for any systemd Linux machine that already runs sshd** (Debian, Ubuntu, Fedora, RHEL and clones, SUSE, Arch).
-This repository releases two programs in one GitHub release: **`device-ops`** does the operational work (account, programs, upgrades, logins) and, as `device-ops oat <command>`, interrogates and tests the machine and certifies it for service (or says why not); **`device-pgdbp`** (the binary of [`device-query`](#query-a-device-with-sql)) serves one device over the PostgreSQL wire protocol.
+This repository releases three programs in one GitHub release: **`device-ops`** does the operational work (account, programs, upgrades, logins) and, as `device-ops oat <command>`, interrogates and tests the machine and certifies it for service (or says why not); **`device-pgdbp`** (the binary of [`device-query`](#query-a-device-with-sql)) serves one device over the PostgreSQL wire protocol; **`mail-query`** (the binary of `lib/mail-query` of [agora](https://github.com/intellectual-frontiers/agora), with `libduckdb-<version>-linux-x64.so`, the library it loads, kept as `libduckdb.so` in a folder `LD_LIBRARY_PATH` names) mirrors mailboxes read only and serves them as SQL.
 
 ![From a stick to a running device: stick, installer, s-prime login, bootstrap, device-ops, running device](docs/diagrams/stick-flow.svg)
 
