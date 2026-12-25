@@ -53,4 +53,4 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: tag="v${{ inputs.version || github.ref_name }}"; tag="v${tag#v}"; gh release create "$tag" out/* --target "$GITHUB_SHA" --title "$tag" --generate-notes
+        run: tag="${{ inputs.version || github.ref_name }}"; tag="v${tag#v}"; gh release create "$tag" out/* --target "$GITHUB_SHA" --title "$tag" --generate-notes
