@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as fc from "fast-check";
 import { property } from "./prop.ts";
-import { readinessCommand, advance } from "../src/commands/readiness.ts";
+import { readinessCommand, advance, holdNote } from "../src/commands/readiness.ts";
 import { pathsFor } from "../src/core/paths.ts";
 import { querySql } from "../src/ledger/ledger.ts";
 import { toFleetMessage, natureOf, fleetMessageSchema } from "../src/mail/fleet-message.ts";
@@ -194,7 +194,7 @@ test("the readers of text a machine wrote", () => {
   expect(driveFrom("nvme0", j)).toMatchObject({ unsafeShutdowns: 67, powerCycles: 74, wearPct: 4, tempC: 41 });
   expect(driveFrom("sda", {})).toBeNull();
   const boot = (daysAgo: number, prev: string): string => JSON.stringify({ timeUnixNano: `${Math.floor((T0 - daysAgo * 86_400_000) / 1000)}000000000`, attributes: { event: "boot", previous_boot: prev } });
-  expect(bootHistory([boot(1, "unclean-idle"), boot(3, "clean-stop"), boot(30, "unclean-busy"), "junk"].join("\n"), T0)).toEqual({ boots: 2, unclean: 1 });
+  expect(bootHistory([boot(1, "unclean-idle"), boot(3, "clean-stop"), boot(30, "unclean-busy"), "junk"].join("\n"), T0)).toEqual({ boots: 2, unclean: 1, kinds: "unclean-idle 1" });
 });
 
 // @satisfies 033-FR-008
@@ -239,4 +239,28 @@ test("prop-readiness-round-trip", async () => {
 });
 test("prop-readiness-total", async () => {
   await property("prop-readiness-total", fc.jsonValue(), (j) => { const a = parseReadinessChange(j), b = parseReadinessStore(j); return (a.tag === "ok" || a.tag === "err") && (b.tag === "ok" || b.tag === "err"); });
+});
+
+// @satisfies 033-FR-002
+test("a restart nobody commanded with no new unsafe shutdown is said not to be a power cut", () => {
+  const old = facts({ at: iso(2), drives: [drive({ unsafeShutdowns: 67, powerCycles: 167 })] });
+  const now = facts({ drives: [drive({ unsafeShutdowns: 67, powerCycles: 168 })], uncleanBoots14d: 2, bootsSeen14d: 2, uncleanKinds: "unclean-idle 1, unclean-busy 1" });
+  const note = judgeFacts(now, [old]).components.find((c) => c.component === "power")?.signals.find((s) => s.id === "unclean-boots-14d")?.note ?? "";
+  expect(note).toContain("unclean-busy 1");
+  expect(note).toContain("not a power cut");
+  const cut = facts({ drives: [drive({ unsafeShutdowns: 69, powerCycles: 168 })], uncleanBoots14d: 2 });
+  expect(judgeFacts(cut, [old]).components.find((c) => c.component === "power")?.signals.find((s) => s.id === "unclean-boots-14d")?.note ?? "").not.toContain("not a power cut");
+});
+
+// @satisfies 033-FR-004
+test("a state held by hysteresis says so, in the note and in the banner", () => {
+  const at = "2026-12-25T00:00:00Z";
+  let t: Tracked = { state: "degraded", since: at, pending: null };
+  t = step(t, "ready", at).next;
+  expect(holdNote("ready", t)).toBe("held at degraded until 6 clean readings in a row (1 so far); the signals now say ready");
+  expect(holdNote("ready", { state: "ready", since: at, pending: null })).toBe("");
+  const r = judgeFacts(facts(), []);
+  const held = { ...r, overall: "degraded" as const, components: r.components.map((c) => (c.component === "clock-os" ? { ...c, state: "degraded" as const, trend: "falling" as const, note: holdNote("ready", t) } : c)) };
+  expect(bannerLine(held)).toContain("held at degraded until 6 clean readings");
+  expect(bannerLine(held)).toContain("clock-os degraded (recovering)");
 });

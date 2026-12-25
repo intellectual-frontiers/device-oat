@@ -11,7 +11,7 @@ import { openLedger } from "../ledger/ledger.ts";
 import { makeTelemetry } from "../otel/emit.ts";
 import { collectFacts } from "../readiness/facts.ts";
 import { judgeFacts } from "../readiness/judge.ts";
-import { type Change, type Tracked, step } from "../readiness/machine.ts";
+import { CONFIRM, type Change, type Tracked, step } from "../readiness/machine.ts";
 import { type Component, COMPONENTS, type ReadinessReport, type Seen, worstOf } from "../readiness/model.ts";
 import { bannerLine, changeLabel, changeOf, changeText, gaugesOf, oscalOf } from "../readiness/report.ts";
 import { BANNER_FILE, OSCAL_FILE, appendHistory, readHistory, readStore, writeAtomic, writeStore } from "../readiness/store.ts";
@@ -30,6 +30,13 @@ export const advance = (report: ReadinessReport, prev: Readonly<Partial<Record<C
   return { tracked, changes, overall: worstOf(COMPONENTS.flatMap((c) => { const t = tracked[c]; return t === undefined ? [] : [t.state]; })) };
 };
 
+/** Why a state differs from what the signals show now: the machine holds it until the change has been seen often enough. */
+export const holdNote = (observed: Seen, t: Tracked | undefined): string => {
+  if (t === undefined || t.state === observed || observed === "unknown" || t.state === "unknown") return "";
+  const p = t.pending;
+  return p === null ? `held at ${t.state}; the signals now say ${observed}` : `held at ${t.state} until ${CONFIRM[p.dir]} ${p.dir === "better" ? "clean" : "worse"} readings in a row (${p.count} so far); the signals now say ${observed}`;
+};
+
 const machineId = (): string => { try { return readFileSync("/etc/machine-id", "utf8").trim(); } catch { return "unknown"; } };
 
 // @satisfies 033-FR-009
@@ -41,7 +48,7 @@ export const readinessCommand = async (paths: Paths, o: ReadinessOptions): Promi
   const observed = judgeFacts(now, history);
   const { tracked, changes, overall } = advance(observed, store.components);
   // the report shows the states the machine stands by (after hysteresis), with what was observed beside it
-  const report: ReadinessReport = { ...observed, overall, components: observed.components.map((c) => ({ ...c, state: tracked[c.component]?.state ?? c.state })) };
+  const report: ReadinessReport = { ...observed, overall, components: observed.components.map((c) => ({ ...c, state: tracked[c.component]?.state ?? c.state, note: holdNote(c.state, tracked[c.component]) })) };
   appendHistory(dir, now);
   writeStore(dir, { recordVersion: 1, updatedAt: report.at, overall, components: tracked });
 
@@ -56,7 +63,7 @@ export const readinessCommand = async (paths: Paths, o: ReadinessOptions): Promi
       const evidence = (cs: readonly typeof report.components[number][]): string => cs.flatMap((c) => c.signals.filter((s) => s.state !== "ready")).map((s) => `${s.subject === "" ? "" : `${s.subject}: `}${s.note}`).join("; ");
       led.setReadiness([
         { component: "device", state: overall, since: report.at, observedAt: report.at, trend: "unknown", signalsJson: "[]", evidence: evidence(report.components) },
-        ...report.components.map((c) => ({ component: c.component, state: c.state, since: tracked[c.component]?.since ?? report.at, observedAt: report.at, trend: c.trend, signalsJson: JSON.stringify(c.signals), evidence: evidence([c]) })),
+        ...report.components.map((c) => ({ component: c.component, state: c.state, since: tracked[c.component]?.since ?? report.at, observedAt: report.at, trend: c.trend, signalsJson: JSON.stringify(c.signals), evidence: [evidence([c]), c.note ?? ""].filter((x) => x !== "").join("; ") })),
       ]);
     } finally { led.close(); }
   } catch { /* a ledger that cannot be written must not stop the other outputs */ }

@@ -42,7 +42,8 @@ export interface Signal {
 export type Trend = "rising" | "steady" | "falling" | "unknown";
 export const isTrend = (v: unknown): v is Trend => v === "rising" || v === "steady" || v === "falling" || v === "unknown";
 
-export interface ComponentVerdict { readonly component: Component; readonly state: Seen; readonly trend: Trend; readonly signals: readonly Signal[] }
+/** `note` says why the state differs from what the signals show now (a state held by hysteresis); empty when it does not. */
+export interface ComponentVerdict { readonly component: Component; readonly state: Seen; readonly trend: Trend; readonly signals: readonly Signal[]; readonly note?: string }
 
 export const READINESS_REPORT_VERSION = 1;
 export interface ReadinessReport {
@@ -99,4 +100,6 @@ export interface Facts {
   readonly firmwareErrors14d: number | null;
   readonly bootsSeen14d: number | null;
   readonly uncleanBoots14d: number | null;
+  /** How the unclean boots ended, as the boot ledger names them (for example `unclean-idle 1, unclean-busy 1`); absent in older readings. */
+  readonly uncleanKinds?: string;
 }

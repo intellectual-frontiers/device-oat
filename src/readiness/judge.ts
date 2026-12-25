@@ -85,7 +85,12 @@ const powerOf = (now: Facts, history: readonly Facts[]): Signal[] => {
     const state = rank(byCount) >= rank(byDelta) ? byCount : byDelta;
     out.push(sig("power", "unsafe-shutdowns", d.id, state, d.unsafeShutdowns, "count", `${d.unsafeShutdowns} unsafe shutdowns${d.powerCycles === null ? "" : ` in ${d.powerCycles} power cycles (${Math.round((share ?? 0) * 100)}%)`}${delta === null ? "" : `, ${delta} new in ${LIMITS.windowDays} days`}`));
   }
-  if (now.uncleanBoots14d !== null) out.push(sig("power", "unclean-boots-14d", "", byLimit(now.uncleanBoots14d, LIMITS.uncleanBoots14d.degraded, LIMITS.uncleanBoots14d.atRisk), now.uncleanBoots14d, "count", `${now.uncleanBoots14d} boots in 14 days followed a stop nobody commanded`));
+  if (now.uncleanBoots14d !== null) {
+    // a drive that saw no power loss while the machine restarted uncommanded points away from the mains: a hang, a watchdog or a panic
+    const seen = now.drives.map((d) => increase(now, history, (f) => driveOf(f, d.id)?.unsafeShutdowns ?? null));
+    const noPowerLoss = now.uncleanBoots14d > 0 && seen.length > 0 && seen.every((x) => x !== null) && seen.every((x) => x === 0);
+    out.push(sig("power", "unclean-boots-14d", "", byLimit(now.uncleanBoots14d, LIMITS.uncleanBoots14d.degraded, LIMITS.uncleanBoots14d.atRisk), now.uncleanBoots14d, "count", `${now.uncleanBoots14d} boots in 14 days followed a stop nobody commanded${now.uncleanKinds === undefined ? "" : ` (${now.uncleanKinds})`}${noPowerLoss ? `; the drive counted no new unsafe shutdown in ${LIMITS.windowDays} days, so the restarts were not a power cut (a hang, watchdog or panic)` : ""}`));
+  }
   if (now.bootsSeen14d !== null) out.push(sig("power", "boots-14d", "", byLimit(now.bootsSeen14d, LIMITS.boots14d.degraded, LIMITS.boots14d.atRisk), now.bootsSeen14d, "count", `${now.bootsSeen14d} boots in 14 days`));
   return out;
 };

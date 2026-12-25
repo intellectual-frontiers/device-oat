@@ -89,8 +89,8 @@ export const readinessChangeSchema: { readonly [k: string]: Json } = {
 /** The one line for the console and the SSH login (spec 033 FR-006). */
 // @satisfies 033-FR-006
 export const bannerLine = (r: ReadinessReport): string => {
-  const parts = r.components.map((c) => `${c.component} ${c.state}${c.trend === "rising" ? " (rising)" : ""}`);
-  const worst = r.components.filter((c) => c.state !== "ready" && c.state !== "unknown").map((c) => c.signals.filter((s) => s.state === c.state)[0]?.note).filter((x): x is string => x !== undefined);
+  const parts = r.components.map((c) => `${c.component} ${c.state}${c.trend === "rising" ? " (rising)" : c.trend === "falling" && c.note !== undefined && c.note !== "" ? " (recovering)" : ""}`);
+  const worst = r.components.filter((c) => c.state !== "ready" && c.state !== "unknown").map((c) => c.signals.filter((s) => s.state === c.state)[0]?.note ?? c.note).filter((x): x is string => x !== undefined && x !== "");
   return `device-ops readiness: ${r.overall.toUpperCase()} as of ${r.at.slice(0, 16)}Z | ${parts.join(" | ")}${worst.length === 0 ? "" : ` | because: ${worst.slice(0, 2).join("; ")}`}\n`;
 };
 
