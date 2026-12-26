@@ -25,7 +25,7 @@ const facts = (tls: TlsInfo = noTlsInfo) => ({ machineId: "m-1", deviceOpsVersio
 
 test("the ledger's tables, views and columns are exactly the catalog a reader is given", () => {
   const p = join(dir(), "ledger.db"); openLedger(p).close();
-  const found = querySql(p, "select name || ':' || type as id from sqlite_master where name like 'oat_%' and type in ('table','view') order by name").map((r) => r["id"]);
+  const found = querySql(p, "select name || ':' || type as id from sqlite_master where (name glob 'device_*' or name glob 'op_*') and type in ('table','view') order by name").map((r) => r["id"]);
   expect(found).toEqual(LEDGER_RELATIONS.map((r) => `${r.name}:${r.kind}`).sort());
   for (const rel of LEDGER_RELATIONS) {
     const cols = querySql(p, `select name from pragma_table_info('${rel.name}') where name <> 'id' order by cid`).map((c) => c["name"]);
@@ -43,11 +43,11 @@ test("views give the newest result, what fails now, and what evidence is missing
   writeFileSync(checks, [rec(ctl("r1", "firewall-active", "fail"), "1766534400000000000"), rec(ctl("r1", "aslr-on", "pass"), "1766534400000000000"), rec(ctl("r2", "firewall-active", "pass"), "1766620800000000000"), rec(ctl("r2", "aslr-on", "unknown"), "1766620800000000000")].join("\n") + "\n");
   writeFileSync(snaps, [rec({ event: "osquery.snapshot", query: "accounts", "run.id": "r1", rows: 4, data: "[]" }), rec({ event: "osquery.snapshot", query: "accounts", "run.id": "r2", rows: 5, data: "[]" }, "1766620800000000000"), rec({ event: "osquery.snapshot", query: "password_aging", "run.id": "r2", rows: 2, data: "[]" }, "1766620800000000000")].join("\n") + "\n");
   ingestEvidence(db, checks, snaps, facts());
-  expect(querySql(db, "select control_id, run_id, result from oat_controls_latest order by control_id")).toEqual([{ control_id: "aslr-on", run_id: "r2", result: "unknown" }, { control_id: "firewall-active", run_id: "r2", result: "pass" }]);
-  expect(querySql(db, "select control_id from oat_failing")).toEqual([{ control_id: "aslr-on" }]);
-  expect(querySql(db, "select rows, last_at is not null as seen from oat_coverage where kind='snapshot' and name='accounts'")).toEqual([{ rows: 5, seen: 1 }]);
-  expect(querySql(db, "select count(*) as n from oat_coverage where kind='snapshot' and name='password_aging' and last_at is not null")).toEqual([{ n: 1 }]);
-  const missing = querySql(db, "select kind, name from oat_coverage where last_at is null");
+  expect(querySql(db, "select control_id, run_id, result from device_controls_latest order by control_id")).toEqual([{ control_id: "aslr-on", run_id: "r2", result: "unknown" }, { control_id: "firewall-active", run_id: "r2", result: "pass" }]);
+  expect(querySql(db, "select control_id from device_failing")).toEqual([{ control_id: "aslr-on" }]);
+  expect(querySql(db, "select rows, last_at is not null as seen from device_coverage where kind='snapshot' and name='accounts'")).toEqual([{ rows: 5, seen: 1 }]);
+  expect(querySql(db, "select count(*) as n from device_coverage where kind='snapshot' and name='password_aging' and last_at is not null")).toEqual([{ n: 1 }]);
+  const missing = querySql(db, "select kind, name from device_coverage where last_at is null");
   expect(missing.length).toBe(baseline.length - 2 + Object.keys(queryCriteria).length - 2);
   expect(missing.some((m) => m["kind"] === "control" && m["name"] === "disk-encryption")).toBe(true);
 });
@@ -56,10 +56,10 @@ test("meta is written with the evidence, replaced rather than doubled, and says 
   const d = dir(), db = join(d, "ledger.db"), none = join(d, "none.jsonl");
   const tls = tlsInfoOf(makeCert(), null);
   ingestEvidence(db, none, none, facts(tls)); ingestEvidence(db, none, none, facts(tls));
-  const m = Object.fromEntries(querySql(db, "select key, value from oat_meta").map((r) => [String(r["key"]), String(r["value"])]));
+  const m = Object.fromEntries(querySql(db, "select key, value from device_meta").map((r) => [String(r["key"]), String(r["value"])]));
   expect(m["ledger_contract_version"]).toBe(String(LEDGER_CONTRACT_VERSION)); expect(m["machine_id"]).toBe("m-1"); expect(m["tls_fingerprint_sha256"]).toBe(tls.fingerprintSha256);
   expect(Object.keys(m).length).toBe(metaRows(facts(), "t").length + 3);   // plus the three keys of the last compaction
-  expect(querySql(db, "select count(*) as n from oat_expected")).toEqual([{ n: expectedRows().length }]);
+  expect(querySql(db, "select count(*) as n from device_expected")).toEqual([{ n: expectedRows().length }]);
 });
 
 test("a certificate rotation is told with the fingerprint it replaced, and only for the certificate it names", () => {
@@ -77,7 +77,7 @@ test("a fleet mail announces the database with a typed record a reader can parse
   expect(parsed.tag).toBe("ok");
   const a = parseAnnouncement(m.data["deviceQuery"]);
   expect(a).toEqual({ tag: "ok", value: announcementOf("box-01", "10.0.0.5", tls) });
-  if (a.tag === "ok") { expect(a.value.ledgerRelations).toContain("oat_controls_latest"); expect(a.value.ledgerRelations).not.toContain("oat_snapshots_restricted"); expect(a.value.ledgerRestrictedRelations).toEqual(["oat_snapshots_restricted"]); expect(a.value.ledgerContractVersion).toBe(LEDGER_CONTRACT_VERSION); }
+  if (a.tag === "ok") { expect(a.value.ledgerRelations).toContain("device_controls_latest"); expect(a.value.ledgerRelations).not.toContain("device_snapshots_restricted"); expect(a.value.ledgerRestrictedRelations).toEqual(["device_snapshots_restricted"]); expect(a.value.ledgerContractVersion).toBe(LEDGER_CONTRACT_VERSION); }
   expect(JSON.stringify(m)).not.toContain("password\":");
   expect(JSON.stringify(fleetMessageSchema)).toContain(JSON.stringify(announcementSchema));
 });
@@ -102,11 +102,11 @@ test("db-access is one typed record that round-trips and is refused when the log
   expect(parseDbAccess({ ...a, recordVersion: 9 }).tag).toBe("err");
 });
 
-test("a sent or refused mail is written to oat_emails, so the ledger and the acceptance test can tell what was mailed", () => {
+test("a sent or refused mail is written to device_emails, so the ledger and the acceptance test can tell what was mailed", () => {
   if (process.getuid?.() === 0) return;   // the writer refuses to run as root
   const d = dir(); openLedger(join(d, "ledger.db")).close();
   expect(recordEmail(d, "READY | box", "sent")).toBe(true); expect(recordEmail(d, "BAD | box", "rejected")).toBe(true);
-  expect(querySql(join(d, "ledger.db"), "select subject, status from oat_emails order by id")).toEqual([{ subject: "READY | box", status: "sent" }, { subject: "BAD | box", status: "rejected" }]);
+  expect(querySql(join(d, "ledger.db"), "select subject, status from device_emails order by id")).toEqual([{ subject: "READY | box", status: "sent" }, { subject: "BAD | box", status: "rejected" }]);
 });
 
 test("the reader password is replaced and nothing else in pgdbp.env changes", () => {
@@ -120,14 +120,14 @@ test("the reader password is replaced and nothing else in pgdbp.env changes", ()
 
 test("old evidence is thinned to one row a day and never to nothing, newer evidence stays whole, and a second pass removes nothing", () => {
   const p = join(dir(), "ledger.db"), l = openLedger(p), now = new Date("2026-12-24T00:00:00Z");
-  const ins = l.db.query("INSERT INTO oat_snapshots (run_id, at, query_name, soc2, row_count, rows_json) VALUES (?, ?, ?, '', 1, '[]')");
+  const ins = l.db.query("INSERT INTO device_snapshots (run_id, at, query_name, soc2, row_count, rows_json) VALUES (?, ?, ?, '', 1, '[]')");
   ins.run("a", "2025-01-01T01:00:00Z", "accounts"); ins.run("b", "2025-01-01T09:00:00Z", "accounts"); ins.run("c", "2025-01-02T09:00:00Z", "accounts");
   ins.run("d", "2026-12-01T01:00:00Z", "accounts"); ins.run("e", "2026-12-01T09:00:00Z", "accounts");
   expect(compactEvidence(l.db, now)).toBe(1);
   expect(compactEvidence(l.db, now)).toBe(0);
   l.close();
-  expect(querySql(p, "select run_id from oat_snapshots order by at").map((r) => r["run_id"])).toEqual(["a", "c", "d", "e"]);
-  expect(querySql(p, "select value from oat_meta where key = 'evidence_full_days'")).toEqual([{ value: "400" }]);
+  expect(querySql(p, "select run_id from device_snapshots order by at").map((r) => r["run_id"])).toEqual(["a", "c", "d", "e"]);
+  expect(querySql(p, "select value from device_meta where key = 'evidence_full_days'")).toEqual([{ value: "400" }]);
 });
 
 test("the estate block of status counts what fails now and parses back", () => {
@@ -143,11 +143,11 @@ test("the estate block of status counts what fails now and parses back", () => {
   expect(parseDeviceStatus({ ...st, recordVersion: 7 }).tag).toBe("err");
 });
 
-test("oat_coverage never serves an empty rows value, so a reader can type the column as an integer", () => {
+test("device_coverage never serves an empty rows value, so a reader can type the column as an integer", () => {
   const d = dir(), checks = join(d, "c.jsonl"), snaps = join(d, "s.jsonl"), db = join(d, "ledger.db");
   writeFileSync(checks, ""); writeFileSync(snaps, "");
   ingestEvidence(db, checks, snaps, facts());
-  const rows = querySql(db, "select rows from oat_coverage");
+  const rows = querySql(db, "select rows from device_coverage");
   expect(rows.length).toBeGreaterThan(0);
   expect(rows.every((r) => r["rows"] === 0)).toBe(true);
 });

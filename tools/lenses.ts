@@ -27,7 +27,7 @@ export const renderDecisions = (): string => {
 };
 
 export const renderOntology = (): string => {
-  const out = [`<!-- ${MARKER} from model/ontology.ts. Do not edit by hand. -->`, "# Ontology", "", "The device-oat domain. Each concept names the code type that implements it; `bun run ontology` fails when the two disagree.", ""];
+  const out = [`<!-- ${MARKER} from model/ontology.ts. Do not edit by hand. -->`, "# Ontology", "", "The device-ops domain. Each concept names the code type that implements it; `bun run ontology` fails when the two disagree.", ""];
   const name = new Map<string, string>(concepts.map((c) => [c.id, c.name]));
   for (const c of concepts) {
     out.push(`## ${c.name}`, "", c.definition, "", `- id: \`${c.id}\``, `- source: ${c.source}`, `- code: ${c.code === null ? "not a code type" : `\`${c.code.type}\` in \`${c.code.module}\``}`);
@@ -96,7 +96,7 @@ export const renderRoadmap = (): string => {
     { kind: "heading", level: 2, text: "Baselines that may only shrink" },
     { kind: "bullets", items: [`${unbound.length} requirements not yet bound to code (\`model/requirements.ts\`, \`bun run bind\`)`, `${lint} lint violations in ${lintBaseline.length} file and rule pairs (\`model/lint.ts\`, \`bun run lint\`)`, `${survivors.length} mutation survivors (\`model/mutation.ts\`, \`bun run mutate\`)`] },
     { kind: "heading", level: 2, text: "Not done" },
-    { kind: "bullets", items: ["Real-hardware validation of `device-oat live` and the stick (temperatures, USB boot, the 4X4 freeze).", "Secure Boot documentation.", "The Spec Kit working files `plan.md` and `tasks.md` of specs 001 to 005 are still Markdown."] },
+    { kind: "bullets", items: ["Real-hardware validation of `device-ops live` and the stick (temperatures, USB boot, the 4X4 freeze).", "Secure Boot documentation.", "The Spec Kit working files `plan.md` and `tasks.md` of specs 001 to 005 are still Markdown."] },
   ];
   return `<!-- ${MARKER} from tools/lenses.ts and the model. Do not edit by hand. -->\n${renderBlocks(blocks)}`;
 };
@@ -133,7 +133,7 @@ const gen = (root: string): void => { for (const l of lenses) { const p = join(r
 const check = async (): Promise<number> => {
   const listed = (await $`git ls-files -co --exclude-standard`.text()).split("\n").filter((f) => f !== "" && existsSync(f));
   const generated = new Set(lenses.map((l) => l.path));
-  const work = mkdtempSync(join(tmpdir(), "oat-lens-"));
+  const work = mkdtempSync(join(tmpdir(), "dops-lens-"));
   try {
     for (const f of listed) if (!generated.has(f)) { const to = join(work, f); mkdirSync(dirname(to), { recursive: true }); cpSync(f, to); }
     symlinkSync(join(process.cwd(), "node_modules"), join(work, "node_modules"));

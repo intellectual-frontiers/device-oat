@@ -105,13 +105,13 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case undefined: case "help": case "--help": case "-h": return { tag: "help" };
     case "version": case "--version": return { tag: "version" };
     case "interrogate": return { tag: "interrogate", email: !rest.includes("--no-email") };
-    case "test": { const d = flag("--depth"); return { tag: "test", depth: d === "fast" || d === "quick" || d === "moderate" || d === "thorough" || d === "standard" ? d : "fast", full: flag("--load") === "full" }; }
+    case "burn-in": { const d = flag("--depth"); return { tag: "test", depth: d === "fast" || d === "quick" || d === "moderate" || d === "thorough" || d === "standard" ? d : "fast", full: flag("--load") === "full" }; }
     case "simtemp": return { tag: "simtemp", value: rest[0] ?? "off" };
     case "wipe-test": return { tag: "wipe-test", disk: rest[0] ?? "", confirmSerial: flag("--confirm") };
     case "status": return { tag: "status", json: rest.includes("--json") };
     case "enroll": return { tag: "enroll", json: rest.includes("--json") };
     case "bundle": return { tag: "bundle" };
-    case "acceptance-vm": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
+    case "vm-check": return { tag: "acceptance-vm", json: rest.includes("--json"), systemFaults: !rest.includes("--no-system-faults"), force: rest.includes("--force") };
     case "weekly": return { tag: "weekly" };
     case "soak": return { tag: "soak", now: rest.includes("--now") };
     case "upgrade": return { tag: "upgrade", check: rest.includes("--check"), version: flag("--version") };
@@ -132,8 +132,8 @@ export const parseArgs = (argv: readonly string[]): Command => {
     case "firmware-facts": return { tag: "firmware-facts" };
     case "comply": return { tag: "comply" };
     case "rehearse": return { tag: "rehearse" };
-    case "readiness-drill": return { tag: "readiness-drill", mail: !rest.includes("--no-mail") };
-    case "readiness": return { tag: "readiness", json: rest.includes("--json"), oscal: rest.includes("--oscal"), banner: rest.includes("--banner"), mail: !rest.includes("--no-mail") };
+    case "op-readiness-drill": return { tag: "readiness-drill", mail: !rest.includes("--no-mail") };
+    case "op-readiness": return { tag: "readiness", json: rest.includes("--json"), oscal: rest.includes("--oscal"), banner: rest.includes("--banner"), mail: !rest.includes("--no-mail") };
     case "comply-ingest": return { tag: "comply-ingest" };
     case "evidence": return { tag: "evidence" };
     case "forensics": return { tag: "forensics", sub: rest[0] ?? "check" };
@@ -149,34 +149,34 @@ export const parseArgs = (argv: readonly string[]): Command => {
   }
 };
 
-const HELP_OAT = `device-ops oat: acceptance tests for a machine
+const HELP_TESTS = `device-ops: tests, evidence and operational readiness of a machine
 
-  device-ops oat interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
-  device-ops oat test [--depth fast|quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
-  device-ops oat wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
-  device-ops oat simtemp <C|off>            TEST ONLY: simulate a CPU temperature to exercise the heat governor
-  device-ops oat acceptance-vm [--json]     FAST functional check of the software on a VM (not a hardware verdict; refuses on physical machines)
-  device-ops oat firmware check|ensure [--flash]  firmware behind? check reads only; ensure installs through safety gates or emails how (spec 011)
-  device-ops oat soak                       the long second-tier test, run at night by cron after a fast test left a marginal machine (does nothing otherwise)
-  device-ops oat weekly                     the moderate read-only check that cron runs every week and emails
-  device-ops oat top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
-  device-ops oat status [--json]            the latest run, in brief (JSON for scripts and AI assistants)
-  device-ops oat bundle                     tar.gz of reports, logs, ledger, journal, metrics on stdout
-  device-ops oat logs [-f]                  messages from the controller and collector (live with -f)
-  device-ops oat sql "<select ...>"         query the ledger (runs, findings, components, emails, flight) as JSON
-  device-ops oat rules [run-id]             verdict rules as SQL: rows appear only for what is wrong, each with its rerunnable query
-  device-ops oat drift                      compare the parts now with the accepted parts list
-  device-ops oat live                       compare this machine with what the records say it is (read-only, never fixes)
-  device-ops oat report [run-id]            print a saved report
-  device-ops oat readiness-drill [--no-mail]   raise a synthetic fault in a scratch folder and prove the alarm path: state machine, banner, ledger, OSCAL, mail (spec 033 FR-021)
-  device-ops oat rehearse   note the running daemons before a reboot rehearsal; the next readiness run after the boot compares (spec 033 FR-015)
-  device-ops oat readiness [--json|--oscal|--banner] [--no-mail]   continuous operational readiness (CORS): state of power, storage, memory, cpu-thermal, network, clock-os and firmware; mails on a change (spec 033)
-  device-ops oat comply                     compliance evidence as OpenTelemetry records (root; daily by a timer)
-  device-ops oat comply-ingest              put that evidence into the ledger (tables oat_controls, oat_snapshots) so SQL can ask for it
+  device-ops interrogate [--no-email]   read-only inventory and health check; safe on a machine in service
+  device-ops burn-in [--depth fast|quick|moderate|standard|thorough] [--load full]   memory, CPU and disk read tests with heat protection
+  device-ops wipe-test <disk> --confirm <serial>      destructive wipe and surface test of a non-system disk (in progress)
+  device-ops simtemp <C|off>            TEST ONLY: simulate a CPU temperature to exercise the heat governor
+  device-ops vm-check [--json]     FAST functional check of the software on a VM (not a hardware verdict; refuses on physical machines)
+  device-ops firmware check|ensure [--flash]  firmware behind? check reads only; ensure installs through safety gates or emails how (spec 011)
+  device-ops soak                       the long second-tier test, run at night by cron after a fast test left a marginal machine (does nothing otherwise)
+  device-ops weekly                     the moderate read-only check that cron runs every week and emails
+  device-ops top [--once] [--ascii]     live full-screen view (console and SSH); q quits, the test is never affected
+  device-ops status [--json]            the latest run, in brief (JSON for scripts and AI assistants)
+  device-ops bundle                     tar.gz of reports, logs, ledger, journal, metrics on stdout
+  device-ops logs [-f]                  messages from the controller and collector (live with -f)
+  device-ops sql "<select ...>"         query the ledger (runs, findings, components, emails, flight) as JSON
+  device-ops rules [run-id]             verdict rules as SQL: rows appear only for what is wrong, each with its rerunnable query
+  device-ops drift                      compare the parts now with the accepted parts list
+  device-ops live                       compare this machine with what the records say it is (read-only, never fixes)
+  device-ops report [run-id]            print a saved report
+  device-ops op-readiness-drill [--no-mail]   raise a synthetic fault in a scratch folder and prove the alarm path: state machine, banner, ledger, OSCAL, mail (spec 033 FR-021)
+  device-ops rehearse   note the running daemons before a reboot rehearsal; the next readiness run after the boot compares (spec 033 FR-015)
+  device-ops op-readiness [--json|--oscal|--banner] [--no-mail]   operational readiness: state of power, storage, memory, cpu-thermal, network, clock-os and firmware; mails on a change (spec 033)
+  device-ops comply                     compliance evidence as OpenTelemetry records (root; daily by a timer)
+  device-ops comply-ingest              put that evidence into the ledger (tables device_controls, device_snapshots) so SQL can ask for it
   device-ops version                    the version of this program
 `;
 
-const HELP_OPS = `device-ops: set up, keep and test a machine (the acceptance tests are the commands of device-ops oat)
+const HELP_OPS = `device-ops: set up and keep a machine
 
   sudo device-ops install [--from DIR] [--account NAME] [--group G] [--home DIR]   set up the one account (default s-device-ops, its own group, /home/NAME), its directories and pinned sudo rules; uninstall removes them
   sudo device-ops ensure [--from DIR]   use the osquery and OpenTelemetry collector that are there or install them device-wide; install or upgrade device-query in /opt/device-query and device-ops in the account's home; write the units
@@ -201,21 +201,15 @@ const stateLine = (f: string): string => {
 };
 const latestRun = (runs: string): string | null => { try { return readdirSync(runs).sort().at(-1) ?? null; } catch { return null; } };
 
-/** The commands that are top level `device-ops` commands; every other command is an acceptance test, run as `device-ops oat <command>`. `help`, `version` and `unknown` are both. */
-const OPS_TAGS: ReadonlySet<string> = new Set(["enroll", "install", "uninstall", "ensure", "root", "upgrade", "upgrade-packages", "sudoers", "login-watch", "logins", "selfcheck", "otel", "otel-config", "paths"]);
-const BOTH_TAGS: ReadonlySet<string> = new Set(["help", "version", "unknown"]);
-
 export const main = async (argv: readonly string[]): Promise<number> => {
-  const oat = argv[0] === "oat";
-  const cmd = parseArgs(oat ? argv.slice(1) : argv);
-  if (!BOTH_TAGS.has(cmd.tag) && OPS_TAGS.has(cmd.tag) === oat) { console.error(oat ? `${argv[1] ?? ""} is a top level command: run it as \`device-ops ${argv.slice(1).join(" ")}\`` : `${argv[0] ?? ""} is an acceptance test: run it as \`device-ops oat ${argv.join(" ")}\``); return 2; }
+  const cmd = parseArgs(argv);
   const program = "device-ops";
   const paths = defaultPaths();
   if ((cmd.tag === "status" || cmd.tag === "report" || cmd.tag === "logs") && existsSync(paths.var)) { try { readdirSync(paths.var); } catch { console.error("device-ops: cannot read /var/device-ops as this user. Use: sudo device-ops " + cmd.tag + "  (or join the adm group)"); return 3; } }
   switch (cmd.tag) {
-    case "help": console.log(oat ? HELP_OAT : `${HELP_OPS}\n${HELP_OAT}`); return 0;
+    case "help": console.log(`${HELP_TESTS}\n${HELP_OPS}`); return 0;
     case "version": console.log(`${program} ${VERSION}`); return 0;
-    case "unknown": console.error(`unknown command: ${cmd.given}\n\n${HELP_OPS}\n${HELP_OAT}`); return 2;
+    case "unknown": console.error(`unknown command: ${cmd.given}\n\n${HELP_TESTS}\n${HELP_OPS}`); return 2;
     case "paths": console.log(JSON.stringify(paths, null, 2)); return 0;
     case "enroll": {   // no secret in it: the reader password stays behind `root db-access`
       const ctx = captureCtx(), loaded = loadViews(VIEWS_DIR);
@@ -255,7 +249,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     }
     case "firmware": {
       const cfg = loadConfig(paths.config);
-      return firmware(cmd.sub, cfg.firmwareAutoUpdate, async (subject, body) => { await Bun.spawn([process.argv[0] ?? "device-ops", "oat", "notify", subject, body], { stdout: "inherit", stderr: "inherit" }).exited; }, cmd.flash);
+      return firmware(cmd.sub, cfg.firmwareAutoUpdate, async (subject, body) => { await Bun.spawn([process.argv[0] ?? "device-ops", "notify", subject, body], { stdout: "inherit", stderr: "inherit" }).exited; }, cmd.flash);
     }
     case "forensics": return forensicsMain(cmd.sub);
     case "comply-ingest": { const r = ingestEvidence(join(paths.var, "ledger.db"), checksFile, snapshotFile); console.log(`ledger: ${r.controls} new control results, ${r.snapshots} new snapshots`); return 0; }
@@ -263,7 +257,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "rehearse": { const p = await noteRehearsal(paths.var, new Date().toISOString(), (readFileSync("/proc/sys/kernel/random/boot_id", "utf8")).trim()); console.log(`rehearsal noted: ${p.daemons.length} daemons are running and enabled`); return 0; }
     case "readiness": return readinessCommand(paths, { json: cmd.json, oscal: cmd.oscal, banner: cmd.banner, mail: cmd.mail, telemetryEndpoint: "http://127.0.0.1:4318" });
     case "comply": {
-      if (process.getuid?.() !== 0) { console.error("run as root (it reads /etc/shadow and sshd settings): sudo device-ops oat comply"); return 1; }
+      if (process.getuid?.() !== 0) { console.error("run as root (it reads /etc/shadow and sshd settings): sudo device-ops comply"); return 1; }
       const r = await comply();
       console.log(`compliance run ${r.runId}: ${r.pass} pass, ${r.fail} fail, ${r.unknown} unknown; ${r.snapshotQueries} osquery snapshots`);
       for (const x of r.results.filter((y) => y.result !== "pass")) console.log(`  ${x.result.toUpperCase()} ${x.check.id}: ${x.check.title} -> ${x.check.remediation}`);
@@ -290,7 +284,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       renameSync(`${UPGRADE_SUDOERS_PATH}.new`, UPGRADE_SUDOERS_PATH); console.log(`${cmd.allowUpgrade} may now run, without a password: ${fleetVerbs.map((v) => `sudo -n ${ROOT_BIN} root ${v}`).join("; ")}`); return 0;
     }
     case "root": return rootCommand(paths, cmd.verb,
-      async () => { spawn(BIN, ["oat", "soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },);
+      async () => { spawn(BIN, ["soak", "--now"], { detached: true, stdio: "ignore" }).unref(); console.log("the soak was started in the background; its verdict comes by mail"); return 0; },);
     case "selfcheck": return selfcheckCommand(paths);
     case "tools": {
       if (cmd.cron) { const r = spawnSync(process.execPath, ["tools"], { env: { PATH: "/usr/bin:/bin" }, encoding: "utf8" }); console.log(`as cron starts it (PATH=/usr/bin:/bin):\n${r.stdout}`); return r.status ?? 1; }   // read-only proof that scheduled jobs find their tools
@@ -312,7 +306,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
     case "simtemp": {   // TEST ONLY: pretend the CPU is this hot (any run that used it says SIMULATED in its report and mail)
       const f = join(paths.var, "simtemp");
       if (cmd.value === "off") { try { rmSync(f, { force: true }); } catch { /* none */ } console.log("simulated temperature off"); return 0; }
-      if (!Number.isFinite(Number(cmd.value))) { console.error("usage: device-ops oat simtemp <celsius|off>"); return 2; }
+      if (!Number.isFinite(Number(cmd.value))) { console.error("usage: device-ops simtemp <celsius|off>"); return 2; }
       writeFileSync(f, cmd.value); console.log(`simulated CPU temperature ${cmd.value} C (TEST ONLY; reports will say SIMULATED)`); return 0;
     }
     case "top": return runTop({ once: cmd.once, kiosk: cmd.kiosk, ascii: cmd.ascii, view: "main" });
@@ -337,7 +331,7 @@ export const main = async (argv: readonly string[]): Promise<number> => {
         `temperature ${sh("sensors 2>/dev/null | grep -Ei 'Package id 0|Tctl|Core 0' | head -2 | tr -s ' ' | paste -sd,") || "no sensor"}`,
         `services    collector=${sh("systemctl is-active otelcol-contrib")}  ssh=${sh("systemctl is-active ssh")}`,
         `email       ${existsSync(paths.mailConf) ? "mail.conf present" : "NO mail.conf (key removed or never installed)"}; waiting to send: ${pending(paths.var).length}`,
-        `final       ${existsSync(join(paths.var, "final.txt")) ? "saved: run device-ops oat report" : "not yet"}`,
+        `final       ${existsSync(join(paths.var, "final.txt")) ? "saved: run device-ops report" : "not yet"}`,
       ];
       console.log(lines.join("\n")); return 0;
     }
@@ -349,33 +343,33 @@ export const main = async (argv: readonly string[]): Promise<number> => {
       return sent === "sent" ? 0 : 1;
     }
     case "sql": {
-      try { console.log(JSON.stringify(querySql(join(paths.var, "ledger.db"), cmd.query), null, 2)); return 0; } catch (e: unknown) { console.error(existsSync(join(paths.var, "ledger.db")) ? `device-ops oat sql: ${e instanceof Error ? e.message : String(e)}` : "device-ops oat sql: no ledger yet (it is created by the first test run)"); return 2; }
+      try { console.log(JSON.stringify(querySql(join(paths.var, "ledger.db"), cmd.query), null, 2)); return 0; } catch (e: unknown) { console.error(existsSync(join(paths.var, "ledger.db")) ? `device-ops sql: ${e instanceof Error ? e.message : String(e)}` : "device-ops sql: no ledger yet (it is created by the first test run)"); return 2; }
     }
     case "rules": {
       const led = join(paths.var, "ledger.db");
       let runId = cmd.runId;
-      try { runId ??= String(querySql(led, "select run_id from oat_runs order by started_at desc limit 1")[0]?.["run_id"] ?? ""); } catch { /* no ledger */ }
+      try { runId ??= String(querySql(led, "select run_id from device_runs order by started_at desc limit 1")[0]?.["run_id"] ?? ""); } catch { /* no ledger */ }
       if (runId === null || runId === "") { console.log("no run in the ledger yet"); return 1; }
       let bad = 0;
       for (const rule of RULES) {
         let rows: readonly Record<string, unknown>[] = [];
         try { rows = querySql(led, rule.sql(runId)); } catch (e: unknown) { console.log(`ERROR  ${rule.name}: ${e instanceof Error ? e.message : String(e)}`); bad++; continue; }
         if (rows.length === 0) console.log(`ok     ${rule.name}`);
-        else { bad += rule.severity === "fail" ? 1 : 0; console.log(`${rule.severity.toUpperCase().padEnd(6)} ${rule.name}: ${rule.why}\n       rerun: device-ops oat sql "${rule.sql(runId)}"\n${rows.map((r) => `       ${JSON.stringify(r)}`).join("\n")}`); }
+        else { bad += rule.severity === "fail" ? 1 : 0; console.log(`${rule.severity.toUpperCase().padEnd(6)} ${rule.name}: ${rule.why}\n       rerun: device-ops sql "${rule.sql(runId)}"\n${rows.map((r) => `       ${JSON.stringify(r)}`).join("\n")}`); }
       }
       return bad === 0 ? 0 : 1;
     }
     case "live": {
-      const lines = await readLive(realHost(process.env["DEVICE_OAT_ROOT"] ?? "/"), expectations);
+      const lines = await readLive(realHost(process.env["DEVICE_OPS_ROOT"] ?? "/"), expectations);
       for (const l of lines) console.log(`${l.outcome.kind === "agrees" ? "ok      " : l.outcome.kind === "skipped" ? "skipped " : "DIFFERS "}${l.expectation.id}: ${l.expectation.words}: ${describe(l.outcome)}  [${l.expectation.source}]`);
       const diff = differences(lines);
       console.log(diff.length === 0 ? "the machine agrees with the records" : `${diff.length} difference${diff.length === 1 ? "" : "s"} from the records; nothing was changed`);
       return diff.length === 0 ? 0 : 1;
     }
     case "drift": {
-      if (process.getuid?.() !== 0) { console.error("device-ops oat drift needs root (memory modules are read from the firmware tables): run  sudo device-ops oat drift"); return 3; }
+      if (process.getuid?.() !== 0) { console.error("device-ops drift needs root (memory modules are read from the firmware tables): run  sudo device-ops drift"); return 3; }
       let accepted: readonly Record<string, unknown>[] = [];
-      try { accepted = querySql(join(paths.var, "ledger.db"), "select kind, component_id, detail from oat_components where phase='accepted' and run_id=(select max(run_id) from oat_components where phase='accepted')"); } catch { /* no ledger */ }
+      try { accepted = querySql(join(paths.var, "ledger.db"), "select kind, component_id, detail from device_components where phase='accepted' and run_id=(select max(run_id) from device_components where phase='accepted')"); } catch { /* no ledger */ }
       if (accepted.length === 0) { console.log("no accepted parts list yet: it is recorded when a test run ends in a reuse verdict"); return 1; }
       const now = await snapshot();
       const acc = accepted.map((r) => ({ kind: String(r["kind"]), id: String(r["component_id"]), detail: String(r["detail"]) }));

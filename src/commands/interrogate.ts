@@ -1,4 +1,4 @@
-/** `device-ops oat interrogate`: the safe, read-only inventory + health check. Never erases or writes to a disk. */
+/** `device-ops interrogate`: the safe, read-only inventory + health check. Never erases or writes to a disk. */
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { celsius, newRunId, type RunId } from "../core/brand.ts";
@@ -39,7 +39,7 @@ export const interrogate = async (paths: Paths, opts: { readonly telemetryEndpoi
   mkdirSync(dir, { recursive: true });
   const inventory = await collectInventory();
   const t = makeTelemetry({ endpoint: opts.telemetryEndpoint, spoolPath: join(paths.otel, "spool.jsonl"), machineId: inventory.machineId, runId });
-  return t.span("interrogate", { "device.oat.kind": "interrogate" }, async () => {
+  return t.span("interrogate", { "device.ops.kind": "interrogate" }, async () => {
     await t.log("INFO", "interrogation started", { machine: inventory.machineId });
     const ids = await collectDisks();
     const disks: DiskEvidence[] = [];
@@ -55,8 +55,8 @@ export const interrogate = async (paths: Paths, opts: { readonly telemetryEndpoi
     if (thermal !== null) await t.gauge("cpu.temperature", thermal.peak, { sensor: thermal.peakSensor }, "Cel");
     const evidence: Evidence = {
       runId, scope: "interrogate", inventory, disks,
-      memory: { tag: "not-run", why: "interrogate is read-only; use `device-ops oat test`" },
-      cpu: { tag: "not-run", why: "interrogate is read-only; use `device-ops oat test`" },
+      memory: { tag: "not-run", why: "interrogate is read-only; use `device-ops burn-in`" },
+      cpu: { tag: "not-run", why: "interrogate is read-only; use `device-ops burn-in`" },
       thermal, kernel: await kernelHealth(),
     };
     const report = evaluate(evidence);

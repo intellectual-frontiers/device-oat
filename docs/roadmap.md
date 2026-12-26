@@ -6,7 +6,6 @@ Generated from the model: every item is a check, baseline or requirement that th
 ## Checks named but not built
 
 - Everything observable with OpenTelemetry: a check that every command emits spans, metrics and logs
-- Open core, SQL first: the portable table names: ledger tables renamed from oat_* to device_oat_*, plus device_ops_* and otel_* (spec 026 FR-004)
 - Language: a check that every switch over a union is exhaustive and ends in never
 
 ## Baselines that may only shrink
@@ -17,6 +16,6 @@ Generated from the model: every item is a check, baseline or requirement that th
 
 ## Not done
 
-- Real-hardware validation of `device-oat live` and the stick (temperatures, USB boot, the 4X4 freeze).
+- Real-hardware validation of `device-ops live` and the stick (temperatures, USB boot, the 4X4 freeze).
 - Secure Boot documentation.
 - The Spec Kit working files `plan.md` and `tasks.md` of specs 001 to 005 are still Markdown.

@@ -19,7 +19,7 @@ const release = (version: string, served: string, digestOf = served, withDigest 
   return { json: enc(json), asset: enc(served), name };
 };
 const box = (current = "0.35.0") => {
-  const root = mkdtempSync(join(tmpdir(), "oat-box-")); const paths = pathsFor(root);
+  const root = mkdtempSync(join(tmpdir(), "dops-box-")); const paths = pathsFor(root);
   mkdirSync(join(paths.opt, "bin"), { recursive: true }); mkdirSync(paths.etc, { recursive: true }); mkdirSync(paths.var, { recursive: true });
   writeFileSync(join(paths.opt, "bin/device-ops"), `old-${current}`); chmodSync(join(paths.opt, "bin/device-ops"), 0o755);
   return paths;

@@ -1,5 +1,5 @@
 /**
- * `device-ops oat readiness` (spec 033 FR-009): read, judge, step the state machine, store, and emit everything (ledger, banner, OpenTelemetry, OSCAL, mail on a change).
+ * `device-ops op-readiness` (spec 033 FR-009): read, judge, step the state machine, store, and emit everything (ledger, banner, OpenTelemetry, OSCAL, mail on a change).
  *
  * @module
  */
@@ -46,7 +46,7 @@ const machineId = (): string => { try { return readFileSync("/etc/machine-id", "
 // @satisfies 033-FR-010
 export const readinessCommand = async (paths: Paths, o: ReadinessOptions): Promise<number> => {
   const dir = paths.var;
-  const base = await collectFacts(process.env["DEVICE_OAT_ROOT"] ?? "/");
+  const base = await collectFacts(process.env["DEVICE_OPS_ROOT"] ?? "/");
   const history = readHistory(dir), store = readStore(dir);
   // the probes exercise the machine a little; each learns its own normal in the first week
   let baseline = readBaseline(dir);

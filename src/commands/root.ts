@@ -21,7 +21,7 @@ export const rootCommand = async (paths: Paths, verb: string, runSoak: () => Pro
   const who = process.env["SUDO_USER"] ?? "unknown"; const from = process.env["SSH_CLIENT"]?.split(" ")[0] ?? "no ssh client";
   const line = `${who} ran "root ${verb}" from ${from}`;
   spawnSync("logger", ["-t", "device-ops-root", line]);                                  // journald: the audit trail on the machine
-  if (verb !== "status" && verb !== "smart-read" && verb !== "readiness" && verb !== "readiness-oscal") await sendNotice(paths, "DEVICE-OPS ROOT ACTION", `${line}.\n\nOnly the commands in /etc/sudoers.d/device-ops can be run this way; the result follows in its own mail where the action sends one.${verb === "rotate-reader" ? "\n\nThe password of the read-only device-query login was replaced: whatever holds the old one (a PostgreSQL user mapping, a saved DBeaver connection) must be given the new one from `sudo device-ops root db-access`." : ""}`);   // and one mail per action
+  if (verb !== "status" && verb !== "smart-read" && verb !== "op-readiness" && verb !== "op-readiness-oscal") await sendNotice(paths, "DEVICE-OPS ROOT ACTION", `${line}.\n\nOnly the commands in /etc/sudoers.d/device-ops can be run this way; the result follows in its own mail where the action sends one.${verb === "rotate-reader" ? "\n\nThe password of the read-only device-query login was replaced: whatever holds the old one (a PostgreSQL user mapping, a saved DBeaver connection) must be given the new one from `sudo device-ops root db-access`." : ""}`);   // and one mail per action
   return runVerb(paths, verb, runSoak);
 };
 
@@ -113,7 +113,7 @@ const hardwareErrors = (): number => {
 /** Runs the readiness check as the account (it owns the state, the ledger and the mail), then puts the one-line banner where every login can read it: a root-owned copy in /etc/motd.d and /etc/issue.d, because the account's home is private. Prints the typed report. Spec 033 FR-006, FR-009. */
 const readinessVerb = (): number => {
   const home = `${HOME}/.local/state/device-ops`;
-  const r = spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "readiness", "--json"], { stdio: ["ignore", "inherit", "inherit"] });
+  const r = spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "op-readiness", "--json"], { stdio: ["ignore", "inherit", "inherit"] });
   let banner = ""; try { banner = readFileSync(`${home}/readiness.banner`, "utf8"); } catch { /* the run did not get as far as the banner */ }
   if (banner !== "") for (const f of ["/etc/motd.d/20-device-ops-readiness", "/etc/issue.d/20-device-ops-readiness.issue"]) { try { mkdirSync(f.slice(0, f.lastIndexOf("/")), { recursive: true }); writeFileSync(f, banner, { mode: 0o644 }); chmodSync(f, 0o644); } catch { /* best effort */ } }
   return r.status ?? 1;
@@ -121,7 +121,7 @@ const readinessVerb = (): number => {
 
 /** Prints the OSCAL document the last readiness run wrote (root reads what the private home holds). */
 const readinessOscal = (): number => {
-  try { process.stdout.write(readFileSync(`${HOME}/.local/state/device-ops/reports/readiness.oscal.json`, "utf8")); return 0; } catch { console.error("device-ops root readiness-oscal: no readiness run has written a document yet (run `root readiness`)"); return 1; }
+  try { process.stdout.write(readFileSync(`${HOME}/.local/state/device-ops/reports/readiness.oscal.json`, "utf8")); return 0; } catch { console.error("device-ops root op-readiness-oscal: no readiness run has written a document yet (run `root op-readiness`)"); return 1; }
 };
 
 /** A reboot rehearsal: note the daemons that are running as the account, then reboot on purpose. Refuses a machine that booted less than ten minutes ago (no loop) and one whose last rehearsal has not been judged yet. */
@@ -129,8 +129,8 @@ const readinessOscal = (): number => {
 const rehearseReboot = (): number => {
   let up = 0; try { up = Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]); } catch { /* no uptime: refuse below */ }
   if (!(up >= 600)) { console.error("device-ops root rehearse-reboot: refused, the machine booted less than ten minutes ago"); return 1; }
-  if (existsSync(`${HOME}/.local/state/device-ops/reboot-rehearsal-pending.json`)) { console.error("device-ops root rehearse-reboot: refused, the last rehearsal has not been judged yet (run: device-ops root readiness)"); return 1; }
-  const n = spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "rehearse"], { stdio: ["ignore", "inherit", "inherit"] });
+  if (existsSync(`${HOME}/.local/state/device-ops/reboot-rehearsal-pending.json`)) { console.error("device-ops root rehearse-reboot: refused, the last rehearsal has not been judged yet (run: device-ops root op-readiness)"); return 1; }
+  const n = spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "rehearse"], { stdio: ["ignore", "inherit", "inherit"] });
   if (n.status !== 0) return n.status ?? 1;
   console.log("rebooting on purpose in 5 seconds; the next readiness run judges the boot");
   spawnSync("/usr/bin/systemd-run", ["--unit=device-ops-rehearsal-reboot", "--collect", "--on-active=5", "/usr/bin/systemctl", "reboot"], { stdio: "inherit" });
@@ -146,7 +146,7 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "upgrade-tools": return upgradeToolsCommand();
     case "soak-now": return runSoak();
     // The acceptance test belongs to the account (its state, ledger and reports): start it as that account in a detached unit, and read its status the same way. The unit runs the root-owned copy of the program (never an account-owned file with extra rights) and gets only what raw disk reads and SMART need: the `disk` group and CAP_SYS_RAWIO.
-    case "test-now": { const r = spawnSync("/usr/bin/systemd-run", ["--unit=device-ops-acceptance", "--collect", `--uid=${ACCOUNT}`, `--gid=${GROUP}`, "-p", "SupplementaryGroups=disk", "-p", "AmbientCapabilities=CAP_SYS_RAWIO", `--setenv=HOME=${HOME}`, `--working-directory=${HOME}`, ROOT_BIN, "oat", "test", "--depth", "standard"], { stdio: "inherit" }); if (r.status === 0) console.log("the acceptance test runs as a unit named device-ops-acceptance; read it with `sudo device-ops root status`"); return r.status ?? 1; }
+    case "test-now": { const r = spawnSync("/usr/bin/systemd-run", ["--unit=device-ops-acceptance", "--collect", `--uid=${ACCOUNT}`, `--gid=${GROUP}`, "-p", "SupplementaryGroups=disk", "-p", "AmbientCapabilities=CAP_SYS_RAWIO", `--setenv=HOME=${HOME}`, `--working-directory=${HOME}`, ROOT_BIN, "test", "--depth", "standard"], { stdio: "inherit" }); if (r.status === 0) console.log("the acceptance test runs as a unit named device-ops-acceptance; read it with `sudo device-ops root status`"); return r.status ?? 1; }
     case "smart-read": return smartRead();
     case "db-access": return dbAccess();
     case "rotate-reader": return rotateReader();
@@ -154,11 +154,11 @@ const runVerb = async (paths: Paths, verb: RootVerb, runSoak: () => Promise<numb
     case "install-view": return installView();
     case "install-jobs": return installJobs();
     case "hardware-errors": return hardwareErrors();
-    case "readiness-drill": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "readiness-drill"], { stdio: "inherit" }).status ?? 1;
-    case "readiness": return readinessVerb();
-    case "readiness-oscal": return readinessOscal();
+    case "op-readiness-drill": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "op-readiness-drill"], { stdio: "inherit" }).status ?? 1;
+    case "op-readiness": return readinessVerb();
+    case "op-readiness-oscal": return readinessOscal();
     case "rehearse-reboot": return rehearseReboot();
-    case "status": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "oat", "status", "--json"], { stdio: "inherit" }).status ?? 1;
+    case "status": return spawnSync("/usr/sbin/runuser", ["-u", ACCOUNT, "--", "env", `HOME=${HOME}`, BIN, "status", "--json"], { stdio: "inherit" }).status ?? 1;
     case "restart-otelcol": return spawnSync("/usr/bin/systemctl", ["cat", "otelcol-contrib.service"]).status === 0 ? (spawnSync("/usr/bin/systemctl", ["restart", "otelcol-contrib.service"]).status ?? 1) : userSystemctl(["restart", "device-ops-otelcol.service"]);
     default: return assertNever(verb, "RootVerb");
   }

@@ -13,7 +13,7 @@ const attr = (json: unknown, id: number): { readonly value: number | null; reado
 };
 
 export const decodeSmart = (j: unknown): SmartReading => {
-  if (dig(j, "smart_status") === undefined && /permission denied/i.test(JSON.stringify(dig(j, "smartctl", "messages") ?? ""))) return { tag: "unavailable", why: "SMART needs root: run as root (sudo device-ops oat interrogate)" };
+  if (dig(j, "smart_status") === undefined && /permission denied/i.test(JSON.stringify(dig(j, "smartctl", "messages") ?? ""))) return { tag: "unavailable", why: "SMART needs root: run as root (sudo device-ops interrogate)" };
   if (dig(j, "smart_status") === undefined) return { tag: "unavailable", why: "no SMART data (USB bridge or virtual disk?)" };
   const nv = dig(j, "nvme_smart_health_information_log");
   const wearAttr = attr(j, 231) ?? attr(j, 177) ?? attr(j, 233);

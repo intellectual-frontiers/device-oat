@@ -21,7 +21,7 @@ export const paths = {
 } as const;
 
 const lines = (...l: readonly string[]): string => `${l.join("\n")}\n`;
-const run = (command: string): string => `${ROOT_BIN} oat forensics ${command}`;
+const run = (command: string): string => `${ROOT_BIN} forensics ${command}`;
 
 /** The journal on disk, flushed every second, not rate limited. */
 export const journald: string = lines("# device-ops forensics F1", "[Journal]", "Storage=persistent", "SyncIntervalSec=1s", "SystemMaxUse=500M", "RateLimitIntervalSec=0", "ForwardToSyslog=no");
@@ -59,7 +59,7 @@ export type ReaderCommand = (typeof readerCommands)[number];
 export const isReaderCommand = (s: string): s is ReaderCommand => readerCommands.some((c) => c === s);
 
 /** Compliance evidence collected by root (it reads sshd settings and password ageing), then put into the account's ledger so SQL can ask for it. */
-export const complyService: string = lines("[Unit]", "Description=device-ops compliance evidence (checks, osquery snapshots for SOC 2)", "[Service]", "Type=oneshot", `ExecStart=${ROOT_BIN} oat comply`, `ExecStartPost=/usr/sbin/runuser -u ${ACCOUNT} -- env HOME=${HOME} ${BIN} oat comply-ingest`, "Nice=10", "IOSchedulingClass=idle");
+export const complyService: string = lines("[Unit]", "Description=device-ops compliance evidence (checks, osquery snapshots for SOC 2)", "[Service]", "Type=oneshot", `ExecStart=${ROOT_BIN} comply`, `ExecStartPost=/usr/sbin/runuser -u ${ACCOUNT} -- env HOME=${HOME} ${BIN} comply-ingest`, "Nice=10", "IOSchedulingClass=idle");
 
 /** Daily, and ten minutes after boot, so a box that is switched off at night still collects. */
 export const complyTimer: string = lines("[Unit]", "Description=device-ops compliance evidence, daily", "[Timer]", "OnBootSec=10min", "OnCalendar=daily", "RandomizedDelaySec=1h", "Persistent=true", "[Install]", "WantedBy=timers.target");

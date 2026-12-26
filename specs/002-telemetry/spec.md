@@ -11,7 +11,7 @@ Each run is a trace; each step, test and disk is a span; temperatures, progress 
 
 ### User Story 2 - Check in remotely (P1)
 
-Over SSH, `device-ops oat status`, `logs -f` and `report` show a run in progress; a Prometheus-format metrics page is available on the LAN; optionally the collector forwards everything to an OTLP endpoint given in the configuration.
+Over SSH, `device-ops status`, `logs -f` and `report` show a run in progress; a Prometheus-format metrics page is available on the LAN; optionally the collector forwards everything to an OTLP endpoint given in the configuration.
 
 ### User Story 3 - Evidence survives a crash (P2)
 
@@ -24,11 +24,11 @@ Collector down: spool. Disk full: telemetry is dropped before the run is harmed.
 ## Requirements
 
 - FR-001: A local OpenTelemetry Collector (contrib build) runs as a systemd service from first boot, bound to 127.0.0.1:4317/4318.
-- FR-002: The collector receives OTLP, host metrics, journald and kernel logs, and writes them to `/var/device-oat/otel/` as rotated JSONL with a persistent sending queue.
-- FR-003: The controller emits OTLP/HTTP JSON itself (no SDK dependency); when the collector is unreachable it appends to `/var/device-oat/otel/spool.jsonl`.
-- FR-004: Resource attributes: `service.name=device-oat`, `host.name`, `device.oat.machine_id`, `device.oat.run_id`.
+- FR-002: The collector receives OTLP, host metrics, journald and kernel logs, and writes them to `/var/device-ops/otel/` as rotated JSONL with a persistent sending queue.
+- FR-003: The controller emits OTLP/HTTP JSON itself (no SDK dependency); when the collector is unreachable it appends to `/var/device-ops/otel/spool.jsonl`.
+- FR-004: Resource attributes: `service.name=device-ops`, `host.name`, `device.ops.machine_id`, `device.ops.run_id`.
 - FR-005: The Prometheus exporter listens on port 9464, restricted by the firewall to private ranges.
-- FR-006: An optional `otlp.forward` setting in `/etc/device-oat/device-oat.json` adds an OTLP exporter to a remote endpoint.
+- FR-006: An optional `otlp.forward` setting in `/etc/device-ops/device-ops.json` adds an OTLP exporter to a remote endpoint.
 - FR-007: Verdicts are computed from recorded evidence (the same typed `Evidence` stored with the run).
 - FR-008: No secret ever appears in a log, span or metric attribute.
 

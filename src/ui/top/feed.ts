@@ -49,7 +49,7 @@ export const gatherOtel = async (paths: Paths): Promise<OtelStats> => {
 };
 
 const mailStats = (paths: Paths, startMs: number | null): MailStats => {
-  const rows = (() => { try { return querySql(join(paths.var, "ledger.db"), "select status, at from oat_emails"); } catch { return []; } })();
+  const rows = (() => { try { return querySql(join(paths.var, "ledger.db"), "select status, at from device_emails"); } catch { return []; } })();
   const mine = rows.filter((r) => startMs === null || Date.parse(String(r["at"])) >= startMs - 3600_000);   // from an hour before the run: includes the READY and STARTED mails
   const n = (st: string): number => mine.filter((r) => r["status"] === st).length;
   return { sent: n("sent"), queued: n("queued"), rejected: n("rejected"), waiting: (() => { try { return pending(paths.var).length; } catch { return 0; } })() };
@@ -84,7 +84,7 @@ export const gather = (paths: Paths, slow: Slow, hist: History, otel: OtelStats)
     return { name: n, up: read(`/sys/class/net/${n}/operstate`) === "up" && v4 !== undefined, speed: Number(speed) > 0 ? `${Number(speed) >= 1000 ? Number(speed) / 1000 : speed}${Number(speed) >= 1000 ? "G" : "M"}` : "", addr: v4?.address ?? "" };
   });
   const findings: FindingRow[] = (() => {
-    try { return querySql(join(paths.var, "ledger.db"), "select severity, code, message from oat_findings where run_id=(select run_id from oat_runs order by started_at desc limit 1) order by id desc limit 50").map((r) => ({ severity: r["severity"] === "fail" ? "fail" as const : "warn" as const, code: String(r["code"]), message: String(r["message"]) })); } catch { return []; }
+    try { return querySql(join(paths.var, "ledger.db"), "select severity, code, message from device_findings where run_id=(select run_id from device_runs order by started_at desc limit 1) order by id desc limit 50").map((r) => ({ severity: r["severity"] === "fail" ? "fail" as const : "warn" as const, code: String(r["code"]), message: String(r["message"]) })); } catch { return []; }
   })();
   const log = sh(["journalctl", "-b", "-n", "40", "--no-pager", "-o", "short-iso", "-u", "otelcol-contrib", "-u", "ssh"]).split("\n").filter((l) => l !== "").map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T/, "").replace(/\+0000|\+\d{4}/, "").replace(/ [\w.-]+ /, " "));
   return {

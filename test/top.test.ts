@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { headline, pickGlyphs, renderFrame, spark } from "../src/ui/top/render.ts";
 import type { Snapshot } from "../src/ui/top/types.ts";
 
-const base: Snapshot = { at: Date.UTC(2026, 11, 20, 16, 0, 0), host: "oat-x", addrs: ["10.0.0.5"], uptime: "up 1 min", phase: "testing", step: "cpu", stepIndex: 5, stepTotal: 9, elapsedS: 600, boundS: 3600, attempt: 1, verdict: null, heartbeatAgeS: 3,
+const base: Snapshot = { at: Date.UTC(2026, 11, 20, 16, 0, 0), host: "dops-x", addrs: ["10.0.0.5"], uptime: "up 1 min", phase: "testing", step: "cpu", stepIndex: 5, stepTotal: 9, elapsedS: 600, boundS: 3600, attempt: 1, verdict: null, heartbeatAgeS: 3,
   cpu: { tempC: 70, load1: 2, threads: 4, tempHist: [50, 60, 70], loadHist: [], throttle: 0 }, mem: { totalMiB: 8192, freeMiB: 4000, freeHist: [4100, 4000] },
   disks: [{ name: "sda", size: "100G", model: "TestDisk", role: "system", tempC: null }], nics: [{ name: "eth0", up: true, speed: "1G", addr: "10.0.0.5" }],
   remote: { ssh: true, collector: true, metrics: true, watchAccount: true, loginSeen: true, mailPending: 0 },

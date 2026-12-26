@@ -50,13 +50,13 @@ export const units = (found: Found, collector: "system" | "user"): readonly { re
   ...(collector === "user" ? [{ name: "device-ops-otelcol.service", text: unit("OpenTelemetry collector (local, durable)", `${found["otelcol-contrib"] ?? ""} --config=${OTELCOL_CONFIG}`), enable: true }] : []),
   { name: "device-ops-pgdbp.service", text: unit("device-query: this device over the PostgreSQL wire protocol", `${PGDBP} serve --secrets-file ${PGDBP_ENV} --port ${PGDBP_PORT} --tls-cert ${CONFIG_DIR}/tls/server.crt --tls-key ${CONFIG_DIR}/tls/server.key --osqueryi ${found["osquery"] ?? ""} --osqueryi-arg -S --results-log ${OSQUERY_RESULTS_LOG}`, []), enable: true },
   { name: "device-ops-login-watch.service", text: unit("mail every login", `${BIN} login-watch`), enable: true },
-  { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${BIN} oat weekly`), enable: false },
+  { name: "device-ops-weekly.service", text: oneshot("the moderate read-only acceptance check", `${BIN} weekly`), enable: false },
   { name: "device-ops-weekly.timer", text: timer("weekly acceptance check", "weekly"), enable: true },
   { name: "device-ops-tools.service", text: oneshot("move osquery to its latest stable release", `/usr/bin/sudo -n ${BIN} root upgrade-tools`), enable: false },
   { name: "device-ops-tools.timer", text: timer("weekly check for a newer osquery", "weekly"), enable: true },
-  { name: "device-ops-readiness.service", text: ["[Unit]", "Description=device-ops: continuous operational readiness (CORS): read, judge, mail on a change", "", "[Service]", "Type=oneshot", "StandardOutput=null", `ExecStart=/usr/bin/sudo -n ${BIN} root readiness`, ""].join("\n"), enable: false },
+  { name: "device-ops-readiness.service", text: ["[Unit]", "Description=device-ops: continuous operational readiness: read, judge, mail on a change", "", "[Service]", "Type=oneshot", "StandardOutput=null", `ExecStart=/usr/bin/sudo -n ${BIN} root op-readiness`, ""].join("\n"), enable: false },
   { name: "device-ops-readiness.timer", text: ["[Unit]", "Description=device-ops: readiness every 15 minutes and 2 minutes after boot", "", "[Timer]", "OnBootSec=2min", "OnUnitActiveSec=15min", "AccuracySec=30s", "", "[Install]", "WantedBy=timers.target", ""].join("\n"), enable: true },
-  { name: "device-ops-comply.service", text: oneshot("put the compliance evidence that root collected into the ledger", `${BIN} oat comply-ingest`), enable: false },
+  { name: "device-ops-comply.service", text: oneshot("put the compliance evidence that root collected into the ledger", `${BIN} comply-ingest`), enable: false },
   { name: "device-ops-comply.timer", text: timer("daily: compliance evidence into the ledger", "daily"), enable: true },
 ];
 
@@ -122,7 +122,7 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
   ] satisfies readonly Step[] : [{ tag: "file", path: OTELCOL_CONFIG, text: otelcolConfig(STATE_DIR), mode: 0o600, keep: false, owner: "account" } satisfies Step]),
   { tag: "group", user: ACCOUNT, group: "systemd-journal" },   // the readiness run reads the kernel journal
   // @satisfies 033-FR-006
-  { tag: "absent", path: "/etc/motd.d/20-device-ops-readiness" },   // 0.42.0 linked into the private home, which no login could read; `root readiness` writes a copy that can be read
+  { tag: "absent", path: "/etc/motd.d/20-device-ops-readiness" },   // 0.42.0 linked into the private home, which no login could read; `root op-readiness` writes a copy that can be read
   { tag: "absent", path: "/etc/issue.d/20-device-ops-readiness.issue" },
   { tag: "dir", path: "/opt/device-ops", mode: 0o755, owner: "root" },
   ...(["/usr/lib/systemd/system/osqueryd.service", "/lib/systemd/system/osqueryd.service", "/etc/systemd/system/osqueryd.service"].some((f) => existsSync(f)) ? [
@@ -140,7 +140,7 @@ export const ensureConfigSteps = (used: Found, password: string, collector: "sys
   { tag: "file", path: OSQUERY_FRAGMENT, text: osqueryFragment(`${STATE_DIR}/ledger.db`), mode: 0o644, keep: false, owner: "root" },
   { tag: "file", path: PGDBP_ENV, text: `DEVICE_PGDBP_PASSWORD=${password}\nDEVICE_PGDBP_USER=device\n${elevatedPassword === "" ? "" : `DEVICE_PGDBP_ELEVATED_PASSWORD=${elevatedPassword}\nDEVICE_PGDBP_ELEVATED_USER=device_admin\n`}DEVICE_PGDBP_HOST=0.0.0.0\n`, mode: 0o600, keep: true, owner: "account" },
   { tag: "file", path: `${HOME}/.config/device-ops/identity.ts`, text: identityText(), mode: 0o600, keep: true, owner: "account" },
-  { tag: "file", path: `${HOME}/.config/device-ops/mail.conf`, text: "# Who gets the mail of this machine. It is handed to the machine's own sendmail; relaying is that program's configuration.\n# MAIL_TO=operations@your-domain\n# MAIL_FROM=device-ops@this-host\n# MAIL_SUBJECT_PREFIX=[Device OAT]\n", mode: 0o600, keep: true, owner: "account" },
+  { tag: "file", path: `${HOME}/.config/device-ops/mail.conf`, text: "# Who gets the mail of this machine. It is handed to the machine's own sendmail; relaying is that program's configuration.\n# MAIL_TO=operations@your-domain\n# MAIL_FROM=device-ops@this-host\n# MAIL_SUBJECT_PREFIX=[Device Ops]\n", mode: 0o600, keep: true, owner: "account" },
   ...units(used, collector).map((u): Step => ({ tag: "unit", path: `${UNIT_DIR}/${u.name}`, text: u.text, enable: u.enable })),
 ];
 

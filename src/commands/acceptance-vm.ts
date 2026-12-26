@@ -1,6 +1,6 @@
-/** `device-ops oat acceptance-vm`: a FAST functional acceptance of the software on a virtual machine. It never tests hardware (a VM has none to test) and never gives a
+/** `device-ops vm-check`: a FAST functional acceptance of the software on a virtual machine. It never tests hardware (a VM has none to test) and never gives a
  *  hardware verdict. Real pipeline, stand-ins instead of burn-in, a mail sink instead of real mail, faults injected in software, one compressed clock.
- *  Physical tests stay with `device-ops oat test` on physical servers. */
+ *  Physical tests stay with `device-ops burn-in` on physical servers. */
 import { TOOLS, resolveTool, withSystemPath } from "./guard.ts";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -48,7 +48,7 @@ const fakeSendmail = (dir: string, down: boolean): { readonly path: string; read
   writeFileSync(path, down ? "#!/bin/sh\nexit 75\n" : `#!/bin/sh\ncat >> '${capture}'\n`); chmodSync(path, 0o755);
   return { path, got: () => { try { return readFileSync(capture, "utf8"); } catch { return ""; } } };
 };
-const mailTo = (sendmail: string): MailConfig => ({ from: "oat@vm.test", to: "owner@vm.test", prefix: "[device-ops VM-ACCEPTANCE]", sendmail });
+const mailTo = (sendmail: string): MailConfig => ({ from: "dops@vm.test", to: "owner@vm.test", prefix: "[device-ops VM-ACCEPTANCE]", sendmail });
 
 /** A closed-loop model of a CPU and its cooler (the "digital twin"): temperature follows load; weak cooling means a hot steady state. */
 export const coolerModel = (coolingFactor: number, ticks: number): { readonly levels: readonly Level[]; readonly peak: number; readonly paused: number } => {
@@ -68,13 +68,13 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
   const t0 = Date.now();
   const virt = await run("systemd-detect-virt", [], { timeoutMs: 5000 });
   const kind = virt.tag === "ok" ? virt.value.stdout.trim() : "unknown";
-  if ((virt.tag !== "ok" || kind === "none") && !o.force) { console.error("device-ops oat acceptance-vm only runs inside a virtual machine (it tests the software, not hardware). On a physical machine use: device-ops oat test"); return 3; }
+  if ((virt.tag !== "ok" || kind === "none") && !o.force) { console.error("device-ops vm-check only runs inside a virtual machine (it tests the software, not hardware). On a physical machine use: device-ops burn-in"); return 3; }
   const say = (s: string): void => { if (!o.json) console.log(s); };
   say(`VM ACCEPTANCE (${kind}) - functional checks only, NOT A HARDWARE VERDICT. Clock x${o.clock}.\n`);
   const results: CheckResult[] = [];
   const add = async (name: string, f: () => Promise<{ readonly ok: boolean; readonly detail: string } | "skip">): Promise<void> => { const r = await timed(name, f); results.push(r); say(`${r.status === "pass" ? "PASS" : r.status === "fail" ? "FAIL" : "skip"}  ${r.name.padEnd(34)} ${(r.ms / 1000).toFixed(1)}s  ${r.detail}`); };
   const installed = existsSync(join(paths.etc, "installed"));
-  const work = mkdtempSync(join(tmpdir(), "oat-vm-"));
+  const work = mkdtempSync(join(tmpdir(), "dops-vm-"));
   const mailConf = await Bun.file(paths.mailConf).text().catch(() => null);
   const realMail = mailConf === null ? null : (() => { const c = parseMailConf(mailConf); return c.tag === "ok" ? c.value : null; })();
 
@@ -88,7 +88,7 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
 
   await add("remote-manageability gate", async () => {
     if (!installed) return "skip";
-    const sent = (() => { try { return Number(querySql(join(paths.var, "ledger.db"), "select count(*) as n from oat_emails where status='sent'")[0]?.["n"] ?? 0) > 0; } catch { return false; } })();
+    const sent = (() => { try { return Number(querySql(join(paths.var, "ledger.db"), "select count(*) as n from device_emails where status='sent'")[0]?.["n"] ?? 0) > 0; } catch { return false; } })();
     const fails = assessRemote(await gatherRemote(sent)).filter((f) => f.severity === "fail");
     return { ok: fails.length === 0, detail: fails.length === 0 ? "ssh, address, route, DNS, firewall all fine (mail history: " + (sent ? "yes" : "none yet; expected on a fresh VM") + ")" : fails.map((f) => f.message).join("; ") };
   });
@@ -161,9 +161,9 @@ export const acceptanceVm = async (paths: Paths, o: Options): Promise<number> =>
   });
 
   await add("s-device-ops allow-list", async () => {
-    const w = "/opt/device-ops/bin/oat-watch"; if (!existsSync(w)) return "skip";
+    const w = "/opt/device-ops/bin/dops-watch"; if (!existsSync(w)) return "skip";
     const tryIt = async (c: string): Promise<number> => { const r = await Bun.spawn([w], { env: { ...process.env, SSH_ORIGINAL_COMMAND: c }, stdout: "ignore", stderr: "ignore" }).exited; return r; };
-    const denied = await Promise.all(["id", "device-ops oat status; id", "sudo -n true", "bash", "device-ops oat report ../x", "cat /etc/shadow"].map(tryIt));
+    const denied = await Promise.all(["id", "device-ops status; id", "sudo -n true", "bash", "device-ops report ../x", "cat /etc/shadow"].map(tryIt));
     const allowed = await tryIt("uptime");
     const ok = denied.every((c) => c === 126) && allowed === 0;
     return { ok, detail: ok ? "uptime allowed; shell, id, sudo, pipes, path tricks all refused" : `denied codes ${denied.join(",")} allowed ${allowed}` };

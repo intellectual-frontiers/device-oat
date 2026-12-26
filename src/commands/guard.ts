@@ -46,7 +46,7 @@ export const guardedRun = async (paths: Paths, label: string, retryMarker: strin
     console.error(`${label} FAILED: ${why}`);
     const mail = (() => { try { const c = parseMailConf(readFileSync(paths.mailConf, "utf8")); return c.tag === "ok" ? c.value : null; } catch { return null; } })();
     const retry = retryMarker !== null ? "It will be tried again tonight." : "It runs again at its next schedule.";
-    await deliver(paths.var, mail, subjectFor(`${label.toUpperCase()} FAILED`, hostname(), liveAddresses()), `The scheduled ${label} could not run: ${why}\n\nThe machine's earlier verdict is unchanged. ${retry} Look at it with: ssh ${ACCOUNT}@<address> device-ops oat logs\n\n(${existsSync("/etc/device-ops/mail.conf") ? "mail configured" : "no mail.conf"})`, () => undefined, 0, 30_000);
+    await deliver(paths.var, mail, subjectFor(`${label.toUpperCase()} FAILED`, hostname(), liveAddresses()), `The scheduled ${label} could not run: ${why}\n\nThe machine's earlier verdict is unchanged. ${retry} Look at it with: ssh ${ACCOUNT}@<address> device-ops logs\n\n(${existsSync("/etc/device-ops/mail.conf") ? "mail configured" : "no mail.conf"})`, () => undefined, 0, 30_000);
     return 1;
   }
 };

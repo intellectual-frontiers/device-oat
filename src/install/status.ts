@@ -41,11 +41,11 @@ const count = (v: unknown): number => (typeof v === "number" ? v : 0);
 export const deviceStatus = (ledgerPath: string, live: LiveFacts = noLiveFacts): DeviceStatus => {
   const meta = new Map<string, string>(); let last = "", failing = 0, unknown = 0, run: LastRun = { runId: "", verdict: "", finishedAt: "" };
   try {
-    for (const r of querySql(ledgerPath, "select key, value from oat_meta")) meta.set(text(r["key"]), text(r["value"]));
-    last = text(querySql(ledgerPath, "select max(at) as at from oat_controls")[0]?.["at"]);
-    failing = count(querySql(ledgerPath, "select count(*) as n from oat_failing where result = 'fail'")[0]?.["n"]);
-    unknown = count(querySql(ledgerPath, "select count(*) as n from oat_failing where result = 'unknown'")[0]?.["n"]);
-    const r = querySql(ledgerPath, "select run_id, verdict, finished_at from oat_runs where finished_at is not null order by finished_at desc limit 1")[0];
+    for (const r of querySql(ledgerPath, "select key, value from device_meta")) meta.set(text(r["key"]), text(r["value"]));
+    last = text(querySql(ledgerPath, "select max(at) as at from device_controls")[0]?.["at"]);
+    failing = count(querySql(ledgerPath, "select count(*) as n from device_failing where result = 'fail'")[0]?.["n"]);
+    unknown = count(querySql(ledgerPath, "select count(*) as n from device_failing where result = 'unknown'")[0]?.["n"]);
+    const r = querySql(ledgerPath, "select run_id, verdict, finished_at from device_runs where finished_at is not null order by finished_at desc limit 1")[0];
     if (r !== undefined) run = { runId: text(r["run_id"]), verdict: text(r["verdict"]), finishedAt: text(r["finished_at"]) };
   } catch { /* no ledger yet: empty facts */ }
   return { recordVersion: DEVICE_STATUS_VERSION, deviceOpsVersion: VERSION, ledgerContractVersion: LEDGER_CONTRACT_VERSION, evidenceIngestedAt: meta.get("evidence_ingested_at") ?? "", lastControlAt: last, failingControls: failing, unknownControls: unknown, tlsNotAfter: meta.get("tls_not_after") ?? "", lastAcceptance: run, units: live.units, mailQueue: live.mailQueue, pendingUpgrade: live.pendingUpgrade };

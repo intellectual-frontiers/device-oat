@@ -66,7 +66,7 @@ import { tmpdir as td } from "node:os";
 import { join as jn } from "node:path";
 import { DEFAULT_ACCOUNT, accountText, checkAccount, accountFromFile } from "../src/core/account.ts";
 test("the account is the default, or the one the install recorded, and only plain names are accepted", () => {
-  const dir = mkd(jn(td(), "oat-acct-")); const file = jn(dir, "account");
+  const dir = mkd(jn(td(), "dops-acct-")); const file = jn(dir, "account");
   expect(accountFromFile(file)).toEqual(DEFAULT_ACCOUNT);                                                   // no file: the default
   wf(file, accountText({ name: "ops2", group: "staff", home: "/srv/ops2" }));
   expect(accountFromFile(file)).toEqual({ name: "ops2", group: "staff", home: "/srv/ops2" });
@@ -83,7 +83,7 @@ test("osquery fragment: the packs, decorators and an opt-in events fragment are 
   const f = JSON.parse(osqueryFragment("/x/ledger.db"));
   expect(Object.keys(f.packs)).toEqual(["device-ops-compliance", "device-ops-packages-deb", "device-ops-packages-rpm", "device-ops-packages-pacman", "device-ops-changes", "device-ops-soc2"]);
   expect(f.decorators.load[0]).toContain("system_info");
-  expect(f.auto_table_construction.oat_runs.path).toBe("/x/ledger.db");
+  expect(f.auto_table_construction.device_runs.path).toBe("/x/ledger.db");
   const e = JSON.parse(eventsFragment());
   expect(e.options.disable_events).toBe(false);
   expect(Object.keys(e.file_paths)).toContain("identity");

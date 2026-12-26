@@ -16,7 +16,7 @@ test("parses ssh and console lines", () => {
 test("a login mail has who, address, method, key and time, and names the role", () => {
   const m = onLogin(newPending(), ok("s-device-ops"), Date.parse("2026-12-22T04:00:00Z"), "box-01");
   expect(m?.label).toBe("LOGIN s-device-ops");
-  for (const t of ["s-device-ops", "device-ops oat account", "192.168.1.9", "publickey", "SHA256:abc/DEF+1=", "2026-12-22T04:00:00.000Z", "box-01"]) expect(m?.body).toContain(t);
+  for (const t of ["s-device-ops", "device-ops account", "192.168.1.9", "publickey", "SHA256:abc/DEF+1=", "2026-12-22T04:00:00.000Z", "box-01"]) expect(m?.body).toContain(t);
   expect(onLogin(newPending(), { tag: "ok-console", user: "root" }, 0, "b")?.body).toContain("console");
 });
 
@@ -70,7 +70,7 @@ test("journalctl arguments never combine options that exclude each other", () =>
 });
 
 test("the real journalctl accepts the arguments (first start and restart with a cursor file)", () => {
-  const d = mkdtempSync(join(tmpdir(), "oat-jc-"));
+  const d = mkdtempSync(join(tmpdir(), "dops-jc-"));
   for (const exists of [false, true]) {
     const args = journalArgs(d, exists).filter((x) => x !== "-f");   // same arguments, minus following, so the command ends
     const r = spawnSync("journalctl", ["--no-pager", ...args], { encoding: "utf8", timeout: 20_000 });

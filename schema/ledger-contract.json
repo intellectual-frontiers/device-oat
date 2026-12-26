@@ -3,7 +3,7 @@
   "version": 1,
   "relations": [
     {
-      "name": "oat_runs",
+      "name": "device_runs",
       "kind": "table",
       "grain": "one acceptance run",
       "purpose": "When a run started and finished, how deep it went and its verdict.",
@@ -36,7 +36,7 @@
       ]
     },
     {
-      "name": "oat_findings",
+      "name": "device_findings",
       "kind": "table",
       "grain": "one finding of a run",
       "purpose": "What a run found wrong (fail) or doubtful (warn).",
@@ -69,7 +69,7 @@
       ]
     },
     {
-      "name": "oat_components",
+      "name": "device_components",
       "kind": "table",
       "grain": "one component seen in a phase of a run",
       "purpose": "The parts of the machine before, during and after a run, to see a part that changed.",
@@ -98,7 +98,7 @@
       ]
     },
     {
-      "name": "oat_emails",
+      "name": "device_emails",
       "kind": "table",
       "grain": "one mail the machine queued",
       "purpose": "Which mails were queued, sent or rejected.",
@@ -119,7 +119,7 @@
       ]
     },
     {
-      "name": "oat_flight",
+      "name": "device_flight",
       "kind": "table",
       "grain": "one sample of the flight recorder (a ring of the newest)",
       "purpose": "Load, temperature and free memory during a run.",
@@ -156,7 +156,7 @@
       ]
     },
     {
-      "name": "oat_controls",
+      "name": "device_controls",
       "kind": "table",
       "grain": "one control result in one comply run",
       "purpose": "The history of every compliance control: result, evidence, framework ids (NIST, ISO, SOC 2) and the fix.",
@@ -205,7 +205,7 @@
       ]
     },
     {
-      "name": "oat_snapshots",
+      "name": "device_snapshots",
       "kind": "table",
       "grain": "one osquery pack query in one comply run",
       "purpose": "What osquery saw, as JSON rows, with the SOC 2 criteria it evidences.",
@@ -238,7 +238,7 @@
       ]
     },
     {
-      "name": "oat_snapshots_restricted",
+      "name": "device_snapshots_restricted",
       "kind": "table",
       "grain": "one restricted query in one comply run",
       "purpose": "Snapshots whose rows only the elevated role may read (password ageing).",
@@ -271,7 +271,7 @@
       ]
     },
     {
-      "name": "oat_meta",
+      "name": "device_meta",
       "kind": "table",
       "grain": "one fact about this ledger or device",
       "purpose": "Contract version, device-ops version, machine id, certificate fingerprint and expiry, when it rotated, when evidence was last ingested.",
@@ -292,7 +292,7 @@
       ]
     },
     {
-      "name": "oat_views",
+      "name": "device_views",
       "kind": "table",
       "grain": "one view this device contributes, by name and version",
       "purpose": "The device's own SQL views (spec 032 FR-016): name, version, sha256 of the definition, purpose, columns and the one read-only SELECT. A gatherer imports one only after a person approved that exact sha256.",
@@ -325,7 +325,7 @@
       ]
     },
     {
-      "name": "oat_expected",
+      "name": "device_expected",
       "kind": "table",
       "grain": "one control or snapshot query the device must evidence",
       "purpose": "What evidence is expected, so a query can tell evidence that is missing from evidence that is fine.",
@@ -346,7 +346,7 @@
       ]
     },
     {
-      "name": "oat_readiness",
+      "name": "op_readiness",
       "kind": "table",
       "grain": "one component of the device, and the device itself",
       "purpose": "Continuous operational readiness (spec 033): state (ready, degraded, at-risk, failed, unknown), since when, trend, and the signals that explain it, as JSON.",
@@ -383,7 +383,7 @@
       ]
     },
     {
-      "name": "oat_readiness_attention",
+      "name": "op_readiness_attention",
       "kind": "view",
       "grain": "one component that is not ready",
       "purpose": "What needs a look now, without a filter in the query.",
@@ -420,7 +420,7 @@
       ]
     },
     {
-      "name": "oat_controls_latest",
+      "name": "device_controls_latest",
       "kind": "view",
       "grain": "one control, its newest result",
       "purpose": "The current state of every control, without a window function in the query.",
@@ -469,7 +469,7 @@
       ]
     },
     {
-      "name": "oat_failing",
+      "name": "device_failing",
       "kind": "view",
       "grain": "one control whose newest result is not pass",
       "purpose": "What is wrong now (fail or unknown).",
@@ -518,7 +518,7 @@
       ]
     },
     {
-      "name": "oat_coverage",
+      "name": "device_coverage",
       "kind": "view",
       "grain": "one expected control or snapshot query",
       "purpose": "Expected evidence with the time and result of the newest one; last_at is null where none was ever collected.",

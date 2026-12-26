@@ -30,7 +30,7 @@ export const assessRemote = (x: RemoteFacts): readonly Finding[] => {
   if (!x.collectorUp) warn("the local OpenTelemetry collector does not answer on 127.0.0.1:4318");
   if (!x.metricsUp) warn("metrics are not served on port 9464");
   if (!x.watchAccount) warn(`no watch account (${ACCOUNT}): only the human login can watch this machine`);
-  if (!x.remoteLoginSeen) warn(`REMOTE ACCESS NOT PROVEN: nobody has logged in over SSH from another computer yet. Log in once (ssh ${ACCOUNT}@<address> device-ops oat status) and run \`device-ops oat test\` or wait for the next check to clear this.`);
+  if (!x.remoteLoginSeen) warn(`REMOTE ACCESS NOT PROVEN: nobody has logged in over SSH from another computer yet. Log in once (ssh ${ACCOUNT}@<address> device-ops status) and run \`device-ops burn-in\` or wait for the next check to clear this.`);
   if (!x.hardwareWatchdog) warn("no hardware watchdog: a frozen machine will not restart itself");
   return out;
 };

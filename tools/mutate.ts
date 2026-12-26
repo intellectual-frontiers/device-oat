@@ -84,7 +84,7 @@ export const mutationProblems = (found: readonly string[], baseline: readonly st
 const main = async (): Promise<number> => {
   const only = process.argv.find((a) => a.startsWith("--file="))?.slice(7);
   const print = process.argv.includes("--print");
-  const work = mkdtempSync(join(tmpdir(), "oat-mutate-"));
+  const work = mkdtempSync(join(tmpdir(), "dops-mutate-"));
   try {
     for (const d of ["src", "test", "model", "tools"]) cpSync(d, join(work, d), { recursive: true });
     for (const f of ["package.json", "tsconfig.json", "bunfig.toml"]) if (existsSync(f)) cpSync(f, join(work, f));

@@ -1,4 +1,4 @@
-/** `device-ops oat firmware check|ensure` (spec 011): find firmware that is behind, install it only through safety gates, otherwise explain by email. */
+/** `device-ops firmware check|ensure` (spec 011): find firmware that is behind, install it only through safety gates, otherwise explain by email. */
 import { defaultPaths } from "../core/paths.ts";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { run } from "../core/exec.ts";

@@ -24,14 +24,14 @@ test("evidence goes into the ledger once, and restricted snapshots are kept apar
   writeFileSync(snaps, [rec({ event: "osquery.snapshot", query: "interactive_users", "run.id": "comply-1", rows: 1, data: '[{"username":"a"}]' }), rec({ event: "osquery.snapshot", query: "password_aging", "run.id": "comply-1", rows: 1, data: '[{"username":"a"}]' })].join("\n") + "\n");
   expect(ingestEvidence(db, checks, snaps)).toEqual({ controls: 1, snapshots: 2 });
   expect(ingestEvidence(db, checks, snaps)).toEqual({ controls: 0, snapshots: 0 });
-  expect(querySql(db, "select soc2 from oat_controls")).toEqual([{ soc2: "CC6.1,CC6.3" }]);
-  expect(querySql(db, "select count(*) as n from oat_snapshots")).toEqual([{ n: 1 }]);
-  expect(querySql(db, "select query_name from oat_snapshots_restricted")).toEqual([{ query_name: "password_aging" }]);
+  expect(querySql(db, "select soc2 from device_controls")).toEqual([{ soc2: "CC6.1,CC6.3" }]);
+  expect(querySql(db, "select count(*) as n from device_snapshots")).toEqual([{ n: 1 }]);
+  expect(querySql(db, "select query_name from device_snapshots_restricted")).toEqual([{ query_name: "password_aging" }]);
 });
 test("the root compliance unit collects as root and ingests as the account", () => {
-  expect(u.complyService).toContain("oat comply\n");
+  expect(u.complyService).toContain("comply\n");
   expect(u.complyService).toContain("runuser -u");
-  expect(u.complyService).toContain("oat comply-ingest");
+  expect(u.complyService).toContain("comply-ingest");
   expect(u.complyTimer).toContain("OnCalendar=daily");
 });
 

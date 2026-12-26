@@ -1,6 +1,6 @@
 import type { Concept, Coverage, Relation } from "./schema.ts";
 
-/** The device-oat domain as typed values. `bun run ontology` holds it to the code: each concept's type must exist with the same cases, each relation must be carried by a real property, and exported domain types may not be left out silently. */
+/** The device-ops domain as typed values. `bun run ontology` holds it to the code: each concept's type must exist with the same cases, each relation must be carried by a real property, and exported domain types may not be left out silently. */
 export const concepts: readonly Concept[] = [
   {
     id: "concept-machine",
@@ -345,7 +345,7 @@ export const concepts: readonly Concept[] = [
   {
     id: "concept-oscal-assessment-results",
     name: "OSCAL assessment-results",
-    definition: "The OSCAL document (findings, observations, reviewed controls) rendered at report time from the stored control run results. Planned (spec 015 stage S2, `device-oat oscal`); nothing renders it yet.",
+    definition: "The OSCAL document (findings, observations, reviewed controls) rendered at report time from the stored control run results. Planned (spec 015 stage S2, `device-ops oscal`); nothing renders it yet.",
     source: "spec 015 FR-003; spec 026 FR-005",
     code: null,
     variants: null,
@@ -365,7 +365,7 @@ export const concepts: readonly Concept[] = [
   {
     id: "concept-atc-table-family",
     name: "ATC table family",
-    definition: "The osquery Auto Table Construction tables device-oat exposes, in three prefixes: `otel_*` (OpenTelemetry data), `device_ops_*` (updates, logins, operator actions) and `device_oat_*` (tests, findings, parts, evidence). Today the ledger tables are still named `oat_*`; the rename is planned (spec 026 FR-004).",
+    definition: "The osquery Auto Table Construction tables device-ops exposes, in three prefixes: `otel_*` (OpenTelemetry data), `device_ops_*` (updates, logins, operator actions) and `device_*` (tests, findings, parts, evidence), with the state of operational readiness in `op_readiness` and `op_readiness_attention`.",
     source: "spec 026 FR-004, FR-006",
     code: null,
     variants: null,

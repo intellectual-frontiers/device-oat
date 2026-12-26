@@ -39,7 +39,7 @@ export const surfaceProblems = (current: ReadonlyMap<string, string>, records: r
 };
 
 const emit = async (): Promise<ReadonlyMap<string, string>> => {
-  const dir = mkdtempSync(join(tmpdir(), "oat-surface-"));
+  const dir = mkdtempSync(join(tmpdir(), "dops-surface-"));
   try {
     const r = await $`bunx tsc --noEmit false --emitDeclarationOnly --removeComments --outDir ${dir}`.quiet().nothrow();
     if (r.exitCode !== 0) throw new Error(`declaration emit failed:\n${r.stdout.toString()}`);

@@ -23,7 +23,7 @@ import { decodeRows } from "../src/osq/query.ts";
 import { loadState } from "../src/run/state.ts";
 import { property } from "./prop.ts";
 
-const scratch = <T>(f: (dir: string) => T): T => { const d = mkdtempSync(join(tmpdir(), "oat-prop-")); try { return f(d); } finally { rmSync(d, { recursive: true, force: true }); } };
+const scratch = <T>(f: (dir: string) => T): T => { const d = mkdtempSync(join(tmpdir(), "dops-prop-")); try { return f(d); } finally { rmSync(d, { recursive: true, force: true }); } };
 const canon = (u: unknown): string => JSON.stringify(u, (_k, v: unknown) => (typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b))) : v));
 const word = fc.stringMatching(/^[A-Za-z0-9]{1,12}$/);
 
@@ -44,7 +44,7 @@ describe("decoder properties", () => {
   });
   test("prop-mail-conf-round-trip", async () => {
     await property("prop-mail-conf-round-trip", fc.record({ user: word, pass: word, host: word, local: word }), (v) => {
-      const text = `MAIL_TO=${v.local}@${v.host}.org\nMAIL_FROM=Device OAT Service <s-device-ops@corp.org>\nMAIL_SUBJECT_PREFIX=[${v.user}]\n`;
+      const text = `MAIL_TO=${v.local}@${v.host}.org\nMAIL_FROM=Device Ops Service <s-device-ops@corp.org>\nMAIL_SUBJECT_PREFIX=[${v.user}]\n`;
       const r = parseMailConf(text);
       return r.tag === "ok" && r.value.to === `${v.local}@${v.host}.org` && r.value.prefix === `[${v.user}]`;
     });

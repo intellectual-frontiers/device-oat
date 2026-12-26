@@ -9,18 +9,18 @@ import { subjectFor } from "../src/mail/subject.ts";
 
 test("placeholder mail.conf values are refused, real ones accepted", () => {
   expect(parseMailConf("MAIL_TO=you@your-domain.invalid\nMAIL_FROM=a@b.invalid").tag).toBe("err");
-  expect(parseMailConf("# example.com in a comment is fine\nMAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org").tag).toBe("ok");
+  expect(parseMailConf("# example.com in a comment is fine\nMAIL_TO=ops@corp.org\nMAIL_FROM=dops@corp.org").tag).toBe("ok");
 });
 test("outbox keeps the message when there is no mail config", async () => {
-  const v = mkdtempSync(join(tmpdir(), "oat-"));
+  const v = mkdtempSync(join(tmpdir(), "dops-"));
   expect(await deliver(v, null, "s", "b", () => undefined, 0)).toBe("no-mail-config");
   expect(pending(v).length).toBe(1);
   expect(enqueue(v, "s2", "b2")).toBe(true);
   expect(pending(v).length).toBe(2);
 });
 test("an unreachable mail service gives up after the patience, message stays queued", async () => {
-  const v = mkdtempSync(join(tmpdir(), "oat-"));
-  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=oat@corp.org");
+  const v = mkdtempSync(join(tmpdir(), "dops-"));
+  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=dops@corp.org");
   if (c.tag !== "ok") throw new Error("conf");
   expect(await deliver(v, { ...c.value, sendmail: "/nonexistent/sendmail" }, "s", "b", () => undefined, 0)).toBe("gave-up");
   expect(pending(v).length).toBe(1);
@@ -93,10 +93,10 @@ describe("message building", () => {
 
 import { bodyToHtml, leadFor, renderMail, toneOf } from "../src/mail/compose.ts";
 describe("email composition", () => {
-  const ctx = { host: "oat-abc", model: "Intel NUC", serial: "SN1", mac: "aa:bb", fingerprint: "SHA256:xyz", bios: "BECFL357.86A.0089 (06/2021)", at: "2026-12-20T00:00:00Z" };
+  const ctx = { host: "dops-abc", model: "Intel NUC", serial: "SN1", mac: "aa:bb", fingerprint: "SHA256:xyz", bios: "BECFL357.86A.0089 (06/2021)", at: "2026-12-20T00:00:00Z" };
   test("every mail carries the machine, address and ssh commands in html and text", () => {
     const r = renderMail("TRIAGE STARTED | Intel NUC | SN1 | 1.2.3.4", "details here", ctx, ["192.168.1.40"]);
-    for (const t of [r.text, r.html]) { expect(t).toContain("oat-abc"); expect(t).toContain("192.168.1.40"); expect(t).toContain("ssh s-device-ops@192.168.1.40"); expect(t).toContain("SHA256:xyz"); }
+    for (const t of [r.text, r.html]) { expect(t).toContain("dops-abc"); expect(t).toContain("192.168.1.40"); expect(t).toContain("ssh s-device-ops@192.168.1.40"); expect(t).toContain("SHA256:xyz"); }
     expect(r.html).toContain("<table"); expect(r.html).toContain("IN PLAIN WORDS"); expect(r.text).toContain("IN PLAIN WORDS");
   });
   test("html is escaped and table-based", () => { const h = bodyToHtml("<script>alert(1)</script>\n\nHEADING LINE\n  code one\n  code two"); expect(h).not.toContain("<script>"); expect(h).toContain("&lt;script&gt;"); });
@@ -194,13 +194,13 @@ test("mail: DETAILS heading is a table row with the same 24px left padding as th
 
 import { senderIdentity, bareAddress, buildMessage as bm2 } from "../src/mail/mail.ts";
 test("mail identity: new sender name and prefix, envelope address is bare", () => {
-  expect(senderIdentity("device-ops@corp.org", "")).toEqual({ from: "Device OAT Service <device-ops@corp.org>", prefix: "[Device OAT]" });
-  expect(senderIdentity("Device OAT Service <s-device-ops@corp.org>", "[Device OAT]")).toEqual({ from: "Device OAT Service <s-device-ops@corp.org>", prefix: "[Device OAT]" });
-  expect(senderIdentity("ops@corp.org", "[mine]")).toEqual({ from: "Device OAT Service <ops@corp.org>", prefix: "[mine]" });
-  expect(bareAddress("Device OAT Service <s-device-ops@corp.org>")).toBe("s-device-ops@corp.org");
-  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=s-device-ops@corp.org\nMAIL_SUBJECT_PREFIX=[Device OAT]");
-  expect(c.tag === "ok" && c.value.from === "Device OAT Service <s-device-ops@corp.org>" && c.value.prefix === "[Device OAT]").toBe(true);
-  expect(bm2({ from: "Device OAT Service <s-device-ops@corp.org>", to: "a@b.org" }, "S", "t", [], "id", "d")).toContain("From: Device OAT Service <s-device-ops@corp.org>");
+  expect(senderIdentity("device-ops@corp.org", "")).toEqual({ from: "Device Ops Service <device-ops@corp.org>", prefix: "[Device Ops]" });
+  expect(senderIdentity("Device Ops Service <s-device-ops@corp.org>", "[Device Ops]")).toEqual({ from: "Device Ops Service <s-device-ops@corp.org>", prefix: "[Device Ops]" });
+  expect(senderIdentity("ops@corp.org", "[mine]")).toEqual({ from: "Device Ops Service <ops@corp.org>", prefix: "[mine]" });
+  expect(bareAddress("Device Ops Service <s-device-ops@corp.org>")).toBe("s-device-ops@corp.org");
+  const c = parseMailConf("MAIL_TO=ops@corp.org\nMAIL_FROM=s-device-ops@corp.org\nMAIL_SUBJECT_PREFIX=[Device Ops]");
+  expect(c.tag === "ok" && c.value.from === "Device Ops Service <s-device-ops@corp.org>" && c.value.prefix === "[Device Ops]").toBe(true);
+  expect(bm2({ from: "Device Ops Service <s-device-ops@corp.org>", to: "a@b.org" }, "S", "t", [], "id", "d")).toContain("From: Device Ops Service <s-device-ops@corp.org>");
 });
 
 import { plan as otelPlan, FILES as OTEL_FILES } from "../src/commands/otel.ts";

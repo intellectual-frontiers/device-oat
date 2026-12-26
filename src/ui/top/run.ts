@@ -1,4 +1,4 @@
-/** `device-ops oat top`: the live screen. Read-only: it never touches the test, so quitting or a dropped SSH session changes nothing. */
+/** `device-ops top`: the live screen. Read-only: it never touches the test, so quitting or a dropped SSH session changes nothing. */
 import { defaultPaths } from "../../core/paths.ts";
 import { emptyHistory, gather, gatherOtel, gatherSlow, type Slow } from "./feed.ts";
 import { pickGlyphs, renderFrame, type View } from "./render.ts";

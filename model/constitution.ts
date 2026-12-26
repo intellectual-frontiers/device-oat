@@ -1,9 +1,9 @@
 import type { Article, Capability, Constitution } from "./schema.ts";
 
 export const constitution: Constitution = {
-  title: "device-oat Constitution",
+  title: "device-ops Constitution",
   intro:
-    "device-oat is the **device/hardware operational acceptance test controller**: a permanent part of a machine that interrogates it, tests it, and certifies (or condemns) it for service. It is a standalone product. It is not part of any fleet repository and carries no fleet rules.",
+    "device-ops is the **device/hardware operational acceptance test controller**: a permanent part of a machine that interrogates it, tests it, and certifies (or condemns) it for service. It is a standalone product. It is not part of any fleet repository and carries no fleet rules.",
   version: "2.0.0",
   ratified: "2026-12-20",
   amended: "2026-12-22",
@@ -16,7 +16,7 @@ export const articles: readonly Article[] = [
     id: "art-permanent",
     title: "Permanent, on the device (NON-NEGOTIABLE)",
     words:
-      "The controller is installed on the device itself: configuration in `/etc/device-oat`, code and binaries in `/opt/device-oat`, state in `/var/device-oat`. It is not a one-shot live environment. A bootable installer stick only puts it there. Everything the controller needs at run time is on the device's own disk.",
+      "The controller is installed on the device itself: configuration in `/etc/device-ops`, code and binaries in `/opt/device-ops`, state in `/var/device-ops`. It is not a one-shot live environment. A bootable installer stick only puts it there. Everything the controller needs at run time is on the device's own disk.",
     adopted: "2026-12-20",
     scope: ["device", "images"],
     checks: [{ kind: "command", run: "bun test test/install.test.ts" }],
@@ -50,7 +50,6 @@ export const articles: readonly Article[] = [
     scope: ["device"],
     checks: [
       { kind: "command", run: "bun test test/ontology.test.ts" },
-      { kind: "unbuilt", what: "the portable table names: ledger tables renamed from oat_* to device_oat_*, plus device_ops_* and otel_* (spec 026 FR-004)" },
     ],
   },
   {
@@ -79,7 +78,7 @@ export const articles: readonly Article[] = [
     id: "art-no-secrets",
     title: "No secrets in the repository or in logs",
     words:
-      "The repository is public. The mail key lives only in `/etc/device-oat/mail.conf` (mode 0600) on a device or on a stick, never in an image, a log, a trace or an email. The one stated default credential is the first-login account `snshah` with the password `changeme`, expired so that it must be changed at first login. One exception, allowed by the owner on 2026-12-22 (dec-47): the ADOPT ME email may carry a single-use, expiring adopt key that opens one door (the `adopt` verb) on that one box; it is stored redacted everywhere else (spec 027).",
+      "The repository is public. The mail key lives only in `/etc/device-ops/mail.conf` (mode 0600) on a device or on a stick, never in an image, a log, a trace or an email. The one stated default credential is the first-login account `snshah` with the password `changeme`, expired so that it must be changed at first login. One exception, allowed by the owner on 2026-12-22 (dec-47): the ADOPT ME email may carry a single-use, expiring adopt key that opens one door (the `adopt` verb) on that one box; it is stored redacted everywhere else (spec 027).",
     adopted: "2026-12-20",
     scope: ["repo", "images"],
     checks: [{ kind: "command", run: "bun test test/hardening.test.ts" }],

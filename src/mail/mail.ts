@@ -8,9 +8,9 @@ export interface MailConfig { readonly from: string; readonly to: string; readon
 
 export type MailError = { readonly tag: "not-configured"; readonly why: string } | { readonly tag: "send-failed"; readonly why: string; readonly permanent: boolean };
 
-/** Sender identity (owner, 2026-12-20): "Device OAT Service <device-ops@host>" with subject prefix "[Device OAT] ".
+/** Sender identity (owner, 2026-12-20): "Device Ops Service <device-ops@host>" with subject prefix "[Device Ops] ".
  */
-export const SENDER_NAME = "Device OAT Service", DEFAULT_PREFIX = "[Device OAT]";
+export const SENDER_NAME = "Device Ops Service", DEFAULT_PREFIX = "[Device Ops]";
 export const bareAddress = (from: string): string => from.replace(/^.*<|>.*$/g, "").trim();
 export const senderIdentity = (from: string, prefix: string): { readonly from: string; readonly prefix: string } => {
   const addr = bareAddress(from); const name = /^\s*"?([^"<]+?)"?\s*</.exec(from)?.[1]?.trim() ?? "";
@@ -46,15 +46,15 @@ const textPart = (t: string): { readonly cte: string; readonly body: string } =>
 /** The RFC 5322 message sent over SMTP: plain text, or multipart/mixed with base64 attachments. Pure, so it is unit-tested. */
 export const buildMessage = (cfg: { readonly from: string; readonly to: string }, subject: string, text: string, attachments: readonly Attachment[], id: string, date: string, html = ""): string => {
   const head = `From: ${cfg.from}\r\nTo: ${cfg.to}\r\nSubject: ${subject}\r\nDate: ${date}\r\nMessage-ID: <${id}>\r\nMIME-Version: 1.0\r\n`;
-  if (html !== "" && attachments.length === 0) { const a = `oatalt-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 20)}`; return `${head}Content-Type: multipart/alternative; boundary="${a}"\r\n\r\n--${a}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: ${textPart(text).cte}\r\n\r\n${textPart(text).body}\r\n--${a}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: ${textPart(html).cte}\r\n\r\n${textPart(html).body}\r\n--${a}--\r\n`; }
+  if (html !== "" && attachments.length === 0) { const a = `dopsalt-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 20)}`; return `${head}Content-Type: multipart/alternative; boundary="${a}"\r\n\r\n--${a}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: ${textPart(text).cte}\r\n\r\n${textPart(text).body}\r\n--${a}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: ${textPart(html).cte}\r\n\r\n${textPart(html).body}\r\n--${a}--\r\n`; }
   if (html !== "" && attachments.length > 0) {
-    const b = `oat-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24)}`, a = `oatalt-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 20)}`;
+    const b = `dops-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24)}`, a = `dopsalt-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 20)}`;
     const wrap = (x: string): string => x.replace(/(.{76})/g, "$1\r\n");
     const parts = attachments.map((at) => `--${b}\r\nContent-Type: ${at.contentType}; name="${at.filename.replace(/"/g, "")}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${at.filename.replace(/"/g, "")}"\r\n\r\n${wrap(at.contentBase64)}\r\n`).join("");
     return `${head}Content-Type: multipart/mixed; boundary="${b}"\r\n\r\n--${b}\r\nContent-Type: multipart/alternative; boundary="${a}"\r\n\r\n--${a}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: ${textPart(text).cte}\r\n\r\n${textPart(text).body}\r\n--${a}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: ${textPart(html).cte}\r\n\r\n${textPart(html).body}\r\n--${a}--\r\n${parts}--${b}--\r\n`;
   }
   if (attachments.length === 0) return `${head}Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: ${textPart(text).cte}\r\n\r\n${textPart(text).body}\r\n`;
-  const b = `oat-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24)}`;
+  const b = `dops-${id.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24)}`;
   const wrap = (s: string): string => s.replace(/(.{76})/g, "$1\r\n");
   const parts = attachments.map((a) => `--${b}\r\nContent-Type: ${a.contentType}; name="${a.filename.replace(/"/g, "")}"\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename="${a.filename.replace(/"/g, "")}"\r\n\r\n${wrap(a.contentBase64)}\r\n`).join("");
   return `${head}Content-Type: multipart/mixed; boundary="${b}"\r\n\r\n--${b}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: ${textPart(text).cte}\r\n\r\n${textPart(text).body}\r\n${parts}--${b}--\r\n`;

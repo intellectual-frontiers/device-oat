@@ -33,7 +33,7 @@ describe("live against the records", () => {
     expect(differences(lines).map((l) => l.expectation.id)).toEqual(["exp-opt"]);
   });
   test("the real host reads a re-rooted tree and never writes to it", async () => {
-    const root = mkdtempSync(join(tmpdir(), "oat-live-"));
+    const root = mkdtempSync(join(tmpdir(), "dops-live-"));
     try {
       for (const d of ["home/s-device-ops/.local/bin", "home/s-device-ops/.config/device-ops", "home/s-device-ops/.local/state/device-ops"]) mkdirSync(join(root, d), { recursive: true });
       writeFileSync(join(root, "home/s-device-ops/.config/device-ops/mail.conf"), "x"); chmodSync(join(root, "home/s-device-ops/.config/device-ops/mail.conf"), 0o600);

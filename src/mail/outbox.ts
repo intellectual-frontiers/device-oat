@@ -7,7 +7,7 @@ import { captureCtx, liveAddresses, type Ctx } from "./compose.ts";
 import { fleetMail, type Json } from "./fleet-message.ts";
 import { openLedger } from "../ledger/ledger.ts";
 
-/** Writes one line of `oat_emails` for a mail that was sent or refused, so the ledger tells what the machine mailed. Never throws and never writes as root (a root-created ledger file would lock the account out); a mail that cannot be recorded is still sent. */
+/** Writes one line of `device_emails` for a mail that was sent or refused, so the ledger tells what the machine mailed. Never throws and never writes as root (a root-created ledger file would lock the account out); a mail that cannot be recorded is still sent. */
 export const recordEmail = (varDir: string, subject: string, status: "sent" | "rejected"): boolean => {
   if (process.getuid?.() === 0) return false;
   try { const l = openLedger(join(varDir, "ledger.db")); try { l.addEmail(subject, status); } finally { l.close(); } return true; } catch { return false; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-/** device-ops: the one program. Sets up and keeps a machine ready (account, osquery, collector, device-query, units, upgrades) and runs its operational acceptance tests as `device-ops oat <command>`. */
+/** device-ops: the one program. Sets up and keeps a machine ready (account, osquery, collector, device-query, units, upgrades) and runs its operational acceptance tests as `device-ops <command>`. */
 import { main } from "./cli.ts";
 import { withSystemPath } from "./commands/guard.ts";
 

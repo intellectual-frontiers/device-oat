@@ -1,5 +1,5 @@
 /**
- * `device-ops oat readiness-drill` (spec 033 FR-021): proves that the alarm path of this machine works by raising a synthetic fault through the same code a real one takes, in a scratch folder (the real state, history and ledger are not touched): the state machine confirms it, the banner says it, the ledger holds it, the mail is made and sent, and the OSCAL document has a finding for it. A drill is never mistaken for a real fault: its mail says DRILL.
+ * `device-ops op-readiness-drill` (spec 033 FR-021): proves that the alarm path of this machine works by raising a synthetic fault through the same code a real one takes, in a scratch folder (the real state, history and ledger are not touched): the state machine confirms it, the banner says it, the ledger holds it, the mail is made and sent, and the OSCAL document has a finding for it. A drill is never mistaken for a real fault: its mail says DRILL.
  *
  * @module
  */
@@ -40,7 +40,7 @@ export const readinessDrill = async (paths: Paths, mail: boolean): Promise<Drill
     appendHistory(dir, now); note("history", readHistory(dir).length === 1, "the reading was kept and read back");
     const led = openLedger(join(dir, "ledger.db"));
     try { led.setReadiness([{ component: "power", state: "at-risk", since: now.at, observedAt: now.at, trend: "unknown", signalsJson: "[]", evidence: "drill" }]); } finally { led.close(); }
-    note("ledger", querySql(join(dir, "ledger.db"), "SELECT component FROM oat_readiness_attention").length === 1, "oat_readiness_attention listed the fault");
+    note("ledger", querySql(join(dir, "ledger.db"), "SELECT component FROM op_readiness_attention").length === 1, "op_readiness_attention listed the fault");
     const doc = JSON.stringify(oscalOf(stood, "drill"));
     note("oscal", doc.includes("pe-11") && doc.includes("power is at-risk"), "the OSCAL document has a finding for power (pe-11)");
     const change = changeOf(stood, changes, null);

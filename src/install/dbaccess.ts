@@ -11,7 +11,7 @@ export const DEVICE_QUERY_RECORD_VERSION = 1;
 export const QUERY_PORT = 5433;
 export const QUERY_DATABASE = "device";
 
-/** What the device-query of this release serves beyond the ledger: the schema `device` (catalog, oat_facts) and the schema `views` (the views this device contributes, matched by hash). A gatherer turns them on when `available` and the contract version is one it knows. */
+/** What the device-query of this release serves beyond the ledger: the schema `device` (catalog, device_facts) and the schema `views` (the views this device contributes, matched by hash). A gatherer turns them on when `available` and the contract version is one it knows. */
 export type CatalogFlag = {
   readonly available: boolean;
   readonly schemas: readonly string[];
@@ -127,5 +127,5 @@ export const announcementSchema: J = obj(["recordVersion", "host", "address", "p
   tlsPreviousFingerprintSha256: { ...str, description: "The fingerprint this certificate replaced; empty for the first." }, tlsRotatedAt: str,
   ledgerContractVersion: { ...num, description: "Version of the ledger relations (src/ledger/contract.ts); a reader that knows a lower version must not mount." },
   ledgerRelations: { type: "array", items: str, description: "Relations the reader login may ask for." }, ledgerRestrictedRelations: { type: "array", items: str, description: "Relations only the elevated role may read." },
-  catalog: obj(["available", "schemas", "contractVersion"], { available: { type: "boolean", description: "True when device-query serves the schemas listed." }, schemas: { type: "array", items: str, description: "Schemas beyond the ledger: device (catalog, oat_facts) and views (contributed views by hash)." }, contractVersion: num }), accessCommand: str, clients: str, readme: str,
+  catalog: obj(["available", "schemas", "contractVersion"], { available: { type: "boolean", description: "True when device-query serves the schemas listed." }, schemas: { type: "array", items: str, description: "Schemas beyond the ledger: device (catalog, device_facts) and views (contributed views by hash)." }, contractVersion: num }), accessCommand: str, clients: str, readme: str,
 });

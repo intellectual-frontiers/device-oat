@@ -1,4 +1,4 @@
-/** The real device, read-only. DEVICE_OAT_ROOT re-roots file paths (tests and chroots), as everywhere else. */
+/** The real device, read-only. DEVICE_OPS_ROOT re-roots file paths (tests and chroots), as everywhere else. */
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { run } from "../core/exec.ts";

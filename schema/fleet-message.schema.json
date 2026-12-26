@@ -347,7 +347,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "Schemas beyond the ledger: device (catalog, oat_facts) and views (contributed views by hash)."
+                  "description": "Schemas beyond the ledger: device (catalog, device_facts) and views (contributed views by hash)."
                 },
                 "contractVersion": {
                   "type": "number"

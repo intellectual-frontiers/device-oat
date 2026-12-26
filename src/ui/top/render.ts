@@ -1,4 +1,4 @@
-/** Pure screen renderer for `device-ops oat top`: Snapshot + terminal facts in, lines of text out. Works on a Linux console (16 colours, plain glyphs) and over SSH. */
+/** Pure screen renderer for `device-ops top`: Snapshot + terminal facts in, lines of text out. Works on a Linux console (16 colours, plain glyphs) and over SSH. */
 import { assertNever } from "../../core/result.ts";
 import type { Snapshot } from "./types.ts";
 
@@ -9,7 +9,7 @@ export interface Term { readonly cols: number; readonly rows: number; readonly g
 /** Which glyph set is safe here? A non-UTF-8 locale or a dumb terminal gets ASCII; the Linux console gets only box and block characters. */
 export const pickGlyphs = (env: Readonly<Record<string, string | undefined>>, forceAscii = false): Glyphs => {
   const loc = `${env["LC_ALL"] ?? ""}${env["LC_CTYPE"] ?? ""}${env["LANG"] ?? ""}`.toLowerCase();
-  if (forceAscii || env["OAT_ASCII"] === "1" || !/utf-?8/.test(loc) || env["TERM"] === "dumb" || env["TERM"] === undefined) return "ascii";
+  if (forceAscii || env["DEVICE_OPS_ASCII"] === "1" || !/utf-?8/.test(loc) || env["TERM"] === "dumb" || env["TERM"] === undefined) return "ascii";
   return env["TERM"] === "linux" ? "vt" : "full";
 };
 
@@ -115,7 +115,7 @@ export const renderFrame = (s: Snapshot, term: Term): string[] => {
   const lines: string[] = [];
   const h = headline(s);
   const clock = new Date(s.at).toISOString().slice(11, 19);
-  lines.push(band(term.color, h.kind, fit(` DEVICE-OAT  ${s.host}  ${s.addrs[0] ?? "no address"}   ${h.text}`, cols)));
+  lines.push(band(term.color, h.kind, fit(` DEVICE-OPS  ${s.host}  ${s.addrs[0] ?? "no address"}   ${h.text}`, cols)));
   const pct = s.stepTotal > 0 ? s.stepIndex / s.stepTotal : 0;
   const left = s.boundS !== null && s.elapsedS !== null ? `  up to ${hms(Math.max(0, s.boundS - s.elapsedS))} left` : "";
   const beat = s.heartbeatAgeS === null ? "" : `  heartbeat ${Math.round(s.heartbeatAgeS)}s`;
@@ -127,7 +127,7 @@ export const renderFrame = (s: Snapshot, term: Term): string[] => {
     case "log": lines.push(...full("LOG", s.log.slice(-(room - 2)))); break;
     case "problems": lines.push(...full("PROBLEMS", s.findings.length === 0 ? ["none so far"] : s.findings.map((f) => `${f.severity.toUpperCase()} ${f.code}: ${f.message}`))); break;
     case "disks": lines.push(...full("DISKS", s.disks.map((d) => `${d.name.padEnd(8)} ${d.size.padEnd(8)} ${d.role.padEnd(12)} ${d.tempC === null ? "   " : `${d.tempC.toFixed(0)}C`} ${d.model}`))); break;
-    case "help": lines.push(...full("KEYS", ["q  quit this screen (the test keeps running)", "m  main screen", "l  log", "p  problems", "d  disks", "?  this help", "", "Other ways to look: device-ops oat status [--json], device-ops oat logs -f, device-ops oat report"])); break;
+    case "help": lines.push(...full("KEYS", ["q  quit this screen (the test keeps running)", "m  main screen", "l  log", "p  problems", "d  disks", "?  this help", "", "Other ways to look: device-ops status [--json], device-ops logs -f, device-ops report"])); break;
     case "main": {
       const wide = cols >= 76; const pw = wide ? Math.floor(cols / 2) : cols; const pw2 = wide ? cols - pw : cols;
       const m = mainPanels(s, Math.min(pw, pw2), g, p);

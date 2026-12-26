@@ -149,7 +149,7 @@ export const comply = async (nowS: number = Date.now() / 1000): Promise<Summary>
 
 /** Read-only view for the watching account: the latest run, the chain state and where the evidence lives. */
 export const evidenceReport = (): string => {
-  if (!existsSync(checksFile)) return "no compliance evidence yet: run `sudo device-ops oat comply` (it also runs daily)";
+  if (!existsSync(checksFile)) return "no compliance evidence yet: run `sudo device-ops comply` (it also runs daily)";
   const lines = readFileSync(checksFile, "utf8").split("\n").filter((l) => l !== "");
   const broken = firstBrokenLine(lines);
   const manifests = lines.filter((l) => l.includes('"compliance.manifest"'));

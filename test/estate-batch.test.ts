@@ -32,9 +32,9 @@ test("ledger-contract.json is the catalog, version and all, and is what the repo
 
 test("a ledger a newer device-ops added to is opened by this one, and its data is intact", () => {
   const p = join(dir(), "ledger.db"); const l = openLedger(p); l.addEmail("first", "sent"); l.close();
-  const raw = openLedger(p); raw.db.exec("CREATE TABLE oat_future (a TEXT); ALTER TABLE oat_emails ADD COLUMN extra TEXT DEFAULT ''; CREATE VIEW oat_future_view AS SELECT 1 AS one;"); raw.close();   // what a later version would have added
+  const raw = openLedger(p); raw.db.exec("CREATE TABLE device_future (a TEXT); ALTER TABLE device_emails ADD COLUMN extra TEXT DEFAULT ''; CREATE VIEW device_future_view AS SELECT 1 AS one;"); raw.close();   // what a later version would have added
   const again = openLedger(p); again.addEmail("second", "sent"); again.close();
-  expect(querySql(p, "select subject from oat_emails order by id").map((r) => r["subject"])).toEqual(["first", "second"]);
+  expect(querySql(p, "select subject from device_emails order by id").map((r) => r["subject"])).toEqual(["first", "second"]);
   expect(querySql(p, "select user_version from pragma_user_version")).toEqual([{ user_version: 1 }]);
 });
 
@@ -46,10 +46,10 @@ test("a view is one bounded read-only SELECT with a name that is not the contrac
   expect(parseDeviceView({ ...v }).tag).toBe("ok");
   expect(guardViewSql("select 1")).toContain("LIMIT");
   expect(guardViewSql("select 1 limit 99999")).toContain("LIMIT");
-  expect(guardViewSql("delete from oat_runs limit 1")).not.toBeNull();
+  expect(guardViewSql("delete from device_runs limit 1")).not.toBeNull();
   expect(guardViewSql("select * from curl limit 1")).toContain("curl");
   expect(guardViewSql("select 1; select 2 limit 1")).not.toBeNull();
-  expect(parseDeviceView({ ...view, name: "oat_runs" }).tag).toBe("err");
+  expect(parseDeviceView({ ...view, name: "device_runs" }).tag).toBe("err");
   expect(parseDeviceView({ ...view, columns: [] }).tag).toBe("err");
   expect(parseDeviceView({ ...view, columns: [{ name: "Seconds", type: "text" }] }).tag).toBe("err");
 });
@@ -66,9 +66,9 @@ test("a directory of views loads the good ones and names the bad ones", () => {
 test("the ledger holds the views a device contributes, replaced with each ingest", () => {
   const d = dir(), db = join(d, "ledger.db"), none = join(d, "none.jsonl"), v = must(parseDeviceView(view));
   ingestEvidence(db, none, none, { machineId: "m", deviceOpsVersion: "1", tls: noTlsInfo, views: [v] });
-  expect(querySql(db, "select name, version, sha256 from oat_views")).toEqual([{ name: v.name, version: 1, sha256: v.sha256 }]);
+  expect(querySql(db, "select name, version, sha256 from device_views")).toEqual([{ name: v.name, version: 1, sha256: v.sha256 }]);
   ingestEvidence(db, none, none, { machineId: "m", deviceOpsVersion: "1", tls: noTlsInfo });
-  expect(querySql(db, "select count(*) as n from oat_views")).toEqual([{ n: 0 }]);
+  expect(querySql(db, "select count(*) as n from device_views")).toEqual([{ n: 0 }]);
 });
 
 test("enrollment is typed, round-trips and carries no secret", () => {

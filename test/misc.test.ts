@@ -17,8 +17,11 @@ describe("decode", () => {
 describe("cli", () => {
   test("parses commands", () => {
     expect(parseArgs(["interrogate", "--no-email"])).toEqual({ tag: "interrogate", email: false });
-    expect(parseArgs(["test", "--depth", "quick"])).toEqual({ tag: "test", depth: "quick", full: false });
+    expect(parseArgs(["burn-in", "--depth", "quick"])).toEqual({ tag: "test", depth: "quick", full: false });
     expect(parseArgs(["wipe-test", "/dev/sdb", "--confirm", "S9"])).toEqual({ tag: "wipe-test", disk: "/dev/sdb", confirmSerial: "S9" });
+    expect(parseArgs(["op-readiness", "--json"]).tag).toBe("readiness");
+    expect(parseArgs(["vm-check"]).tag).toBe("acceptance-vm");
+    for (const gone of ["o" + "at", "test", "readiness", "acceptance-vm", "readiness-drill"]) expect(parseArgs([gone]).tag).toBe("unknown");
     expect(parseArgs(["nope"]).tag).toBe("unknown");
   });
 });

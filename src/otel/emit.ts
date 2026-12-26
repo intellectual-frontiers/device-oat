@@ -26,7 +26,7 @@ export interface TelemetryOptions { readonly endpoint: string; readonly spoolPat
 
 export const makeTelemetry = (o: TelemetryOptions): Telemetry => {
   const traceId = hex(16);
-  const resource = { attributes: kv({ "service.name": "device-ops", "service.version": "0.1.0", "host.name": hostname(), "device.oat.machine_id": o.machineId, "device.oat.run_id": o.runId, ...factAttributes(readFirmwareFacts()) }) };
+  const resource = { attributes: kv({ "service.name": "device-ops", "service.version": "0.1.0", "host.name": hostname(), "device.ops.machine_id": o.machineId, "device.ops.run_id": o.runId, ...factAttributes(readFirmwareFacts()) }) };
   const post = async (path: string, body: unknown): Promise<void> => {
     try {
       const res = await fetch(`${o.endpoint}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(3000) });

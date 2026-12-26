@@ -213,16 +213,16 @@ test("integration: a run on a machine tree writes the ledger table, the banner, 
   sys("sys/class/net/eno1/device/x", ""); sys("sys/class/net/eno1/carrier", "1\n"); sys("sys/class/net/eno1/carrier_changes", "2\n"); sys("sys/class/net/eno1/statistics/rx_packets", "50000\n"); sys("sys/class/net/eno1/statistics/tx_packets", "50000\n"); sys("sys/class/net/eno1/statistics/rx_errors", "0\n"); sys("sys/class/net/eno1/statistics/tx_errors", "0\n");
   sys("proc/pressure/cpu", "some avg10=0 avg60=0 avg300=1.00 total=1\n"); sys("proc/pressure/memory", "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n"); sys("proc/pressure/io", "some avg10=0 avg60=0 avg300=0 total=1\nfull avg10=0 avg60=0 avg300=0 total=1\n");
   sys("proc/sys/kernel/tainted", "0\n"); sys("proc/mounts", "/dev/sda1 / ext4 rw,relatime 0 0\n");
-  const old = process.env["DEVICE_OAT_ROOT"]; process.env["DEVICE_OAT_ROOT"] = root;
+  const old = process.env["DEVICE_OPS_ROOT"]; process.env["DEVICE_OPS_ROOT"] = root;
   try {
     const paths = pathsFor(root);
     const opts = { json: false, oscal: false, banner: true, mail: false, telemetryEndpoint: "http://127.0.0.1:9" };
     expect(await readinessCommand(paths, opts)).toBe(0);
     const ledger = join(paths.var, "ledger.db");
-    const rows = querySql(ledger, "select component, state from oat_readiness order by component");
+    const rows = querySql(ledger, "select component, state from op_readiness order by component");
     expect(rows.map((r) => r["component"])).toEqual(["clock-os", "cpu-thermal", "device", "firmware", "memory", "network", "power", "storage"]);
-    expect(querySql(ledger, "select state from oat_readiness where component = 'memory'")).toEqual([{ state: "degraded" }]);   // 3 corrected memory errors
-    expect(querySql(ledger, "select component from oat_readiness_attention").map((r) => r["component"])).toContain("memory");
+    expect(querySql(ledger, "select state from op_readiness where component = 'memory'")).toEqual([{ state: "degraded" }]);   // 3 corrected memory errors
+    expect(querySql(ledger, "select component from op_readiness_attention").map((r) => r["component"])).toContain("memory");
     expect(readFileSync(join(paths.var, "readiness.banner"), "utf8")).toContain("device-ops readiness:");
     expect(readFileSync(join(paths.reports, "readiness.oscal.json"), "utf8")).toContain("assessment-results");
     expect(readHistory(paths.var)).toHaveLength(1);
@@ -230,7 +230,7 @@ test("integration: a run on a machine tree writes the ledger table, the banner, 
     expect(readHistory(paths.var)).toHaveLength(2);
     // no new corrected errors since the first reading: the machine starts to improve, but one sighting does not clear it
     expect(readStore(paths.var).components["memory"]).toMatchObject({ state: "degraded", pending: { dir: "better", count: 1 } });
-  } finally { if (old === undefined) delete process.env["DEVICE_OAT_ROOT"]; else process.env["DEVICE_OAT_ROOT"] = old; }
+  } finally { if (old === undefined) delete process.env["DEVICE_OPS_ROOT"]; else process.env["DEVICE_OPS_ROOT"] = old; }
 });
 
 test("prop-readiness-round-trip", async () => {
@@ -342,10 +342,10 @@ test("readinessCommand reads jobs.json, adds the jobs to the banner, the ledger 
   const root = mkdtempSync(join(tmpdir(), "ready-jobs-")), paths = pathsFor(join(root, "state"));
   mkdirSync(paths.var, { recursive: true });
   writeFileSync(join(paths.var, "jobs.json"), JSON.stringify({ recordVersion: 1, jobs: [{ name: "serve", needs: { storage: "ready" } }] }));
-  const prev = process.env["DEVICE_OAT_ROOT"]; process.env["DEVICE_OAT_ROOT"] = root;
-  try { expect(await readinessCommand(paths, { json: false, oscal: false, banner: false, mail: false, telemetryEndpoint: "" })).toBe(0); } finally { if (prev === undefined) delete process.env["DEVICE_OAT_ROOT"]; else process.env["DEVICE_OAT_ROOT"] = prev; }
+  const prev = process.env["DEVICE_OPS_ROOT"]; process.env["DEVICE_OPS_ROOT"] = root;
+  try { expect(await readinessCommand(paths, { json: false, oscal: false, banner: false, mail: false, telemetryEndpoint: "" })).toBe(0); } finally { if (prev === undefined) delete process.env["DEVICE_OPS_ROOT"]; else process.env["DEVICE_OPS_ROOT"] = prev; }
   expect(readFileSync(join(paths.var, "readiness.banner"), "utf8")).toMatch(/jobs: /);
-  const rows = querySql(join(paths.var, "ledger.db"), "SELECT component FROM oat_readiness WHERE component LIKE 'job:%'");
+  const rows = querySql(join(paths.var, "ledger.db"), "SELECT component FROM op_readiness WHERE component LIKE 'job:%'");
   expect(rows).toEqual([{ component: "job:serve" }]);
 });
 

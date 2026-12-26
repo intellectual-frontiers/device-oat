@@ -23,7 +23,7 @@ Power cut with a read-only filesystem: journald and the telemetry store are on e
 
 ## Requirements
 
-- FR-001: Run state is a typed state machine persisted as JSON in `/var/device-oat/runs/<id>/state.json`, written atomically (write, fsync, rename) at every step change and every 10 s.
+- FR-001: Run state is a typed state machine persisted as JSON in `/var/device-ops/runs/<id>/state.json`, written atomically (write, fsync, rename) at every step change and every 10 s.
 - FR-002: systemd `RuntimeWatchdogSec` is set, with the `iTCO_wdt` or `sp5100_tco` module loaded when present; if no watchdog exists the report says so.
 - FR-003: Persistent journald and pstore are enabled so kernel panics survive.
 - FR-004: A crash counter per run; a step that crashed once is retried at lower intensity (and flagged), a step that crashed twice is marked `crashed` and skipped.

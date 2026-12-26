@@ -7,7 +7,7 @@
   Every run: revert to the checkpoint, start the VM, copy the folder, install, ensure again (must change nothing), open device-query to the network, then ask it with psql from this host.
   Needs: elevated PowerShell, the Hyper-V module, ssh/scp (Windows OpenSSH) and psql on this host.
 .EXAMPLE
-  .\e2e.ps1 -VmName oat-clean -ReleaseDir C:\Scratchpad\release-0.37.0 -KeyFile ~\.ssh\oat-clean
+  .\e2e.ps1 -VmName dops-clean -ReleaseDir C:\Scratchpad\release-0.37.0 -KeyFile ~\.ssh\dops-clean
 #>
 param(
   [Parameter(Mandatory)][string]$VmName,

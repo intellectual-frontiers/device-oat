@@ -12,7 +12,7 @@ import { err, ok, type Result } from "../core/result.ts";
 import { type ColumnType, type LedgerColumn } from "./contract.ts";
 import { isReadOnlySql } from "./ledger.ts";
 
-/** Views of a service carry `svc_`; `oat_` belongs to the contract and is never contributed. */
+/** Views of a service carry `svc_`; `device_` and `op_` belong to the contract and is never contributed. */
 export type ViewName = `svc_${string}`;
 export const isViewName = (s: string): s is ViewName => /^svc_[a-z][a-z0-9_]{1,62}$/.test(s);
 

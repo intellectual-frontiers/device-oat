@@ -21,14 +21,14 @@ test("the binary finds installed tools under cron's PATH=/usr/bin:/bin", () => {
 });
 
 test("a program that cannot start is exit 127 with a log line, not a thrown error", async () => {
-  const d = mkdtempSync(join(tmpdir(), "oat-guard-")); const log = join(d, "x.log");
-  const j = startJob("nope", "oat-no-such-program-xyz", [], log);
+  const d = mkdtempSync(join(tmpdir(), "dops-guard-")); const log = join(d, "x.log");
+  const j = startJob("nope", "dops-no-such-program-xyz", [], log);
   expect(await j.exited).toBe(127);
   expect(readFileSync(log, "utf8")).toContain("could not start");
 });
 
 test("a scheduled run that throws is closed, unlocks, puts the soak marker back and returns 1", async () => {
-  const root = mkdtempSync(join(tmpdir(), "oat-guard-")); const paths = pathsFor(root);
+  const root = mkdtempSync(join(tmpdir(), "dops-guard-")); const paths = pathsFor(root);
   mkdirSync(paths.var, { recursive: true }); mkdirSync(join(paths.runs, "run-1"), { recursive: true });
   writeFileSync(join(paths.runs, "run-1", "state.json"), JSON.stringify({ tag: "running", runId: "run-1", step: "memory", since: "2026-12-22T02:17:00Z", heartbeat: "2026-12-22T02:17:01Z" }));
   writeFileSync(join(paths.var, "test.lock"), "x 1");

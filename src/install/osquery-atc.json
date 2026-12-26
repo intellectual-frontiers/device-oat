@@ -1,7 +1,7 @@
 {
   "auto_table_construction": {
-    "oat_runs": {
-      "query": "select run_id, started_at, finished_at, depth, machine_id, verdict from oat_runs",
+    "device_runs": {
+      "query": "select run_id, started_at, finished_at, depth, machine_id, verdict from device_runs",
       "path": "@LEDGER@",
       "columns": [
         "run_id",
@@ -13,8 +13,8 @@
       ],
       "platform": "linux"
     },
-    "oat_findings": {
-      "query": "select run_id, severity, code, subject, message, trace_id from oat_findings",
+    "device_findings": {
+      "query": "select run_id, severity, code, subject, message, trace_id from device_findings",
       "path": "@LEDGER@",
       "columns": [
         "run_id",
@@ -26,8 +26,8 @@
       ],
       "platform": "linux"
     },
-    "oat_components": {
-      "query": "select run_id, phase, kind, component_id, detail from oat_components",
+    "device_components": {
+      "query": "select run_id, phase, kind, component_id, detail from device_components",
       "path": "@LEDGER@",
       "columns": [
         "run_id",
@@ -38,8 +38,8 @@
       ],
       "platform": "linux"
     },
-    "oat_emails": {
-      "query": "select at, subject, status from oat_emails",
+    "device_emails": {
+      "query": "select at, subject, status from device_emails",
       "path": "@LEDGER@",
       "columns": [
         "at",
@@ -48,8 +48,8 @@
       ],
       "platform": "linux"
     },
-    "oat_flight": {
-      "query": "select at, run_id, step, load1, cpu_c, mem_free_mib, devices from oat_flight",
+    "device_flight": {
+      "query": "select at, run_id, step, load1, cpu_c, mem_free_mib, devices from device_flight",
       "path": "@LEDGER@",
       "columns": [
         "at",
@@ -62,8 +62,8 @@
       ],
       "platform": "linux"
     },
-    "oat_controls": {
-      "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from oat_controls",
+    "device_controls": {
+      "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from device_controls",
       "path": "@LEDGER@",
       "columns": [
         "run_id",
@@ -79,8 +79,8 @@
       ],
       "platform": "linux"
     },
-    "oat_snapshots": {
-      "query": "select run_id, at, query_name, soc2, row_count, rows_json from oat_snapshots",
+    "device_snapshots": {
+      "query": "select run_id, at, query_name, soc2, row_count, rows_json from device_snapshots",
       "path": "@LEDGER@",
       "columns": [
         "run_id",
@@ -92,8 +92,8 @@
       ],
       "platform": "linux"
     },
-    "oat_snapshots_restricted": {
-      "query": "select run_id, at, query_name, soc2, row_count, rows_json from oat_snapshots_restricted",
+    "device_snapshots_restricted": {
+      "query": "select run_id, at, query_name, soc2, row_count, rows_json from device_snapshots_restricted",
       "path": "@LEDGER@",
       "columns": [
         "run_id",
@@ -105,8 +105,8 @@
       ],
       "platform": "linux"
     },
-    "oat_meta": {
-      "query": "select key, value, at from oat_meta",
+    "device_meta": {
+      "query": "select key, value, at from device_meta",
       "path": "@LEDGER@",
       "columns": [
         "key",
@@ -115,8 +115,8 @@
       ],
       "platform": "linux"
     },
-    "oat_views": {
-      "query": "select name, version, sha256, purpose, columns_json, sql from oat_views",
+    "device_views": {
+      "query": "select name, version, sha256, purpose, columns_json, sql from device_views",
       "path": "@LEDGER@",
       "columns": [
         "name",
@@ -128,8 +128,8 @@
       ],
       "platform": "linux"
     },
-    "oat_expected": {
-      "query": "select kind, name, soc2 from oat_expected",
+    "device_expected": {
+      "query": "select kind, name, soc2 from device_expected",
       "path": "@LEDGER@",
       "columns": [
         "kind",
@@ -138,8 +138,8 @@
       ],
       "platform": "linux"
     },
-    "oat_readiness": {
-      "query": "select component, state, since, observed_at, trend, signals_json, evidence from oat_readiness",
+    "op_readiness": {
+      "query": "select component, state, since, observed_at, trend, signals_json, evidence from op_readiness",
       "path": "@LEDGER@",
       "columns": [
         "component",
@@ -152,8 +152,8 @@
       ],
       "platform": "linux"
     },
-    "oat_readiness_attention": {
-      "query": "select component, state, since, observed_at, trend, signals_json, evidence from oat_readiness_attention",
+    "op_readiness_attention": {
+      "query": "select component, state, since, observed_at, trend, signals_json, evidence from op_readiness_attention",
       "path": "@LEDGER@",
       "columns": [
         "component",
@@ -166,8 +166,8 @@
       ],
       "platform": "linux"
     },
-    "oat_controls_latest": {
-      "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from oat_controls_latest",
+    "device_controls_latest": {
+      "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from device_controls_latest",
       "path": "@LEDGER@",
       "columns": [
         "run_id",
@@ -183,8 +183,8 @@
       ],
       "platform": "linux"
     },
-    "oat_failing": {
-      "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from oat_failing",
+    "device_failing": {
+      "query": "select run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation from device_failing",
       "path": "@LEDGER@",
       "columns": [
         "run_id",
@@ -200,8 +200,8 @@
       ],
       "platform": "linux"
     },
-    "oat_coverage": {
-      "query": "select kind, name, soc2, last_at, last_result, rows from oat_coverage",
+    "device_coverage": {
+      "query": "select kind, name, soc2, last_at, last_result, rows from device_coverage",
       "path": "@LEDGER@",
       "columns": [
         "kind",

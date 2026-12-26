@@ -36,7 +36,7 @@ export const spec004: Spec<Spec004Requirements> = {
     },
   ],
   requirements: {
-    "004-FR-001": { text: "Run state is a typed state machine persisted as JSON in `/var/device-oat/runs/<id>/state.json`, written atomically (write, fsync, rename) at every step change and every 10 s." },
+    "004-FR-001": { text: "Run state is a typed state machine persisted as JSON in `/var/device-ops/runs/<id>/state.json`, written atomically (write, fsync, rename) at every step change and every 10 s." },
     "004-FR-002": { text: "systemd `RuntimeWatchdogSec` is set, with the `iTCO_wdt` or `sp5100_tco` module loaded when present; if no watchdog exists the report says so." },
     "004-FR-003": { text: "Persistent journald and pstore are enabled so kernel panics survive." },
     "004-FR-004": { text: "A crash counter per run; a step that crashed once is retried at lower intensity (and flagged), a step that crashed twice is marked `crashed` and skipped." },

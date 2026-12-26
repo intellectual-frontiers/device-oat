@@ -50,7 +50,7 @@ export const changeText = (c: ReadinessChange): string => [
   `Readiness of this machine: ${c.overall.from ?? "first reading"} -> ${c.overall.to}.`,
   "", ...c.changes.map((x) => `${x.component}: ${x.from ?? "first reading"} -> ${x.to}${x.signals.filter((s) => s.component === x.component).length === 0 ? "" : `\n${x.signals.filter((s) => s.component === x.component).map((s) => `  - ${s.subject === "" ? "" : `${s.subject}: `}${s.note} (${s.state})`).join("\n")}`}`),
   "", `All components now: ${c.current.map((x) => `${x.component} ${x.state}${x.trend === "unknown" || x.trend === "steady" ? "" : ` (${x.trend})`}`).join(", ")}.`,
-  "", "The machine-readable record is data.readiness of fleet-message.json; the same data is in the ledger (oat_readiness), in OpenTelemetry and in OSCAL.",
+  "", "The machine-readable record is data.readiness of fleet-message.json; the same data is in the ledger (op_readiness), in OpenTelemetry and in OSCAL.",
 ].join("\n");
 
 type Obj = { readonly [k: string]: unknown };
@@ -120,5 +120,5 @@ export const oscalOf = (r: ReadinessReport, host: string, uuid: () => string = (
     }
     findings.push({ uuid: uuid(), title: `${c.component} is ${c.state}`, description: c.signals.filter((s) => s.state !== "ready").map((s) => s.note).join("; ") || `${c.component}: every signal is ready`, target: { type: "objective-id", "target-id": `${NIST_OF[c.component]}_obj`, status: { state: c.state === "ready" ? "satisfied" : "not-satisfied", reason: c.state === "ready" ? "pass" : "fail" } }, props: [{ name: "readiness-state", value: c.state }, { name: "trend", value: c.trend }], "related-observations": ids.map((o) => ({ "observation-uuid": o })) });
   }
-  return { "assessment-results": { uuid: uuid(), metadata: { title: `Operational readiness of ${host}`, "last-modified": r.at, version: "1", "oscal-version": "1.1.2", props: [{ name: "device-state", value: r.overall }] }, "import-ap": { href: "#device-ops-readiness" }, results: [{ uuid: uuid(), title: "Continuous operational readiness (CORS)", description: `Passive hardware readiness signals of ${host}.`, start: r.at, "reviewed-controls": { "control-selections": [{ "include-controls": [...new Set(Object.values(NIST_OF))].map((id) => ({ "control-id": id })) }] }, observations: obs, findings }] } };
+  return { "assessment-results": { uuid: uuid(), metadata: { title: `Operational readiness of ${host}`, "last-modified": r.at, version: "1", "oscal-version": "1.1.2", props: [{ name: "device-state", value: r.overall }] }, "import-ap": { href: "#device-ops-readiness" }, results: [{ uuid: uuid(), title: "Continuous operational readiness", description: `Passive hardware readiness signals of ${host}.`, start: r.at, "reviewed-controls": { "control-selections": [{ "include-controls": [...new Set(Object.values(NIST_OF))].map((id) => ({ "control-id": id })) }] }, observations: obs, findings }] } };
 };

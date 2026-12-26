@@ -164,7 +164,7 @@ export type ConceptId = `concept-${string}`;
 export type RelationId = `rel-${string}`;
 /** A type exported by a module of the repository that implements a concept. */
 export interface CodeRef { readonly module: string; readonly type: string }
-/** One idea of the device-oat domain. `variants` is the exact set of cases of its sum type in code, checked against the code. */
+/** One idea of the device-ops domain. `variants` is the exact set of cases of its sum type in code, checked against the code. */
 export interface Concept {
   readonly id: ConceptId;
   readonly name: string;

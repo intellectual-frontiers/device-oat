@@ -1,4 +1,4 @@
-/** Where device-ops and device-ops oat live on a device. DEVICE_OAT_ROOT re-roots everything (used by tests and chroots). */
+/** Where device-ops and device-ops live on a device. DEVICE_OPS_ROOT re-roots everything (used by tests and chroots). */
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { account } from "./account.ts";
@@ -33,4 +33,4 @@ export const pathsFor = (root: string): Paths => {
 export const collectedDir = (p: Paths): string => (existsSync(p.collected) ? p.collected : p.otel);
 
 // @satisfies 001-FR-008
-export const defaultPaths = (): Paths => pathsFor(process.env["DEVICE_OAT_ROOT"] ?? "/");
+export const defaultPaths = (): Paths => pathsFor(process.env["DEVICE_OPS_ROOT"] ?? "/");

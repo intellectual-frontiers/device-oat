@@ -30,7 +30,7 @@ export const spec024: Spec<Spec024Requirements> = {
   blocks: [
   ],
   requirements: {
-    "024-FR-001": { text: "`device-ops upgrade` reads the latest release of the public repository (or the one named with `--version X`, which may be older: naming it is the decision), replaces the running binary with it, re-pins the sudo rule to the new binary and runs `ensure` with it so device-oat and device-query follow. Nobody has to approve it and nothing waits: anyone with the sudo verb, or an agent they let run it, upgrades when they choose." },
+    "024-FR-001": { text: "`device-ops upgrade` reads the latest release of the public repository (or the one named with `--version X`, which may be older: naming it is the decision), replaces the running binary with it, re-pins the sudo rule to the new binary and runs `ensure` with it so device-ops and device-query follow. Nobody has to approve it and nothing waits: anyone with the sudo verb, or an agent they let run it, upgrades when they choose." },
     "024-FR-002": { text: "an upgrade is applied only if the sha256 of the downloaded binary equals the digest GitHub publishes for that release asset (the API's `digest`, or a line of the release's SHA256SUMS), over HTTPS; a release that publishes no digest, a bad tag or asset name, or a binary that does not match is refused and nothing changes. There are no signatures, no keys and no pinned versions." },
     "024-FR-003": { text: "no upgrade starts while a test run is in progress (exit 75, try later); `device-ops upgrade --check` reports whether a release is available and verifies its digest without changing anything." },
     "024-FR-004": { text: "without `--version`, versions only go up: a latest release that is not newer than the running one is not applied." },
@@ -43,7 +43,7 @@ export const spec024: Spec<Spec024Requirements> = {
     "024-FR-014": { text: "every successful login to a machine is mailed through the relay: ssh (any account, key or password) with who, from which address, how (method), which key (public SHA256 fingerprint) and the time, and console logins with who and the time; the account's role (look-only, operations, root, a person) is stated." },
     "024-FR-015": { text: "failed logins (wrong password, wrong key, unknown user) are only counted and mailed as ONE summary at most every 15 minutes: attempts per address, user names tried, methods." },
     "024-FR-016": { text: "rate limits: a repeat login of the same user, address, method and key within 30 minutes is counted and reported with the next mail, not mailed again, and no more than 20 login mails an hour are sent, so watchers that log in often and scans cannot flood the inbox." },
-    "024-FR-018": { text: "`device-ops oat status` shows the running version and the first 16 characters of the binary's sha256, so drift between machines is visible without a server." },
+    "024-FR-018": { text: "`device-ops status` shows the running version and the first 16 characters of the binary's sha256, so drift between machines is visible without a server." },
     "024-FR-017": { text: "a mail never contains secrets: it is built only from parsed fields (user, address, method, public key fingerprint, time), never from the raw log line, and no password is ever recorded; the watcher is its own systemd service reading the journal, so a dead relay or full queue cannot delay or block a login. What the watcher saw and whether it mailed or only counted is readable by the look-only account with `device-ops logins`." },
   },
 };

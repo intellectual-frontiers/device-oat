@@ -26,9 +26,9 @@ const smartLine = (sm: SmartReading | undefined): string => {
 export const renderReport = (r: Report): string => {
   const e = r.evidence, i = e.inventory;
   const out: string[] = [
-    `DEVICE-OAT REPORT  ${r.machineId}    ${r.evidence.scope === "interrogate" ? "INTERROGATION ONLY (nothing was stress-tested)" : verdictLabel(r.verdict)}`,
+    `DEVICE-OPS REPORT  ${r.machineId}    ${r.evidence.scope === "interrogate" ? "INTERROGATION ONLY (nothing was stress-tested)" : verdictLabel(r.verdict)}`,
     `Finished ${r.finishedAt}   run ${r.runId}`, "",
-    r.evidence.scope === "interrogate" ? `NOT TESTED: this was a read-only look. Run device-ops oat test for a verdict. Findings so far: ${r.machineFindings.length + r.disks.reduce((n, d) => n + d.findings.length, 0)}.` : `RECOMMENDATION: ${verdictLabel(r.verdict)}  (suggested role: ${r.roleHint})`,
+    r.evidence.scope === "interrogate" ? `NOT TESTED: this was a read-only look. Run device-ops burn-in for a verdict. Findings so far: ${r.machineFindings.length + r.disks.reduce((n, d) => n + d.findings.length, 0)}.` : `RECOMMENDATION: ${verdictLabel(r.verdict)}  (suggested role: ${r.roleHint})`,
     ...lines("HARDWARE FAIL", r.machineFindings.filter((x) => x.severity === "fail")),
     ...lines("hardware warning", r.machineFindings.filter((x) => x.severity === "warn")),
     ...r.disks.flatMap((d) => lines(`disk ${d.disk.name} ${d.verdict.toUpperCase()}`, d.findings)), "",

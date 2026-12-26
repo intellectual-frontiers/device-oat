@@ -33,5 +33,5 @@ test("tail and reader commands", () => {
   expect(tail("a\nb\n\nc\n", 2)).toEqual(["b", "c"]);
   expect(isReaderCommand("bundle")).toBe(true);
   expect(isReaderCommand("rm -rf /")).toBe(false);
-  expect(stopService).toContain("device-ops oat forensics stop");
+  expect(stopService).toContain("device-ops forensics stop");
 });

@@ -1,5 +1,5 @@
 /**
- * Puts the compliance evidence that root collected (the chained records of `device-ops oat comply`) into the ledger, so it can be asked for with SQL: `oat_controls` holds each control's result, `oat_snapshots` what osquery saw. The chained files stay the record of proof; the ledger is the way to read it. Running it twice changes nothing.
+ * Puts the compliance evidence that root collected (the chained records of `device-ops comply`) into the ledger, so it can be asked for with SQL: `device_controls` holds each control's result, `device_snapshots` what osquery saw. The chained files stay the record of proof; the ledger is the way to read it. Running it twice changes nothing.
  *
  * @module
  */
@@ -30,9 +30,9 @@ export const ingestEvidence = (ledgerPath: string, checksFile: string, snapshotF
   const led = openLedger(ledgerPath);
   try {
     let controls = 0, snapshots = 0;
-    const insControl = led.db.query("INSERT OR IGNORE INTO oat_controls (run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    const insControl = led.db.query("INSERT OR IGNORE INTO device_controls (run_id, at, control_id, title, result, evidence, nist80053, iso27001, soc2, remediation) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     const insSnap = (table: string) => led.db.query(`INSERT OR IGNORE INTO ${table} (run_id, at, query_name, soc2, row_count, rows_json) VALUES (?, ?, ?, ?, ?, ?)`);
-    const normal = insSnap("oat_snapshots"), restricted = insSnap("oat_snapshots_restricted");
+    const normal = insSnap("device_snapshots"), restricted = insSnap("device_snapshots_restricted");
     led.db.transaction(() => {
       for (const { at, a } of records(checksFile)) {
         if (a["event"] !== "compliance.check") continue;

@@ -58,7 +58,7 @@ const realEnv = (paths: Paths): UpdateEnv => ({ current: VERSION, now: () => Dat
 const report = async (paths: Paths, r: UpdateResult): Promise<number> => {
   const line = describeResult(r); console.log(line);
   try { const f = join(paths.var, "upgrade.pending"); if (r.tag === "available") writeFileSync(f, `${r.version}\n`, { mode: 0o644 }); else if (r.tag === "up-to-date" || r.tag === "updated") rmSync(f, { force: true }); } catch { /* status just shows no pending upgrade */ }   // read by `status --json` (spec 032 FR-010)
-  if (r.tag === "updated" || r.tag === "rolled-back" || r.tag === "refused") await sendNotice(paths, r.tag === "updated" ? "UPGRADE DONE" : r.tag === "rolled-back" ? "UPGRADE ROLLED BACK" : "UPGRADE REFUSED", `${line}\n\nThe previous version is kept as ${BIN}.prev. Look with: device-ops oat status`);
+  if (r.tag === "updated" || r.tag === "rolled-back" || r.tag === "refused") await sendNotice(paths, r.tag === "updated" ? "UPGRADE DONE" : r.tag === "rolled-back" ? "UPGRADE ROLLED BACK" : "UPGRADE REFUSED", `${line}\n\nThe previous version is kept as ${BIN}.prev. Look with: device-ops status`);
   return r.tag === "busy" ? EXIT_NOT_NOW : r.tag === "refused" || r.tag === "failed" || r.tag === "rolled-back" ? 1 : 0;
 };
 
@@ -89,7 +89,7 @@ export const upgradePackagesCommand = async (paths: Paths): Promise<number> => {
 export const selfcheckCommand = (paths: Paths): number => {
   try {
     loadConfig(paths.config);
-    const d = mkdtempSync(join(tmpdir(), "oat-selfcheck-"));
+    const d = mkdtempSync(join(tmpdir(), "dops-selfcheck-"));
     try { openLedger(join(d, "ledger.db")); } finally { rmSync(d, { recursive: true, force: true }); }
     console.log(`selfcheck ok ${VERSION}`); return 0;
   } catch (e: unknown) { console.error(`selfcheck FAILED: ${e instanceof Error ? e.message : String(e)}`); return 1; }

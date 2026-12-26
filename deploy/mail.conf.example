@@ -1,7 +1,7 @@
-# Copy to /etc/device-oat/mail.conf, edit, then: chmod 600 /etc/device-oat/mail.conf   (never commit the real file)
+# Copy to /etc/device-ops/mail.conf, edit, then: chmod 600 /etc/device-ops/mail.conf   (never commit the real file)
 MAIL_TO=you@your-domain.invalid
-MAIL_FROM=Device OAT Service <s-device-oat@your-domain.invalid>
-MAIL_SUBJECT_PREFIX=[Device OAT]
+MAIL_FROM=Device Ops Service <s-device-ops@your-domain.invalid>
+MAIL_SUBJECT_PREFIX=[Device Ops]
 # Default: a plain, unauthenticated SMTP relay on your private network (no secret on the machine). TLS is required automatically if you set SMTP_USER.
 #SMTP_URL=smtp://smtp.your-domain.invalid:25
 # Authenticated SMTP (TLS is then required):
